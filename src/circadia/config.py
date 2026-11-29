@@ -1,0 +1,105 @@
+from collections.abc import Hashable
+from datetime import time
+from pathlib import Path
+from typing import Annotated, Literal, Self
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from circadia.domain import Policy
+
+type Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
+type Address = Annotated[str, Field(pattern=r"^0x[0-9a-f]{16}$")]
+type Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+type Lux = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Sensor(Model):
+    role: Literal["motion", "presence"]
+    field: str = Field(min_length=1)
+    lux_field: str = "illuminance"
+    battery_field: str = "battery"
+
+
+class Defaults(Model):
+    timeout: Seconds = 120
+    override_timeout: Seconds = 1800
+    daylight: Lux = 150
+
+
+class Room(Model):
+    sensors: Annotated[dict[Address, Sensor], Field(min_length=1)]
+    light: UUID
+    timeout: Seconds | None = None
+    override_timeout: Seconds | None = None
+    daylight: Lux | None = None
+
+
+class Scene(Model):
+    brightness: float = Field(gt=0, le=100)
+    kelvin: int = Field(ge=2000, le=6500)
+
+
+class Config(Model):
+    timezone: str
+    defaults: Defaults = Defaults()
+    rooms: Annotated[dict[Name, Room], Field(min_length=1)]
+    scenes: Annotated[dict[Name, Scene], Field(min_length=1)]
+    schedule: Annotated[dict[time, Name], Field(min_length=1)]
+
+    @field_validator("schedule", mode="before")
+    @classmethod
+    def check_schedule_keys(cls, value: object) -> object:
+        if isinstance(value, dict) and any(not isinstance(k, (str, time)) for k in value):
+            raise ValueError('Quote schedule times in YAML, for example "18:30"')
+        return value
+
+    @model_validator(mode="after")
+    def check_references(self) -> Self:
+        try:
+            ZoneInfo(self.timezone)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError(f"Unknown timezone {self.timezone}") from exc
+        if not set(self.schedule.values()) <= self.scenes.keys():
+            raise ValueError("Schedule references unknown scene")
+        if any(start.tzinfo for start in self.schedule):
+            raise ValueError("Use local wall times in the schedule")
+        sensors = [sensor for room in self.rooms.values() for sensor in room.sensors]
+        lights = [room.light for room in self.rooms.values()]
+        if len(set(sensors)) != len(sensors) or len(set(lights)) != len(lights):
+            raise ValueError("Each sensor and light must belong to a single room")
+        return self
+
+    def policy(self, room: Room) -> Policy:
+        return Policy(
+            frozenset(room.sensors),
+            frozenset(k for k, v in room.sensors.items() if v.role == "presence"),
+            room.timeout or self.defaults.timeout,
+            room.override_timeout or self.defaults.override_timeout,
+            self.defaults.daylight if room.daylight is None else room.daylight,
+            tuple(sorted(self.schedule.items())),
+        )
+
+
+class ConfigLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
+    """Catch duplicate keys before PyYAML silently replaces the first value."""
+
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, object]:
+        merged = any(key.tag == "tag:yaml.org,2002:merge" for key, _ in node.value)
+        mapping = super().construct_mapping(node, deep)
+        if not merged and len(mapping) != len(node.value):
+            raise ValueError(f"Duplicate YAML key near line {node.start_mark.line + 1}")
+        return mapping
+
+
+def load(path: Path) -> Config:
+    with path.open(encoding="utf-8-sig") as stream:
+        return Config.model_validate(yaml.load(stream, Loader=ConfigLoader))

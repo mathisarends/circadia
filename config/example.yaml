@@ -1,0 +1,7 @@
+rooms:
+  hallway:
+    target: hallway
+    sensors: {"0x0000000000000001": motion}
+    scenes:
+      day: {name: day, brightness: 200, color_temperature: 300}
+    schedule: {"06:00": day}

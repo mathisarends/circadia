@@ -1,0 +1,18 @@
+services:
+  ambient-engine:
+    command: ["run"]
+    environment:
+      HUE_BRIDGE_IP: ${HUE_BRIDGE_IP:?set Hue bridge IP}
+      HUE_APP_KEY: ${HUE_APP_KEY:?set Hue application key}
+  zigbee2mqtt:
+    image: ghcr.io/koenkk/zigbee2mqtt:2.14.3
+    restart: unless-stopped
+    depends_on: [mosquitto]
+    devices:
+      - ${ZIGBEE_DEVICE:?set coordinator device by-id}:/dev/ttyZigbee
+    environment:
+      ZIGBEE2MQTT_CONFIG_MQTT_USER: zigbee2mqtt
+      ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${ZIGBEE_MQTT_PASSWORD:?set Zigbee2MQTT password}
+      ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER: ${ZIGBEE_ADAPTER:?set coordinator adapter type}
+    volumes:
+      - ./local/zigbee2mqtt:/app/data

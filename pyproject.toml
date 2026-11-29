@@ -1,0 +1,68 @@
+[project]
+name = "ambient-light-engine"
+version = "0.1.0"
+description = "Local occupancy-driven lighting for Hue and Zigbee2MQTT"
+requires-python = ">=3.13,<3.14"
+readme = "README.md"
+dependencies = [
+    "aiomqtt>=2.4,<3",
+    "dishka>=1.6,<2",
+    "httpx>=0.28,<1",
+    "hueify>=0.9,<0.10",
+    "pydantic>=2.11,<3",
+    "pyyaml>=6,<7",
+    "tzdata>=2025.2",
+]
+
+[project.scripts]
+circadia = "circadia.cli:main"
+ambient-light-engine = "ambient_light_engine.__main__:main"
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/circadia", "src/ambient_light_engine"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
+    "pytest-asyncio>=1",
+    "pylint>=3.3",
+    "ruff>=0.12",
+    "ty",
+    "types-pyyaml",
+    "pytest-cov>=6",
+    "amqtt>=0.12.2,<0.13",
+]
+
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC", "ANN"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["broker: starts a disposable local MQTT broker"]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pylint.main]
+py-version = "3.13"
+[tool.pylint.format]
+max-line-length = 100
+[tool.pylint.messages_control]
+disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods"]
+
+[tool.pylint.design]
+max-attributes = 13
+max-returns = 10
+max-branches = 16
+max-args = 6
+max-positional-arguments = 6
+max-locals = 17

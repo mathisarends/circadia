@@ -1,0 +1,16 @@
+version: 5
+mqtt:
+  base_topic: zigbee2mqtt
+  server: mqtt://mosquitto:1883
+serial:
+  port: /dev/ttyZigbee
+availability:
+  enabled: true
+frontend:
+  enabled: false
+homeassistant:
+  enabled: false
+advanced:
+  network_key: GENERATE
+  cache_state: false
+  cache_state_send_on_startup: false

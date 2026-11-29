@@ -1,0 +1,1 @@
+"""Pure synchronous business rules."""

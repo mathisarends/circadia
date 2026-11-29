@@ -1,0 +1,28 @@
+timezone: Europe/Berlin
+defaults:
+  timeout: 120
+  override_timeout: 1800
+  daylight: 150
+scenes:
+  day: {brightness: 85, kelvin: 4500}
+  evening: {brightness: 45, kelvin: 2700}
+  night: {brightness: 10, kelvin: 2200}
+schedule:
+  "06:30": day
+  "18:30": evening
+  "23:00": night
+rooms:
+  hallway:
+    light: 00000000-0000-4000-8000-000000000001
+    timeout: 30
+    sensors:
+      "0x0000000000000001": {role: motion, field: occupancy}
+  study:
+    light: 00000000-0000-4000-8000-000000000002
+    sensors:
+      "0x0000000000000002": {role: presence, field: presence}
+      "0x0000000000000003": {role: motion, field: occupancy}
+  kitchen:
+    light: 00000000-0000-4000-8000-000000000003
+    sensors:
+      "0x0000000000000004": {role: presence, field: presence}

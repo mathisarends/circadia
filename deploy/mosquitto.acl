@@ -1,0 +1,13 @@
+user circadia
+topic read zigbee2mqtt/#
+topic read circadia/rooms/+/intent
+topic write circadia/rooms/+/state
+topic write circadia/status
+
+user zigbee2mqtt
+topic readwrite zigbee2mqtt/#
+
+user jarvis
+topic read circadia/status
+topic read circadia/rooms/+/state
+topic write circadia/rooms/+/intent

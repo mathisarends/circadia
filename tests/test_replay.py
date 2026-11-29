@@ -1,0 +1,36 @@
+import asyncio
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from circadia.config import load
+from circadia.replay import replay
+
+
+def test_motion_at_exact_deadline_precedes_timer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    trace = Path("examples/hallway.jsonl").read_text().splitlines()
+    trace[-1:] = [
+        '{"at":42,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true}}',
+        '{"at":72}',
+    ]
+    path = tmp_path / "trace.jsonl"
+    path.write_text("\n".join(trace))
+    asyncio.run(
+        replay(load(Path("config/circadia.yaml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
+    )
+    final = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert final == {
+        "elapsed": 72,
+        "commands": [["hallway", {"scene": "day"}], ["hallway", {"scene": None}]],
+    }
+
+
+def test_duplicate_room_configuration_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("timezone: UTC\ntimezone: Europe/Berlin\n")
+    with pytest.raises(ValueError, match="Duplicate YAML key"):
+        load(path)

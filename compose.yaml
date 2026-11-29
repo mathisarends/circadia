@@ -1,0 +1,30 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "${MQTT_BIND:-127.0.0.1}:1883:1883"
+    volumes:
+      - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./deploy/mosquitto.acl:/mosquitto/config/acl:ro
+      - ./local/mosquitto.passwd:/mosquitto/config/passwd:ro
+      - broker-data:/mosquitto/data
+
+  ambient-engine:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USERNAME: circadia
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+    volumes:
+      - ${CIRCADIA_CONFIG:-./config/circadia.yaml}:/app/config/circadia.yaml:ro
+    depends_on: [mosquitto]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+volumes:
+  broker-data:
