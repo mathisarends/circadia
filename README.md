@@ -1,70 +1,269 @@
-# Circadia · Ambient Light Engine
+# Circadia
 
-Circadia steuert die Beleuchtung in Flur, Arbeitszimmer und Küche anhand von Bewegung, Präsenz, Tageslicht und Uhrzeit. Der Python-Dienst läuft lokal und kann dieselben Nachrichten im Replay, an einem MQTT-Broker mit simulierten Leuchten oder mit einer Hue Bridge verarbeiten.
+**Lights that come on when you walk in, stay on while you're there, and suit the time of day.**
 
-## In zwei Minuten ohne Hardware ausprobieren
+Circadia looks after the lights in a hallway, study and kitchen. It uses motion and presence sensors to work out whether someone is in the room, checks whether there is already enough daylight, and picks a scene from a daily schedule: bright and cool during the day, warm in the evening, barely there at night.
 
-Im Projektverzeichnis mit installiertem uv ausführen. uv richtet Python 3.13 und die im Lockfile festgelegten Abhängigkeiten ein.
+If you change a light yourself, Circadia backs off for a while. If a sensor drops out, it leaves the lights alone instead of guessing.
+
+It's a small Python service that runs on your own network, with Zigbee sensors (through [Zigbee2MQTT](https://www.zigbee2mqtt.io/)) on one side and a Philips Hue Bridge on the other. You don't need any of that hardware to try it.
+
+**Contents:** [Try it](#try-it-without-any-hardware) · [How it behaves](#how-it-behaves) · [Configuration](#make-it-yours) · [Running it](#run-it-against-a-broker) · [Raspberry Pi setup](#set-it-up-on-a-raspberry-pi) · [MQTT reference](#mqtt-reference) · [Development](#development)
+
+## Try it without any hardware
+
+You need [uv](https://docs.astral.sh/uv/), which takes care of Python 3.13 and the locked dependencies. From the project directory:
 
 ```sh
 uv sync --locked
 uv run circadia check
 uv run circadia replay examples/hallway.jsonl
-uv run pytest
 ```
 
-Der Flur-Replay schaltet bei Sekunde 1 die Szene `day` ein. Eine zweite Bewegung bei Sekunde 12 verlängert die Nachlaufzeit. Bei Sekunde 42 geht das Licht aus. Die virtuelle Uhr überspringt die Wartezeit. Jede JSONL-Zeile enthält `at` in Sekunden sowie optional `topic`, `payload` und `retained`. Eine Zeile nur mit `at` lässt Zeit verstreichen. Mit `--start 2026-11-29T18:29:45+01:00` lässt sich auch der Szenenwechsel während der Belegung beobachten.
+`check` validates the configuration. `replay` feeds a recorded visit to the hallway through the same decision logic the live service uses:
 
-Die Dienstkonfiguration steht in [config/circadia.yaml](config/circadia.yaml). Für eigene Experimente eine Kopie anlegen und über `uv run circadia --config pfad/zur/datei.yaml replay examples/hallway.jsonl` laden. Die Adressen, Hue-UUIDs und Payloads im Beispiel sind synthetisch. Der zusätzliche Einstiegspunkt `ambient-light-engine --simulate` gehört zum separaten Offline-Prototyp und verwendet [config/example.yaml](config/example.yaml).
+| Time | What happens |
+| ---: | --- |
+| 1 s | Someone walks in. The light comes on with the `day` scene. |
+| 12 s | They move again, so the 30-second countdown starts over. |
+| 42 s | No more movement. The light goes off. |
 
-## Konfiguration und Verhalten
+The clock is virtual, so you don't have to wait. The output is one JSON event per line, with a summary of the light commands at the end.
 
-- Pro Sensor eine kleingeschriebene, in Anführungszeichen gesetzte IEEE-Adresse, die Rolle `motion` oder `presence` und das boolesche Gerätefeld angeben. `lux_field` und `battery_field` sind anpassbar. Die Geräteliste von Zigbee2MQTT ordnet auch umbenannte Geräte ihrem Raum zu.
-- Pro Raum eine Hue-Light-UUID und optional eigene Werte für `timeout`, `override_timeout` (Sekunden) und `daylight` (Lux) eintragen. Szenen enthalten Helligkeit in Prozent und Farbtemperatur in Kelvin. Der gemeinsame Tagesplan verwendet die konfigurierte lokale Zeitzone. Vor dem ersten Eintrag gilt die letzte Szene des Vortags.
-- Bewegung schaltet direkt. Jede aktive Präsenzmeldung hält das Licht. Für die Freigabe zum Ausschalten braucht der Dienst frische Meldungen aller Präsenzsensoren. In einem reinen PIR-Raum zählt die Zeit seit der letzten Bewegung. Der letzte bekannte Luxwert sperrt das Einschalten ab dem Schwellwert. Ohne Luxwert darf Bewegung einschalten.
-- Eine manuelle Änderung pausiert die Automatik bis zum früheren von zwei Zeitpunkten, dem Ablauf des Override-Timeouts oder dem Ende der Nachlaufzeit bei bestätigter Leere. Die Sensorbeobachtung läuft währenddessen weiter.
-- Ein Offline-Ereignis verwirft die Belegung und den Ausschalttermin des betroffenen Raums. Nach einer MQTT-Unterbrechung geschieht das für alle Räume. Zur Wiederaufnahme müssen Bridge und zugehörige Geräte online sein. Retained-Telemetrie und beim Abonnieren zugestellte alte Intents lösen keine Aktion aus. Wie schnell ein physischer Ausfall erkannt wird, hängt vom Availability-Verhalten des Geräts und von Zigbee2MQTT ab.
-- Hue-Updates werden mit den erwarteten Teilwerten eines eigenen Schreibvorgangs für bis zu drei Sekunden abgeglichen. Eine abweichende Helligkeit, Farbe, Farbtemperatur oder ein anderer Schaltzustand löst ein Override aus. Zeitfenster und Toleranzen müssen mit den späteren Leuchten geprüft werden.
+Now start the same visit just before the 18:30 scene change and watch the light switch from `day` to `evening` while someone is in the room:
 
-## MQTT für Entwicklung und Jarvis
+```sh
+uv run circadia replay examples/hallway.jsonl --start 2026-11-29T18:29:45+01:00
+```
 
-`uv run --env-file .env circadia run --simulate-lights` verbindet den Dienst mit einem vorhandenen Broker und protokolliert die Lichtbefehle. Er verwendet `MQTT_HOST` (Standard `localhost`), `MQTT_PORT` (1883), `MQTT_USERNAME` und `MQTT_PASSWORD`. Für Hue-Betrieb `circadia run` zusammen mit `HUE_BRIDGE_IP` und `HUE_APP_KEY` verwenden.
+You can write your own recordings, too. Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass.
 
-| Topic | Semantik |
+## How it behaves
+
+**Walking in.** Motion or presence turns the light on, unless the last known light level is at or above the room's daylight threshold. If there is no reading yet, the light comes on.
+
+**Staying.** A presence sensor keeps the light on for as long as it detects someone, even if they are sitting still. The countdown can only start once every presence sensor in the room has sent a fresh report and none of them sees anyone. A room with only motion sensors counts from the last movement.
+
+**As the day goes on.** If you're in the room when the schedule moves to the next scene, the light changes with it. Before the first entry of the day, the last scene from the previous day still applies.
+
+**Changing a light yourself.** A manual change, for example in the Hue app, pauses automation for 30 minutes by default. The pause ends sooner if the room is confirmed empty and its countdown runs out. Sensors are still tracked in the meantime.
+
+**When something goes offline.** If a sensor drops out, Circadia forgets that room's occupancy and cancels any pending switch-off. If the Zigbee bridge or the MQTT connection goes down, it does so for every room. Automation resumes once the bridge and all of the room's sensors are online again. How quickly an outage is noticed depends on the device and Zigbee2MQTT's availability settings.
+
+**After a reconnect.** Old messages can't switch your lights: retained sensor readings and retained requests are ignored.
+
+<details>
+<summary><strong>How does it tell your changes from its own?</strong></summary>
+
+After each write, Circadia compares incoming Hue updates with the values it just sent, for up to three seconds. An update that matches, even if it only contains some of the values, is treated as an echo. A different on/off state, brightness, color or color temperature counts as a manual change.
+
+The time window and tolerances still need to be checked against the actual lights.
+
+</details>
+
+## Make it yours
+
+The configuration is a single YAML file. The bundled [config/circadia.yaml](config/circadia.yaml) uses made-up device addresses and light IDs, so make a copy and fill in your own. A minimal setup looks like this:
+
+```yaml
+timezone: Europe/Berlin
+
+defaults:
+  timeout: 120            # seconds until lights-out
+  override_timeout: 1800  # seconds to back off after a manual change
+  daylight: 150           # lux at which the light no longer turns on
+
+scenes:
+  day: {brightness: 85, kelvin: 4500}      # brightness in percent
+  evening: {brightness: 45, kelvin: 2700}
+
+schedule:                 # local time, in quotes
+  "06:30": day
+  "18:30": evening
+
+rooms:
+  hallway:
+    light: 00000000-0000-4000-8000-000000000001  # Hue light UUID
+    timeout: 30           # rooms can override any of the defaults
+    sensors:
+      "0x0000000000000001": {role: motion, field: occupancy}
+```
+
+A few things to know:
+
+- Identify sensors by their IEEE address, in lowercase and in quotes. You can rename devices in Zigbee2MQTT without touching this file.
+- `role` is `motion` or `presence`. `field` is the boolean the device reports.
+- Light level and battery are read from `illuminance` and `battery`. If your device uses other names, set `lux_field` and `battery_field`.
+- Each sensor and each light can only belong to one room.
+
+Check your file, then try it out. The global `--config` option goes before the command:
+
+```sh
+uv run circadia --config path/to/rooms.yaml check
+uv run circadia --config path/to/rooms.yaml replay examples/hallway.jsonl
+```
+
+The example recording uses the hallway sensor address from the bundled configuration. Adapt it if you changed that address.
+
+## Run it against a broker
+
+If you already have an MQTT broker, you can run the service with simulated lights. It reacts to real messages but only logs what it would have done.
+
+Copy `.env.example` to `.env`, set `MQTT_USERNAME` and `MQTT_PASSWORD`, then run:
+
+```sh
+uv run --env-file .env circadia run --simulate-lights
+```
+
+To control real lights, set `HUE_BRIDGE_IP` and `HUE_APP_KEY` as well and drop the flag:
+
+```sh
+uv run --env-file .env circadia run
+```
+
+The broker defaults to `localhost:1883`. Set `MQTT_HOST` and `MQTT_PORT` if yours is elsewhere.
+
+## Set it up on a Raspberry Pi
+
+These steps use Docker Compose on Linux and were written with a Pi called `jarvis` in mind. You start with simulated lights and add the hardware once that works. Everything specific to your home goes into `.env` and `local/`, which Git ignores.
+
+### 1. Prepare the local files
+
+```sh
+mkdir -p local/zigbee2mqtt
+cp .env.example .env
+chmod 600 .env
+cp config/circadia.yaml local/rooms.yaml
+```
+
+Put your own devices in `local/rooms.yaml` and set `CIRCADIA_CONFIG=./local/rooms.yaml` in `.env`. If you only want to look around first, you can leave both as they are.
+
+### 2. Create the MQTT users
+
+Each command asks for a password. The usernames must match the [access rules](deploy/mosquitto.acl). The `jarvis` user is optional and lets another client read room states and send requests.
+
+```sh
+docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 -c /secret/mosquitto.passwd circadia
+docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 /secret/mosquitto.passwd zigbee2mqtt
+docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 /secret/mosquitto.passwd jarvis
+sudo chown 1883:1883 local/mosquitto.passwd
+sudo chmod 600 local/mosquitto.passwd
+```
+
+> [!WARNING]
+> The `-c` in the first command creates a new file and **overwrites an existing one**. Leave it out when you change a password later.
+
+In `.env`, set `MQTT_PASSWORD` to the `circadia` password and `ZIGBEE_MQTT_PASSWORD` to the `zigbee2mqtt` password.
+
+### 3. Start with simulated lights
+
+```sh
+docker compose up -d --build
+docker compose logs -f ambient-engine
+```
+
+The broker is only reachable from the Pi itself. To let other machines connect, set `MQTT_BIND` to the Pi's LAN or Tailscale address. If you need both, add two explicit port bindings to the Compose configuration.
+
+### 4. Add the Zigbee coordinator and Hue
+
+Plug in the USB coordinator and copy the Zigbee2MQTT template. **Only do this during the first setup**, because the copied file will later hold your network key:
+
+```sh
+cp deploy/zigbee2mqtt.yaml local/zigbee2mqtt/configuration.yaml
+```
+
+Then fill in the rest of `.env`:
+
+| Variable | Value |
 | --- | --- |
-| `zigbee2mqtt/bridge/devices` | Inventar mit `ieee_address` und `friendly_name` |
-| `zigbee2mqtt/bridge/state`, `zigbee2mqtt/<name>/availability` | `{"state":"online"}` oder `{"state":"offline"}` |
-| `zigbee2mqtt/<name>` | Aktuelle Gerätetelemetrie, z. B. `{"occupancy":true,"illuminance":24}` |
-| `circadia/rooms/<raum>/state` | Retained JSON mit `observed_at`, `ready`, `bridge`, `online`, `occupied`, `light_on`, `scene`, `lux`, `battery`, `off_at` und `override_until`. Zeitpunkte sind UTC, unbekannte Werte sind `null`. |
-| `circadia/status` | Retained `online` nach MQTT-Anmeldung und Abonnements, `offline` als Last Will. Vor dem Auswerten gespeicherter Raumzustände prüfen. |
-| `circadia/rooms/<raum>/intent` | JSON ohne Retain. Unterstützt `{"action":"scene","scene":"evening"}`, `{"action":"set_override"}` und `{"action":"clear_override"}`. |
+| `ZIGBEE_DEVICE` | The coordinator's stable path under `/dev/serial/by-id/` |
+| `ZIGBEE_ADAPTER` | The driver type for your coordinator model |
+| `HUE_BRIDGE_IP` | The address of your Hue Bridge |
+| `HUE_APP_KEY` | Your Hue application key |
 
-Ein expliziter Szenenwunsch kann auch bei Tageslicht schalten. Der Dienst akzeptiert nur konfigurierte Szenen und schaltet bei unbekannter Verfügbarkeit nicht. Diagnose und Eventlog stehen als JSON-Zeilen auf stdout zur Verfügung. Compose rotiert das Engine-Log. Für die Analyse z. B. `docker compose logs --no-log-prefix ambient-engine > local/events.jsonl` verwenden.
+Start the full stack. From here on, Circadia controls real lights:
 
-## Compose auf jarvis
+```sh
+docker compose -f compose.yaml -f compose.hardware.yaml up -d --build
+```
 
-Die Basiskonfiguration startet Mosquitto mit Authentifizierung und den Dienst mit simulierten Leuchten. Der Hardware-Zusatz aktiviert Zigbee2MQTT und Hue. Die Befehle unten sind für Linux auf dem Pi.
+### 5. Pair the sensors
 
-1. `mkdir -p local/zigbee2mqtt`, `cp .env.example .env` und `chmod 600 .env` ausführen. Die lokale Raumkonfiguration nach `local/rooms.yaml` kopieren und `CIRCADIA_CONFIG=./local/rooms.yaml` setzen, wenn eigene Geräte verwendet werden.
-2. Die Passwortdatei einmalig anlegen. Der erste Aufruf mit `-c` ist nur für eine neue Datei gedacht. Für spätere Kennwortänderungen `-c` weglassen. Die ACL verwendet die Namen `circadia`, `zigbee2mqtt` und optional `jarvis`.
+Open the network for a limited time through `zigbee2mqtt/bridge/request/permit_join`. With the bundled access rules, the `zigbee2mqtt` user is the one allowed to publish there.
 
-   ```sh
-   docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 -c /secret/mosquitto.passwd circadia
-   docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 /secret/mosquitto.passwd zigbee2mqtt
-   docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 /secret/mosquitto.passwd jarvis
-   sudo chown 1883:1883 local/mosquitto.passwd
-   sudo chmod 600 local/mosquitto.passwd
-   ```
+For each sensor model, record its inventory entry, availability and telemetry while you enter, sit still and leave. Check that the field names and lux units match your configuration. Once cleaned of private data, these recordings make good regression test fixtures.
 
-3. Das erste Passwort als `MQTT_PASSWORD` und das zweite als `ZIGBEE_MQTT_PASSWORD` in `.env` setzen. `docker compose up -d --build` startet den Stack im Simulationsbetrieb. Der veröffentlichte Broker-Port bindet standardmäßig an Loopback. Für externe Clients `MQTT_BIND` auf die gewünschte LAN- oder Tailscale-Adresse setzen. Für beide Schnittstellen zwei explizite Portbindungen konfigurieren.
-4. Mit angeschlossenem USB-Koordinator die Vorlage `deploy/zigbee2mqtt.yaml` bei der **Ersteinrichtung** nach `local/zigbee2mqtt/configuration.yaml` kopieren. `ZIGBEE_DEVICE` auf den stabilen Pfad unter `/dev/serial/by-id/` und `ZIGBEE_ADAPTER` auf den Treibertyp des Modells setzen. Die Bridge-IP und den Hue-App-Key ergänzen. Danach `docker compose -f compose.yaml -f compose.hardware.yaml up -d --build` ausführen.
-5. Pairing zeitlich begrenzt über `zigbee2mqtt/bridge/request/permit_join` öffnen. Inventar, Availability und Telemetrie beim Betreten, Stillsitzen und Verlassen je Modell aufzeichnen und als bereinigte Regressionstest-Fixtures übernehmen. Die Occupancy-/Presence-Feldnamen und Lux-Einheiten in der Raumkonfiguration prüfen. Das gesamte Verzeichnis `local/zigbee2mqtt` nach dem Pairing geschützt sichern. Es enthält den generierten Netzwerkschlüssel und die Gerätedatenbank.
+> [!IMPORTANT]
+> After pairing, back up all of `local/zigbee2mqtt` somewhere safe. It contains your network key and the device database.
 
-Für den Hue-Smoke-Test zuerst einen Raum konfigurieren. Licht durch Bewegung einschalten, sitzen bleiben, über die Hue-App dimmen und den Override im Raum-Topic beobachten. Anschließend bei laufender Nachlaufzeit den Sensor offline nehmen und prüfen, dass das Licht an bleibt. Erst nach frischen Sensordaten wieder freigeben. Die 300-ms-Vorgabe am echten Aufbau von der erkannten Bewegung bis zur Lichtreaktion messen.
+### 6. Take it for a walk
 
-## Architektur und Checks
+Start with a single room:
 
-Die synchrone Funktion `circadia.domain.decide` berechnet aus Zustand, Ereignis, monotoner Zeit und lokaler Uhrzeit den nächsten Zustand und einen optionalen Lichtbefehl. Timer sind `Tick`-Ereignisse. Die Anwendung serialisiert die Verarbeitung pro Raum und bestätigt einen Lichtzustand erst nach erfolgreichem Schreiben. Die Ports für Licht, Uhr, Zustandsausgabe und Journal werden per Dishka verdrahtet. Zigbee2MQTT, aiomqtt und hueify sitzen in den Adaptern.
+1. Walk in. The light should come on. Measure the time from detected motion to light response; the target is 300 ms.
+2. Sit still. With a presence sensor, the light should stay on.
+3. Dim the light in the Hue app. `override_until` should appear in the room's state topic.
+4. Take a sensor offline while the countdown is running. The light should stay on, and automation should only resume after fresh sensor data.
+
+## MQTT reference
+
+### What Circadia listens to
+
+| Topic | Message |
+| --- | --- |
+| `zigbee2mqtt/bridge/devices` | Device list with `ieee_address` and `friendly_name` |
+| `zigbee2mqtt/bridge/state` | `{"state":"online"}` or `{"state":"offline"}` |
+| `zigbee2mqtt/<name>/availability` | `{"state":"online"}` or `{"state":"offline"}` |
+| `zigbee2mqtt/<name>` | Live sensor data, such as `{"occupancy":true,"illuminance":24}` |
+| `circadia/rooms/<room>/intent` | A request from you or another client, sent without retain |
+
+### What you can ask for
+
+| Intent | Effect |
+| --- | --- |
+| `{"action":"scene","scene":"evening"}` | Apply a scene now, even in daylight |
+| `{"action":"set_override"}` | Pause the room's automation |
+| `{"action":"clear_override"}` | Resume it early |
+
+Scenes must exist in the configuration. A scene request does nothing unless the bridge and all of the room's sensors are known to be online.
+
+### What Circadia publishes
+
+| Topic | Message |
+| --- | --- |
+| `circadia/status` | Retained `online` once connected and subscribed, otherwise `offline` (also the Last Will) |
+| `circadia/rooms/<room>/state` | Retained JSON with the room's current state |
+
+A room state contains `observed_at`, `ready`, `bridge`, `online`, `occupied`, `light_on`, `scene`, `lux`, `battery`, `off_at` and `override_until`. Times are in UTC, and unknown values are `null`. Check `circadia/status` before you rely on a retained room state, as it may be out of date.
+
+### Logs
+
+The service writes its events and diagnostics to stdout as JSON lines, and Compose rotates them. To save them for a closer look:
+
+```sh
+docker compose logs --no-log-prefix ambient-engine > local/events.jsonl
+```
+
+## Development
+
+### How it fits together
+
+```mermaid
+flowchart LR
+    sensors[Zigbee sensors] --> z2m[Zigbee2MQTT]
+    z2m --> mqtt[MQTT broker]
+    mqtt <--> circadia[Circadia]
+    circadia <--> hue[Hue Bridge]
+    hue <--> lights[Lights]
+```
+
+The heart of the project is one synchronous function, `decide`, in [domain.py](src/circadia/domain.py). Given the current state, an event, the elapsed time and the local time, it returns the next state and, if needed, a light command. Timers are just `Tick` events, which is why a replay can skip the waiting.
+
+Around it, [application.py](src/circadia/application.py) handles one event at a time per room and only records a light as changed after the write succeeds. Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) live in [adapters](src/circadia/adapters), and Dishka wires everything together.
+
+The repository also contains a separate offline prototype, which uses [config/example.yaml](config/example.yaml). You can run it with `uv run ambient-light-engine --simulate`.
+
+### Checks
 
 ```sh
 uv run ruff format --check .
@@ -75,4 +274,6 @@ uv run pytest --cov=circadia --cov-report=term-missing
 uv build
 ```
 
-Der Integrationstest startet einen temporären Broker auf Loopback. Er verwendet lokal Mosquitto, sofern verfügbar, andernfalls aMQTT aus der Dev-Gruppe. GitHub Actions installiert Mosquitto, prüft das Lockfile, führt die Qualitätschecks aus und baut und startet das Container-Image zur Konfigurationsprüfung. Pairing, physische Hue-Rückmeldungen und die Ende-zu-Ende-Latenz bleiben Hardware-Abnahmetests.
+The integration test starts its own temporary broker on loopback. It uses Mosquitto if it's installed and aMQTT from the dev dependencies otherwise.
+
+GitHub Actions runs these checks against the lockfile and with Mosquitto, then builds the container image and starts it to validate the configuration. Pairing, feedback from physical Hue lights and end-to-end latency can only be verified on real hardware.
