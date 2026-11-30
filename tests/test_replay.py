@@ -32,6 +32,26 @@ def test_motion_at_exact_deadline_precedes_timer(
     }
 
 
+def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> None:
+    asyncio.run(
+        replay(
+            load(Path("config/circadia.yaml")),
+            Path("examples/hallway.jsonl"),
+            datetime.fromisoformat("2026-01-01T13:00:00+01:00"),
+        )
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    commands = [
+        (record["at"], record["command"]["action"])
+        for record in records
+        if record.get("kind") == "command"
+    ]
+    assert commands == [
+        ("2026-01-01T12:00:01+00:00", "apply_scene"),
+        ("2026-01-01T12:00:42+00:00", "turn_off"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("second_line", "message"),
     [

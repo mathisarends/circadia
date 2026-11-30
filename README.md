@@ -28,7 +28,7 @@ uv run circadia replay examples/hallway.jsonl
 | 12 s | They move again, so the 30-second countdown starts over. |
 | 42 s | No more movement. The light goes off. |
 
-The clock is virtual, so you don't have to wait. The lights are simulated and accept every command, so a replay can't show failed writes or manual changes made in the Hue app. The output is one JSON event per line, with a summary of the light commands at the end. Each light command has an `action` of `apply_scene` or `turn_off`.
+The clock is virtual, so you don't have to wait, and the timestamps in the output follow it. The lights are simulated and accept every command, so a replay can't show failed writes or manual changes made in the Hue app. The output is one JSON event per line, with a summary of the light commands at the end. Each light command has an `action` of `apply_scene` or `turn_off`.
 
 Now start the same visit just before the 18:30 scene change and watch the light switch from `day` to `evening` while someone is in the room:
 

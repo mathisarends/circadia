@@ -52,7 +52,7 @@ async def test_failed_writes_retry_while_sensor_is_online(sensor_stays_online: b
         clock=clock,
         lights=lights,
         publisher=publisher,
-        journal=JsonLog(),
+        journal=JsonLog(clock),
     )
     await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))

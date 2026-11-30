@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
+from circadia.application import Clock
 from circadia.domain import ApplyScene, TurnOff
 
 
@@ -42,11 +43,12 @@ class SystemClock:
 
 
 class JsonLog:
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+
     def record(self, kind: str, room: str, **fields: object) -> None:
-        print(
-            encode({"at": datetime.now(UTC).isoformat(), "kind": kind, "room": room, **fields}),
-            flush=True,
-        )
+        at = self._clock.local().astimezone(UTC).isoformat()
+        print(encode({"at": at, "kind": kind, "room": room, **fields}), flush=True)
 
 
 class _ApplyScenePayload(BaseModel):

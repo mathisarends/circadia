@@ -22,7 +22,7 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
     if start.tzinfo is None:
         raise ValueError("Replay start needs a UTC offset")
     clock = VirtualClock(start, ZoneInfo(config.timezone))
-    log = JsonLog()
+    log = JsonLog(clock)
     lights = RecordingLights()
     router = Router(config)
     with assemble(

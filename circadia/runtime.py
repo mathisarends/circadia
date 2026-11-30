@@ -16,8 +16,8 @@ from circadia.wiring import assemble
 
 
 async def serve(config: Config, simulate_lights: bool = False) -> None:
-    log = JsonLog()
     clock = SystemClock(ZoneInfo(config.timezone))
+    log = JsonLog(clock)
     gateway = MqttGateway(config, clock, log)
     async with AsyncExitStack() as stack:
         lights: Lights = DryRunLights()
