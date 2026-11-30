@@ -1,6 +1,5 @@
 """Wire the long-running service and own its resources."""
 
-import os
 from contextlib import AsyncExitStack
 from zoneinfo import ZoneInfo
 
@@ -11,7 +10,7 @@ from circadia.adapters.common import JsonLog, SystemClock
 from circadia.adapters.hue import HueLights
 from circadia.adapters.mqtt import MqttGateway
 from circadia.application import Engine, Lights
-from circadia.config import Config, MqttSettings
+from circadia.config import Config, HueSettings, MqttSettings
 from circadia.domain import Command
 from circadia.wiring import assemble
 
@@ -30,8 +29,10 @@ async def serve(config: Config, simulate_lights: bool = False) -> None:
         hue = None
         if not simulate_lights:
             try:
+                hue_settings = HueSettings()
                 bridge = Hueify(
-                    bridge_ip=os.environ["HUE_BRIDGE_IP"], app_key=os.environ["HUE_APP_KEY"]
+                    bridge_ip=hue_settings.bridge_ip,
+                    app_key=hue_settings.app_key.get_secret_value(),
                 )
             except ValidationError:
                 raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None

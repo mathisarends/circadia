@@ -29,6 +29,13 @@ class MqttSettings(BaseSettings):
     password: SecretStr
 
 
+class HueSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="HUE_", frozen=True, hide_input_in_errors=True)
+
+    bridge_ip: Annotated[str, Field(min_length=1)]
+    app_key: Annotated[SecretStr, Field(min_length=1)]
+
+
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
