@@ -126,6 +126,7 @@ class _StatePayload(TypedDict):
     vacancy_deadline: str | None
     turn_off_retry_at: str | None
     automatic_scenes_paused_until: str | None
+    manual_override: bool
 
 
 def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
@@ -189,6 +190,7 @@ def _state_payload(
         "vacancy_deadline": vacancy_deadline,
         "turn_off_retry_at": turn_off_retry_at,
         "automatic_scenes_paused_until": paused_until,
+        "manual_override": state.manual_override,
         # Existing subscribers use these field names and the combined deadline.
         "ready": zigbee_is_ready,
         "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,

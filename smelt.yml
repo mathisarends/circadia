@@ -6,6 +6,10 @@ project:
   test_roots: [tests]
 
 architecture:
+  packages:
+    simulation-api:
+      match: circadia.simulation
+      public: ['.']
   layers:
     domain:
       modules: [circadia.domain]
@@ -40,6 +44,8 @@ style:
 
 rules:
   architecture/layer-boundary: on
+  architecture/missing-required-module: on
+  architecture/non-public-module-import: on
   architecture/forbidden-third-party-import: on
   architecture/import-cycle: on
   architecture/shared-imports-feature: on

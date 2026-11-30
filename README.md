@@ -46,7 +46,7 @@ You can write your own recordings, too. Each line is a JSON object with `at` (wh
 
 **As the day goes on.** If you're in the room when the schedule moves to the next scene, the light changes with it. Before the first entry of the day, the last scene from the previous day still applies.
 
-**Changing a light yourself.** A manual change, for example in the Hue app, pauses automatic switch-on and scene changes for 30 minutes by default. Circadia still tracks the sensors and accepts explicit scene requests. When the vacancy countdown runs out, Circadia turns off the light and ends the pause.
+**Changing a light yourself.** If you switch off, dim, change the color, or pick a scene yourself, your choice takes priority. In a room with presence sensors, Circadia switches off after confirmed vacancy and uses the current schedule on the next visit. In a motion-only room, send `clear_override` to resume automation. Circadia tracks the sensors throughout.
 
 **When something goes offline.** If a sensor drops out, Circadia forgets that room's occupancy and cancels any pending switch-off. If the Zigbee bridge or the MQTT connection goes down, it does so for every room. Automation resumes once the bridge and all of the room's sensors are online again. How quickly an outage is noticed depends on the device and Zigbee2MQTT's availability settings.
 
@@ -70,7 +70,7 @@ timezone: Europe/Berlin
 
 defaults:
   timeout: 120            # seconds until lights-out
-  override_timeout: 1800  # seconds to back off after a manual change
+  override_timeout: 1800  # duration of a set_override request, in seconds
   daylight: 150           # lux at which the light no longer turns on
 
 scenes:
@@ -104,6 +104,29 @@ uv run circadia --config path/to/rooms.yaml replay examples/hallway.jsonl
 ```
 
 The example recording uses the hallway sensor address from the bundled configuration. Adapt it if you changed that address.
+
+### Use an existing Hue scene
+
+Put the Hue scene UUID in `hue_scene_id`. An external agent can edit this YAML directly. A room's `schedule` replaces the shared schedule for that room. Add the scene and room schedule to the existing sections as shown below.
+
+```yaml
+scenes:
+  abendrot:
+    hue_scene_id: 00000000-0000-4000-8000-000000000020  # replace with the scene UUID
+
+rooms:
+  study:
+    schedule:
+      "06:30": day
+      "21:30": abendrot
+      "23:00": night
+```
+
+Keep the room's sensor and light assignments in the same room entry. For multiple lights, supply their Hue light UUIDs as a `lights` list in place of `light`. The scene's targets must belong to that room.
+
+While `circadia run` is active, it checks the file about once a second. Changes to scenes and schedules are validated together and take effect on the next automatic decision. A manual selection has priority. The service logs `config_reloaded` on success or `config_reload_rejected` when it keeps the last valid plan. Changes to room devices, timeouts, thresholds or timezone require a restart.
+
+Publish updates by replacing the file atomically where possible. If Docker bind-mounts the configuration as an individual file, mount its directory for atomic replacement to be visible inside the container.
 
 ## Run it against a broker
 
@@ -202,7 +225,7 @@ Start with a single room:
 
 1. Walk in. The light should come on. Measure the time from detected motion to light response; the target is 300 ms.
 2. Sit still. With a presence sensor, the light should stay on.
-3. Dim the light in the Hue app. `automatic_scenes_paused_until` should appear in the room's state topic.
+3. Dim the light in the Hue app. `manual_override` should become `true` in the room's state topic.
 4. Take a sensor offline while the countdown is running. The light should stay on, and automation should only resume after fresh sensor data.
 
 ## MQTT reference
@@ -221,8 +244,8 @@ Start with a single room:
 
 | Intent | Effect |
 | --- | --- |
-| `{"action":"scene","scene":"evening"}` | Apply a scene now, even in daylight |
-| `{"action":"set_override"}` | Pause automatic scene changes in the room |
+| `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight |
+| `{"action":"set_override"}` | Pause automatic scene changes in the room for the configured duration |
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
 
 Scenes must exist in the configuration. A scene request requires the Zigbee bridge and all of the room's sensors to be online. Writes to Hue also require a connected Hue event stream.
@@ -241,7 +264,8 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | `zigbee_ready` | The Zigbee bridge and all configured room sensors are online. Hue connectivity is checked separately when a light command is sent. |
 | `vacancy_deadline` | When the room is due to be marked vacant and the light switched off. |
 | `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity or loss of sensor availability cancels it. |
-| `automatic_scenes_paused_until` | When automatic scene changes are due to resume. The vacancy timer can end the pause sooner. |
+| `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
+| `manual_override` | Whether a manual switch, adjustment or scene selection has priority. |
 
 For compatibility, the state also includes `ready`, `off_at` and `override_until`. They report Zigbee readiness, the vacancy deadline or switch-off retry, and the automatic scene pause, respectively. Check `circadia/status` before relying on a retained room state.
 

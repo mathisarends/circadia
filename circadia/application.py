@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
@@ -18,8 +18,8 @@ class Clock(Protocol):
 
 
 class Lights(Protocol):
-    async def apply(self, room: str, command: LightCommand) -> None:
-        """Apply a scene or turn off the light. Raise LightUnavailable on an unconfirmed write."""
+    async def apply(self, room: str, command: LightCommand) -> bool | None:
+        """Apply the command and return observed power if known, or raise LightUnavailable."""
 
 
 class Publisher(Protocol):
@@ -52,13 +52,25 @@ class Engine:
         self._publisher = publisher
         self._journal = journal
         self._locks = {room: asyncio.Lock() for room in policies}
+        self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
+
+    def update_policies(self, policies: Mapping[str, Policy], *, changed_scenes: Set[str]) -> None:
+        """Use the new plan on subsequent events, with the current room state."""
+        self._policies = policies
+        for pending in self._changed_scenes.values():
+            pending.update(changed_scenes)
 
     async def handle(self, room: str, event: Event) -> None:
         async with self._locks[room]:
             old = self.states[room]
             now = self._clock.elapsed()
             local = self._clock.local().time()
-            state, command = decide(self._policies[room], old, event, now, local)
+            pending = self._changed_scenes[room]
+            state = old
+            if old.schedule_scene_at_last_write in pending or old.applied_scene in pending:
+                state = replace(old, schedule_scene_at_last_write=None)
+            pending.clear()
+            state, command = decide(self._policies[room], state, event, now, local)
             if command is not None:
                 state = await self._write_light(room, state, command, now)
             if state != old:
@@ -83,7 +95,7 @@ class Engine:
     ) -> State:
         self._journal.record("command", room, command=command)
         try:
-            await self._lights.apply(room, command)
+            power = await self._lights.apply(room, command)
         except LightUnavailable as exc:
             self._journal.record("light_error", room, error=str(exc))
             # A timed-out REST write may already have reached the Hue bridge.
@@ -100,6 +112,9 @@ class Engine:
             return state
         if isinstance(command, ApplyScene):
             return replace(
-                state, light_on=True, applied_scene=command.scene, automatic_scene_retry_at=None
+                state,
+                light_on=True if power is None else power,
+                applied_scene=command.scene,
+                automatic_scene_retry_at=None,
             )
         return replace(state, light_on=False, applied_scene=None, automatic_scene_retry_at=None)

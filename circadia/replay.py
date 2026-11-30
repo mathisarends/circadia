@@ -11,10 +11,7 @@ from circadia.adapters.zigbee import Router
 from circadia.application import Engine
 from circadia.config import Config
 from circadia.domain import TickEvent
-from circadia.simulation.clock import VirtualClock
-from circadia.simulation.lights import RecordingLights
-from circadia.simulation.publisher import NoPublisher
-from circadia.simulation.trace import read_trace
+from circadia.simulation import NoPublisher, RecordingLights, VirtualClock, read_trace
 from circadia.wiring import assemble
 
 

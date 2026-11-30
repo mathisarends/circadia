@@ -120,20 +120,31 @@ def test_daylight_and_scene_wrap_across_midnight() -> None:
     assert step(state, TickEvent(), hour=7)[1] == ApplyScene("day")
 
 
-def test_manual_override_until_timeout_or_confirmed_vacancy() -> None:
+def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy() -> None:
     state = replace(READY, occupied=True, light_on=True, schedule_scene_at_last_write="day")
     state, _ = step(state, ManualLightChangeEvent(on=False), 10)
-    assert state.automatic_scenes_paused_until == 610
+    assert state.manual_override
     state, cmd = step(state, SensorReportEvent("a", True), 12)
     assert cmd is None
-    assert step(state, TickEvent(), 609)[1] is None
-    assert step(state, TickEvent(), 610)[1] == ApplyScene("day")
-    state, _ = step(state, ManualLightChangeEvent(on=True), 49)
-    state, _ = step(state, SensorReportEvent("a", False), 50)
-    state, _ = step(state, SensorReportEvent("b", False), 51)
-    state, cmd = step(state, TickEvent(), 81)
-    assert state.automatic_scenes_paused_until is None
-    assert cmd == TurnOff()
+    state, cmd = step(state, TickEvent(), 1000, hour=20)
+    assert state.manual_override and cmd is None
+    state, _ = step(state, SensorReportEvent("a", False), 1001)
+    state, _ = step(state, SensorReportEvent("b", False), 1002)
+    state, cmd = step(state, TickEvent(), 1032, hour=20)
+    assert not state.manual_override and cmd is None
+    assert step(state, SensorReportEvent("a", True), 1033, hour=20)[1] == ApplyScene("night")
+
+
+def test_motion_only_room_keeps_manual_light_until_explicit_resume() -> None:
+    policy = replace(POLICY, presence=frozenset())
+    state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))
+    state, _ = decide(policy, state, SensorReportEvent("pir", True), 1, time(12))
+    state, cmd = decide(policy, state, TickEvent(), 1000, time(20))
+    assert state.manual_override and state.light_on and cmd is None
+    state, cmd = decide(policy, state, SensorReportEvent("pir", True), 1001, time(20))
+    assert state.manual_override and cmd is None
+    state, _ = decide(policy, state, ResumeAutomaticScenesEvent(), 1002, time(20))
+    assert decide(policy, state, TickEvent(), 1003, time(20))[1] == ApplyScene("night")
 
 
 def test_explicit_scene_and_override_intents() -> None:

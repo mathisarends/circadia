@@ -43,7 +43,7 @@ def main() -> None:
         elif args.command == "replay":
             _run(replay(config, args.trace, args.start))
         else:
-            _run(serve(config, args.simulate_lights))
+            _run(serve(config, args.simulate_lights, config_path=args.config))
     except (ValueError, OSError, KeyError, yaml.YAMLError) as exc:
         parser.exit(2, f"circadia: {exc}\n")
     except KeyboardInterrupt:

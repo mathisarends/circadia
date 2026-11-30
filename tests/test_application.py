@@ -17,8 +17,7 @@ from circadia.domain import (
     TurnOff,
     ZigbeeBridgeAvailabilityEvent,
 )
-from circadia.simulation.clock import VirtualClock
-from circadia.simulation.lights import RecordingLights
+from circadia.simulation import RecordingLights, VirtualClock
 
 
 class Publisher:

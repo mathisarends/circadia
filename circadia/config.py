@@ -53,25 +53,17 @@ class Defaults(Model):
     daylight: Lux = 150
 
 
-class Room(Model):
-    sensors: Annotated[dict[Address, Sensor], Field(min_length=1)]
-    light: UUID
-    timeout: Seconds | None = None
-    override_timeout: Seconds | None = None
-    daylight: Lux | None = None
-
-
 class Scene(Model):
     brightness: float = Field(gt=0, le=100)
     kelvin: int = Field(ge=2000, le=6500)
 
 
-class Config(Model):
-    timezone: str
-    defaults: Defaults = Defaults()
-    rooms: Annotated[dict[Name, Room], Field(min_length=1)]
-    scenes: Annotated[dict[Name, Scene], Field(min_length=1)]
-    schedule: Annotated[dict[time, Name], Field(min_length=1)]
+class HueScene(Model):
+    hue_scene_id: UUID
+
+
+class _WithSchedule(Model):
+    schedule: Annotated[dict[time, Name], Field(min_length=1)] | None = None
 
     @field_validator("schedule", mode="before")
     @classmethod
@@ -80,29 +72,81 @@ class Config(Model):
             raise ValueError('Quote schedule times in YAML, for example "18:30"')
         return value
 
+    @field_validator("schedule")
+    @classmethod
+    def check_local_times(cls, value: dict[time, str] | None) -> dict[time, str] | None:
+        if value is not None and any(start.tzinfo for start in value):
+            raise ValueError("Use local wall times in the schedule")
+        return value
+
+
+class Room(_WithSchedule):
+    sensors: Annotated[dict[Address, Sensor], Field(min_length=1)]
+    light: UUID | None = None
+    lights: Annotated[tuple[UUID, ...], Field(min_length=1)] | None = None
+    timeout: Seconds | None = None
+    override_timeout: Seconds | None = None
+    daylight: Lux | None = None
+
+    @model_validator(mode="after")
+    def check_lights(self) -> Self:
+        if (self.light is None) == (self.lights is None):
+            raise ValueError("Specify either light or lights for the room")
+        return self
+
+    @property
+    def light_ids(self) -> tuple[UUID, ...]:
+        if self.light is not None:
+            return (self.light,)
+        assert self.lights is not None
+        return self.lights
+
+
+class Config(_WithSchedule):
+    timezone: str
+    defaults: Defaults = Defaults()
+    rooms: Annotated[dict[Name, Room], Field(min_length=1)]
+    scenes: Annotated[dict[Name, Scene | HueScene], Field(min_length=1)]
+
     @model_validator(mode="after")
     def check_references(self) -> Self:
         try:
             ZoneInfo(self.timezone)
         except (ValueError, ZoneInfoNotFoundError) as exc:
             raise ValueError(f"Unknown timezone {self.timezone}") from exc
-        if not set(self.schedule.values()) <= self.scenes.keys():
-            raise ValueError("Schedule references unknown scene")
-        if any(start.tzinfo for start in self.schedule):
-            raise ValueError("Use local wall times in the schedule")
+        self._check_scene_names("schedule", self.schedule)
         sensors: set[str] = set()
         lights: set[UUID] = set()
-        for room in self.rooms.values():
-            if room.light in lights or not sensors.isdisjoint(room.sensors):
+        for name, room in self.rooms.items():
+            if room.schedule is None and self.schedule is None:
+                raise ValueError(f"rooms.{name} needs a schedule or a shared schedule")
+            self._check_scene_names(f"rooms.{name}.schedule", room.schedule)
+            if not sensors.isdisjoint(room.sensors):
                 raise ValueError("Each sensor and light must belong to a single room")
-            lights.add(room.light)
+            for light in room.light_ids:
+                if light in lights:
+                    raise ValueError("Each sensor and light must belong to a single room")
+                lights.add(light)
             sensors.update(room.sensors)
         return self
+
+    def can_reload_plan_from(self, candidate: Self) -> bool:
+        """Whether the running service can adopt the candidate without rewiring rooms."""
+        return _setup(self) == _setup(candidate)
 
     def policies(self) -> dict[str, Policy]:
         return {name: self._policy(room) for name, room in self.rooms.items()}
 
+    def _check_scene_names(self, location: str, schedule: dict[time, str] | None) -> None:
+        if schedule is None:
+            return
+        unknown = set(schedule.values()) - self.scenes.keys()
+        if unknown:
+            raise ValueError(f"{location} references unknown scenes: {', '.join(sorted(unknown))}")
+
     def _policy(self, room: Room) -> Policy:
+        schedule = room.schedule if room.schedule is not None else self.schedule
+        assert schedule is not None
         return Policy(
             sensors=frozenset(room.sensors),
             presence=frozenset(
@@ -115,7 +159,7 @@ class Config(Model):
                 else room.override_timeout
             ),
             daylight=self.defaults.daylight if room.daylight is None else room.daylight,
-            schedule=tuple(sorted(self.schedule.items())),
+            schedule=tuple(sorted(schedule.items())),
         )
 
 
@@ -134,5 +178,14 @@ class ConfigLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
 
 
 def load(path: Path) -> Config:
-    with path.open(encoding="utf-8-sig") as stream:
-        return Config.model_validate(yaml.load(stream, Loader=ConfigLoader))
+    return parse_config(path.read_text(encoding="utf-8-sig"))
+
+
+def parse_config(source: str) -> Config:
+    return Config.model_validate(yaml.load(source, Loader=ConfigLoader))
+
+
+def _setup(config: Config) -> dict[str, object]:
+    return config.model_dump(
+        exclude={"scenes": True, "schedule": True, "rooms": {"__all__": {"schedule"}}}
+    )
