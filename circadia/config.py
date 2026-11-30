@@ -6,7 +6,8 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from circadia.domain import Policy
 
@@ -17,6 +18,15 @@ type Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 type Address = Annotated[str, Field(pattern=r"^0x[0-9a-f]{16}$")]
 type Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 type Lux = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class MqttSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MQTT_", frozen=True, hide_input_in_errors=True)
+
+    host: str = "localhost"
+    port: int = Field(default=1883, ge=1, le=65535)
+    username: str
+    password: SecretStr
 
 
 class Model(BaseModel):

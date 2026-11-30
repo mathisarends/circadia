@@ -11,7 +11,7 @@ from circadia.adapters.common import JsonLog, SystemClock
 from circadia.adapters.hue import HueLights
 from circadia.adapters.mqtt import MqttPublisher, connect
 from circadia.application import Engine, Lights
-from circadia.config import Config
+from circadia.config import Config, MqttSettings
 from circadia.domain import Command
 from circadia.wiring import assemble
 
@@ -38,8 +38,9 @@ async def serve(config: Config, simulate_lights: bool = False) -> None:
             hue = await stack.enter_async_context(bridge)
             lights = HueLights(hue, config)
         container = stack.enter_context(assemble(config, clock, lights, publisher, log))
+        settings = container.get(MqttSettings)
         engine = container.get(Engine)
         if isinstance(lights, HueLights) and hue is not None:
             lights.listen(engine.handle)
             await hue.start_stream()
-        await connect(config, engine, publisher, log)
+        await connect(config, engine, publisher, log, settings=settings)

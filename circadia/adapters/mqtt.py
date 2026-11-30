@@ -1,5 +1,4 @@
 import asyncio
-import os
 from datetime import UTC, timedelta
 
 import aiomqtt
@@ -7,7 +6,7 @@ import aiomqtt
 from circadia.adapters.common import encode
 from circadia.adapters.zigbee import Router
 from circadia.application import Clock, Engine, Journal
-from circadia.config import Config
+from circadia.config import Config, MqttSettings
 from circadia.domain import Availability, State, Tick
 
 _STATUS_TOPIC = "circadia/status"
@@ -48,19 +47,23 @@ class MqttPublisher:
             )
 
 
-async def connect(config: Config, engine: Engine, publisher: MqttPublisher, log: Journal) -> None:
-    host = os.environ.get("MQTT_HOST", "localhost")
-    port = int(os.environ.get("MQTT_PORT", "1883"))
-    username, password = os.environ["MQTT_USERNAME"], os.environ["MQTT_PASSWORD"]
+async def connect(
+    config: Config,
+    engine: Engine,
+    publisher: MqttPublisher,
+    log: Journal,
+    *,
+    settings: MqttSettings,
+) -> None:
     delay = 1
     while True:
         started = asyncio.get_running_loop().time()
         try:
             async with aiomqtt.Client(
-                host,
-                port,
-                username=username,
-                password=password,
+                settings.host,
+                settings.port,
+                username=settings.username,
+                password=settings.password.get_secret_value(),
                 identifier="circadia-engine",
                 will=aiomqtt.Will(_STATUS_TOPIC, "offline", qos=1, retain=True),
             ) as client:

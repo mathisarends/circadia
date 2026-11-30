@@ -1,7 +1,7 @@
 from dishka import Container, Provider, Scope, from_context, make_container, provide
 
 from circadia.application import Clock, Engine, Journal, Lights, Publisher
-from circadia.config import Config
+from circadia.config import Config, MqttSettings
 
 
 class Components(Provider):
@@ -11,6 +11,10 @@ class Components(Provider):
     lights = from_context(Lights)
     publisher = from_context(Publisher)
     journal = from_context(Journal)
+
+    @provide
+    def mqtt_settings(self) -> MqttSettings:
+        return MqttSettings()
 
     @provide
     def engine(
