@@ -1,0 +1,48 @@
+# Contributing
+
+Open an issue for bugs and ideas. For larger changes, please discuss the approach there first.
+
+## Setup
+
+Install [uv](https://docs.astral.sh/uv/), then:
+
+```sh
+git clone https://github.com/mathisarends/circadia.git
+cd circadia
+uv sync --locked
+```
+
+## Where things live
+
+| Path | Purpose |
+| --- | --- |
+| [domain.py](circadia/domain.py) | Lighting rules, without I/O |
+| [application.py](circadia/application.py) | Handles one event at a time per room. Records a light as changed only after the write succeeds. |
+| [adapters](circadia/adapters) | Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) |
+| [simulation](circadia/simulation) | Stand-ins for running without hardware |
+| [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
+| [runtime.py](circadia/runtime.py), [replay.py](circadia/replay.py) | Live service and offline replay |
+
+The MQTT adapter processes queued messages before emitting a tick to check deadlines, then ticks every half second while idle. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
+
+## Checks
+
+Add tests for behavior changes and run everything before opening a pull request:
+
+```sh
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+uv run --locked smelt check --fail-on warning
+uv run --locked ty check
+uv run --locked pylint circadia
+uv run --locked pytest --cov=circadia --cov-report=term-missing
+uv build
+```
+
+CI runs these checks and builds the container image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
+
+[smelt.yml](smelt.yml) defines the layer boundaries and code rules. Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
+
+Never commit credentials, network keys or private device data. `.env` and `local/` are ignored by Git. Remove private data from recordings before using them as fixtures.
+
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
