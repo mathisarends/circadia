@@ -22,7 +22,8 @@ flowchart LR
 | The schedule changes | Switches a lit, occupied room to the next scene. |
 | The room is empty | Turns the light off after a timeout. |
 | You change a light yourself | Keeps your choice. With presence sensors, automation resumes once the room has been empty for the timeout. With motion sensors only, it resumes when you send `clear_override` over MQTT. |
-| A sensor or the Zigbee bridge goes offline | Leaves the lights alone until the bridge and all of the room's sensors are back online. |
+| A sensor or the Zigbee bridge goes offline | Leaves the lights alone until the bridge and all of the room's sensors are back online. A light that is still on then gets a new countdown in a motion-only room. Presence sensors must first report that nobody is there. |
+| You light a room known to be empty | With presence sensors, turns it off after the room's timeout or `override_timeout`, whichever is longer. With motion sensors only, keeps it on until `clear_override`. |
 
 The rules live in one synchronous function, `decide` in [domain.py](circadia/domain.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
 

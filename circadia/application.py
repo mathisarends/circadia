@@ -69,6 +69,8 @@ class Engine:
             state = old
             if old.schedule_scene_at_last_write in pending or old.applied_scene in pending:
                 state = replace(old, schedule_scene_at_last_write=None)
+            if old.requested_scene is not None and old.requested_scene.scene in pending:
+                state = replace(state, scene_override="manual")
             pending.clear()
             state, command = decide(self._policies[room], state, event, now, local)
             if command is not None:
@@ -116,5 +118,6 @@ class Engine:
                 light_on=True if power is None else power,
                 applied_scene=command.scene,
                 automatic_scene_retry_at=None,
+                scene_override="manual" if state.requested_scene else state.scene_override,
             )
         return replace(state, light_on=False, applied_scene=None, automatic_scene_retry_at=None)

@@ -16,7 +16,7 @@ Retained sensor readings and retained requests are ignored, so old messages can'
 
 | Intent | Effect |
 | --- | --- |
-| `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight |
+| `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight. A failed write is retried for up to a minute, unless a newer choice replaces it or the scene changes |
 | `{"action":"set_override"}` | Pause automatic scene changes in the room for the configured duration |
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
 

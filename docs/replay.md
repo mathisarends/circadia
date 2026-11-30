@@ -9,7 +9,7 @@ To try out disturbances, a line can carry one of these instead of a message:
 | `{"at":20,"manual":{"room":"study","on":false}}` | Someone changes the light themselves. Leave out `on` for a change of brightness or color. |
 | `{"at":30,"lights":"unavailable"}` | Every light command fails until a line with `"lights":"available"`. |
 
-[disturbances.jsonl](../examples/disturbances.jsonl) shows both:
+[disturbances.jsonl](../examples/disturbances.jsonl) shows both. [outage.jsonl](../examples/outage.jsonl) and [scene_request.jsonl](../examples/scene_request.jsonl) show how the lights recover:
 
 ```sh
 uv run circadia replay examples/disturbances.jsonl

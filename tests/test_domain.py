@@ -147,6 +147,83 @@ def test_motion_only_room_keeps_manual_light_until_explicit_resume() -> None:
     assert decide(policy, state, TickEvent(), 1003, time(20))[1] == ApplyScene("night")
 
 
+def test_motion_only_room_counts_down_after_an_outage_without_new_reports() -> None:
+    policy = replace(POLICY, presence=frozenset())
+    state = replace(READY, light_on=True, occupied=True, vacancy_deadline=20)
+    state, _ = decide(policy, state, ZigbeeBridgeAvailabilityEvent(False), 19, time(12))
+    state, cmd = decide(policy, state, TickEvent(), 100, time(12))
+    assert cmd is None and state.vacancy_deadline is None
+    state, _ = decide(policy, state, ZigbeeBridgeAvailabilityEvent(True), 101, time(12))
+    for sensor in POLICY.sensors:
+        state, _ = decide(policy, state, SensorAvailabilityEvent(sensor, True), 101, time(12))
+    state, cmd = decide(policy, state, TickEvent(), 101, time(12))
+    assert state.vacancy_deadline == 131 and cmd is None
+    assert decide(policy, state, TickEvent(), 131, time(12))[1] == TurnOff()
+
+
+def test_motion_only_room_announces_no_countdown_for_a_chosen_light() -> None:
+    policy = replace(POLICY, presence=frozenset())
+    state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))
+    state, cmd = decide(policy, state, TickEvent(), 1, time(12))
+    assert state.light_on and state.vacancy_deadline is None and cmd is None
+
+
+def test_light_of_unknown_power_is_left_alone() -> None:
+    policy = replace(POLICY, presence=frozenset())
+    state, _ = decide(policy, READY, TickEvent(), 0, time(12))
+    assert state.vacancy_deadline is None
+    assert decide(policy, state, TickEvent(), 10000, time(12))[1] is None
+
+
+@pytest.mark.parametrize(
+    "event", [ManualLightChangeEvent(on=True), SceneRequestedEvent("night")], ids=["app", "request"]
+)
+def test_light_chosen_for_a_vacant_room_outlasts_the_pause(event: Event) -> None:
+    state = replace(READY, occupied=False, light_on=False, readings={"a": False, "b": False})
+    state, _ = step(state, event, 0)
+    state = replace(state, light_on=True)
+    state, _ = step(state, TickEvent(), 0)
+    assert state.vacancy_deadline == POLICY.scene_pause_seconds
+    state, _ = step(state, event, 500)
+    state, _ = step(state, TickEvent(), 500)
+    assert state.vacancy_deadline == 500 + POLICY.scene_pause_seconds
+    state, _ = step(state, SensorReportEvent("a", True), 600)
+    assert state.vacancy_deadline is None
+    state, _ = step(state, SensorReportEvent("a", False), 700)
+    assert state.vacancy_deadline == 730
+    assert step(state, TickEvent(), 730)[1] == TurnOff()
+
+
+def test_report_before_the_first_tick_keeps_the_pause_for_a_chosen_light() -> None:
+    state, _ = step(READY, ManualLightChangeEvent(on=True), 0)
+    state, _ = step(state, SensorReportEvent("a", False), 1)
+    state, _ = step(state, SensorReportEvent("b", False), 1)
+    assert state.vacancy_deadline == 1 + POLICY.scene_pause_seconds
+
+
+def test_unknown_presence_keeps_a_manually_lit_room_on() -> None:
+    state, _ = step(READY, ManualLightChangeEvent(on=True), 0)
+    state, _ = step(state, SensorReportEvent("a", False), 1)
+    state, cmd = step(state, TickEvent(), 10000)
+    assert state.light_on and state.vacancy_deadline is None and cmd is None
+
+
+def test_requested_scene_is_retried_instead_of_the_schedule() -> None:
+    state, cmd = step(replace(READY, occupied=True), SceneRequestedEvent("night"), 0)
+    assert cmd == ApplyScene("night")
+    failed = replace(state, automatic_scene_retry_at=5)
+    assert step(failed, TickEvent(), 4)[1] is None
+    assert step(failed, TickEvent(), 5)[1] == ApplyScene("night")
+    assert step(failed, TickEvent(), 60)[1] is None
+
+
+@pytest.mark.parametrize("event", [ManualLightChangeEvent(on=False), ResumeAutomaticScenesEvent()])
+def test_newer_choice_replaces_a_failed_scene_request(event: Event) -> None:
+    state, _ = step(READY, SceneRequestedEvent("night"), 0)
+    state, _ = step(replace(state, automatic_scene_retry_at=5), event, 1)
+    assert step(state, TickEvent(), 10)[1] is None
+
+
 def test_explicit_scene_and_override_intents() -> None:
     state, _ = step(READY, PauseAutomaticScenesEvent())
     assert state.automatic_scenes_paused_until == 600

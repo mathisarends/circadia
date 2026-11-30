@@ -1,0 +1,8 @@
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"kitchen_presence","ieee_address":"0x0000000000000004"}],"retained":true}
+{"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"},"retained":true}
+{"at":0,"topic":"zigbee2mqtt/kitchen_presence/availability","payload":{"state":"online"},"retained":true}
+{"at":1,"topic":"zigbee2mqtt/kitchen_presence","payload":{"presence":false}}
+{"at":10,"lights":"unavailable"}
+{"at":11,"topic":"circadia/rooms/kitchen/intent","payload":{"action":"scene","scene":"evening"}}
+{"at":14,"lights":"available"}
+{"at":1900}

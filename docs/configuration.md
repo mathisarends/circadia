@@ -7,7 +7,7 @@ timezone: Europe/Berlin
 
 defaults:
   timeout: 120            # seconds until lights-out
-  override_timeout: 1800  # duration of a set_override request, in seconds
+  override_timeout: 1800  # seconds a set_override lasts, or a light chosen for an empty room
   daylight: 150           # lux at which the light no longer turns on
 
 scenes:

@@ -10,6 +10,7 @@ from circadia.config import load
 from circadia.domain import (
     ApplyScene,
     LightCommand,
+    SceneRequestedEvent,
     SensorAvailabilityEvent,
     SensorReportEvent,
     State,
@@ -35,6 +36,56 @@ class FaultyLights(RecordingLights):
         if self.fail:
             raise LightUnavailable("bridge unavailable")
         await super().apply(room, command)
+
+
+async def test_failed_scene_request_is_retried_once_the_lights_are_back() -> None:
+    config = load(Path("config/circadia.yaml"))
+    room = "hallway"
+    policy = config.policies()[room]
+    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    lights = FaultyLights()
+    engine = Engine(
+        policies={room: policy},
+        clock=clock,
+        lights=lights,
+        publisher=Publisher(),
+        journal=JsonLog(clock),
+    )
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
+    for sensor in policy.sensors:
+        await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
+    lights.fail = True
+    await engine.handle(room, SceneRequestedEvent("evening"))
+    lights.fail = False
+    for clock.seconds in (4, 5, 6, 30):
+        await engine.handle(room, TickEvent())
+    assert lights.commands == [(room, ApplyScene("evening"))]
+    assert engine.states[room].applied_scene == "evening"
+
+
+async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
+    config = load(Path("config/circadia.yaml"))
+    room = "hallway"
+    policy = config.policies()[room]
+    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    lights = FaultyLights()
+    engine = Engine(
+        policies={room: policy},
+        clock=clock,
+        lights=lights,
+        publisher=Publisher(),
+        journal=JsonLog(clock),
+    )
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
+    for sensor in policy.sensors:
+        await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
+    lights.fail = True
+    await engine.handle(room, SceneRequestedEvent("evening"))
+    lights.fail = False
+    engine.update_policies({room: policy}, changed_scenes={"evening"})
+    clock.seconds = 5
+    await engine.handle(room, TickEvent())
+    assert lights.commands == []
 
 
 @pytest.mark.parametrize("sensor_stays_online", [True, False])
