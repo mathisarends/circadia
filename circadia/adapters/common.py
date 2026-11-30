@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from circadia.domain import ApplyScene, State, TurnOff
+from circadia.domain import ApplyScene, TurnOff
 
 
 def encode(obj: object) -> str:
@@ -47,11 +47,6 @@ class JsonLog:
             encode({"at": datetime.now(UTC).isoformat(), "kind": kind, "room": room, **fields}),
             flush=True,
         )
-
-
-class NoPublisher:
-    async def publish(self, room: str, state: State) -> None:
-        """Replay already emits each state to the journal."""
 
 
 class _ApplyScenePayload(BaseModel):

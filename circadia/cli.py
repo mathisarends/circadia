@@ -18,11 +18,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="circadia")
     parser.add_argument("--config", type=Path, default=Path("config/circadia.yaml"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check")
-    sim = commands.add_parser("replay")
-    sim.add_argument("trace", type=Path)
-    sim.add_argument("--start", type=datetime.fromisoformat, default="2026-11-29T17:00:00+01:00")
-    commands.add_parser("run").add_argument("--simulate-lights", action="store_true")
+    commands.add_parser("check", help="validate the configuration")
+    sim = commands.add_parser(
+        "replay", help="play a trace offline with a virtual clock and simulated lights"
+    )
+    sim.add_argument("trace", type=Path, help="JSON lines file with the messages to play")
+    sim.add_argument(
+        "--start",
+        type=datetime.fromisoformat,
+        default="2026-11-29T17:00:00+01:00",
+        help="virtual start time with UTC offset (default: %(default)s)",
+    )
+    live = commands.add_parser("run", help="run the service against a real MQTT broker")
+    live.add_argument(
+        "--simulate-lights",
+        action="store_true",
+        help="log light commands instead of sending them to the Hue Bridge",
+    )
     args = parser.parse_args()
     try:
         config = load(args.config)

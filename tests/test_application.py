@@ -17,7 +17,8 @@ from circadia.domain import (
     TurnOff,
     ZigbeeBridgeAvailabilityEvent,
 )
-from circadia.replay import SimulatedLights, VirtualClock
+from circadia.simulation.clock import VirtualClock
+from circadia.simulation.lights import RecordingLights
 
 
 class Publisher:
@@ -28,7 +29,7 @@ class Publisher:
         self.states.append(state)
 
 
-class FaultyLights(SimulatedLights):
+class FaultyLights(RecordingLights):
     fail = False
 
     async def apply(self, room: str, command: LightCommand) -> None:

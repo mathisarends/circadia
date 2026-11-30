@@ -32,6 +32,26 @@ def test_motion_at_exact_deadline_precedes_timer(
     }
 
 
+@pytest.mark.parametrize(
+    ("second_line", "message"),
+    [
+        ('{"at":4}', "ordered by elapsed seconds"),
+        ('{"at":5,"topic":"x"}', "both topic and payload"),
+        (
+            '{"at":5,"topic":"circadia/rooms/nope/intent","payload":{"action":"scene"}}',
+            "Unknown room nope",
+        ),
+    ],
+)
+def test_invalid_frame_is_located(tmp_path: Path, second_line: str, message: str) -> None:
+    path = tmp_path / "trace.jsonl"
+    path.write_text(f'{{"at":5}}\n{second_line}\n')
+    config = load(Path("config/circadia.yaml"))
+    with pytest.raises(ValueError, match=message) as error:
+        asyncio.run(replay(config, path, datetime(2026, 1, 1, 12, tzinfo=UTC)))
+    assert str(error.value).startswith(f"{path}:2: ")
+
+
 def test_duplicate_room_configuration_rejected(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
     path.write_text("timezone: UTC\ntimezone: Europe/Berlin\n")

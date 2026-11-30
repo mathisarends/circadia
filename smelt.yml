@@ -20,12 +20,15 @@ architecture:
     adapters:
       modules: [circadia.adapters]
       may_depend_on: [application, configuration, domain]
+    simulation:
+      modules: [circadia.simulation]
+      may_depend_on: [application, domain]
     wiring:
       modules: [circadia.wiring]
       may_depend_on: [application, configuration]
     execution:
       modules: [circadia.replay, circadia.runtime]
-      may_depend_on: [adapters, application, configuration, domain, wiring]
+      may_depend_on: [adapters, application, configuration, domain, simulation, wiring]
     cli:
       modules: [circadia.cli]
       may_depend_on: [configuration, execution]

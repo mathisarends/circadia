@@ -1,0 +1,38 @@
+"""The trace file format: one JSON object per line, ordered by elapsed seconds."""
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class TraceFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    at: int = Field(ge=0, strict=True)
+    topic: str | None = None
+    payload: object = None
+    retained: bool = False
+
+    @model_validator(mode="after")
+    def check_message(self) -> Self:
+        if (self.topic is None) != (self.payload is None):
+            raise ValueError("Supply both topic and payload for a message")
+        return self
+
+
+def read_trace(path: Path, text: str) -> Iterator[tuple[str, TraceFrame]]:
+    """Yield each frame with its `path:line` location, so callers can point at it in errors."""
+    previous_at = 0
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        location = f"{path}:{lineno}"
+        try:
+            frame = TraceFrame.model_validate_json(line)
+            if frame.at < previous_at:
+                raise ValueError("Frames must be ordered by elapsed seconds")
+        except ValueError as exc:
+            raise ValueError(f"{location}: {exc}") from exc
+        previous_at = frame.at
+        yield location, frame

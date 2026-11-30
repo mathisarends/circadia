@@ -1,53 +1,21 @@
+"""Play a trace through the real engine in a simulated world."""
+
 import asyncio
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Self
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-from circadia.adapters.common import JsonLog, NoPublisher, encode
+from circadia.adapters.common import JsonLog, encode
 from circadia.adapters.zigbee import Router
 from circadia.application import Engine
 from circadia.config import Config
-from circadia.domain import LightCommand, TickEvent
+from circadia.domain import TickEvent
+from circadia.simulation.clock import VirtualClock
+from circadia.simulation.lights import RecordingLights
+from circadia.simulation.publisher import NoPublisher
+from circadia.simulation.trace import read_trace
 from circadia.wiring import assemble
-
-
-class VirtualClock:
-    def __init__(self, start: datetime, zone: ZoneInfo) -> None:
-        self.start = start.astimezone(UTC)
-        self.zone = zone
-        self.seconds = 0
-
-    def local(self) -> datetime:
-        return (self.start + timedelta(seconds=self.seconds)).astimezone(self.zone)
-
-    def elapsed(self) -> float:
-        return self.seconds
-
-
-class SimulatedLights:
-    def __init__(self) -> None:
-        self.commands: list[tuple[str, LightCommand]] = []
-
-    async def apply(self, room: str, command: LightCommand) -> None:
-        self.commands.append((room, command))
-
-
-class Frame(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    at: int = Field(ge=0, strict=True)
-    topic: str | None = None
-    payload: object = None
-    retained: bool = False
-
-    @model_validator(mode="after")
-    def check_message(self) -> Self:
-        if (self.topic is None) != (self.payload is None):
-            raise ValueError("Supply both topic and payload for a message")
-        return self
 
 
 async def replay(config: Config, path: Path, start: datetime) -> None:
@@ -55,20 +23,15 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
         raise ValueError("Replay start needs a UTC offset")
     clock = VirtualClock(start, ZoneInfo(config.timezone))
     log = JsonLog()
-    lights = SimulatedLights()
+    lights = RecordingLights()
     router = Router(config)
     with assemble(
         config=config, clock=clock, lights=lights, publisher=NoPublisher(), journal=log
     ) as container:
         engine = container.get(Engine)
         trace = await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
-        for lineno, line in enumerate(trace.splitlines(), 1):
-            if not line.strip():
-                continue
+        for location, frame in read_trace(path, trace):
             try:
-                frame = Frame.model_validate_json(line)
-                if frame.at < clock.seconds:
-                    raise ValueError("Frames must be ordered by elapsed seconds")
                 while clock.seconds < frame.at:
                     await engine.broadcast(TickEvent())
                     clock.seconds += 1
@@ -79,6 +42,6 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                     for room, event in events:
                         await engine.handle(room, event)
             except ValueError as exc:
-                raise ValueError(f"{path}:{lineno}: {exc}") from exc
+                raise ValueError(f"{location}: {exc}") from exc
         await engine.broadcast(TickEvent())
     print(encode({"elapsed": clock.seconds, "commands": lights.commands}))
