@@ -1,0 +1,64 @@
+version: 2
+
+project:
+  root_packages: [circadia]
+  source_roots: [.]
+  test_roots: [tests]
+
+architecture:
+  layers:
+    domain:
+      modules: [circadia.domain]
+      third_party: {default: deny}
+    application:
+      modules: [circadia.application]
+      may_depend_on: [domain]
+      third_party: {default: deny}
+    configuration:
+      modules: [circadia.config]
+      may_depend_on: [domain]
+    adapters:
+      modules: [circadia.adapters]
+      may_depend_on: [application, configuration, domain]
+    wiring:
+      modules: [circadia.wiring]
+      may_depend_on: [application, configuration]
+    execution:
+      modules: [circadia.replay, circadia.runtime]
+      may_depend_on: [adapters, application, configuration, domain, wiring]
+    cli:
+      modules: [circadia.cli]
+      may_depend_on: [configuration, execution]
+
+style:
+  ordering:
+    constants_exempt: true
+
+rules:
+  architecture/layer-boundary: on
+  architecture/forbidden-third-party-import: on
+  architecture/import-cycle: on
+  architecture/shared-imports-feature: on
+  architecture/uncovered-source: on
+  layout/definition-order: on
+  visibility/internal-public-member: on
+  visibility/internal-public-module-symbol: on
+  visibility/internal-public-attribute: on
+  visibility/test-only-public-function: on
+  visibility/test-only-public-attribute: on
+  modeling/implicit-duration-unit: on
+  typing/implicit-optional-default: on
+  typing/anonymous-dict-type: on
+  complexity/excess-positional-parameters: {severity: warning, max: 5}
+  complexity/duplicate-function: on
+  complexity/forbidden-nested-conditional: on
+  complexity/excess-comprehension-loops: on
+  complexity/excess-constructor-parameters: on
+  idioms/bundled-instance-assignment: on
+  idioms/duplicate-narrowing-assert: on
+  tests/missing-outcome-check: on
+  tests/vacuous-assertion: on
+  tests/unbounded-wait: on
+  tests/missing-await-assertion: on
+  tests/missing-mock-spec: on
+  tests/duplicate-fixture-name: on

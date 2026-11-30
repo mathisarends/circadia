@@ -34,6 +34,7 @@ dev = [
     "types-pyyaml",
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
+    "smelt-cli==0.21.0",
 ]
 
 [tool.ruff]

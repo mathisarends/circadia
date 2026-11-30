@@ -6,6 +6,8 @@ from typing import Protocol
 
 from circadia.domain import Command, Event, Policy, State, decide
 
+_LIGHT_RETRY_DELAY_SECONDS = 5
+
 
 class Clock(Protocol):
     def elapsed(self) -> float: ...
@@ -37,31 +39,36 @@ class Engine:
         publisher: Publisher,
         journal: Journal,
     ) -> None:
-        self.policies = policies
+        self._policies = policies
         self.states = {room: State() for room in policies}
-        self.clock = clock
-        self.lights = lights
-        self.publisher = publisher
-        self.journal = journal
+        self._clock = clock
+        self._lights = lights
+        self._publisher = publisher
+        self._journal = journal
         self._locks = {room: asyncio.Lock() for room in policies}
 
     async def handle(self, room: str, event: Event) -> None:
         async with self._locks[room]:
             old = self.states[room]
-            now = self.clock.elapsed()
-            state, command = decide(self.policies[room], old, event, now, self.clock.local().time())
+            now = self._clock.elapsed()
+            local = self._clock.local().time()
+            state, command = decide(self._policies[room], old, event, now, local)
             if command is not None:
-                self.journal.record("command", room, command=command)
+                self._journal.record("command", room, command=command)
                 try:
-                    await self.lights.apply(room, command)
+                    await self._lights.apply(room, command)
                 except LightUnavailable as exc:
-                    self.journal.record("light_error", room, error=str(exc))
+                    self._journal.record("light_error", room, error=str(exc))
                     # A timed-out REST write may already have reached the bridge.
+                    retry_at = now + _LIGHT_RETRY_DELAY_SECONDS
                     state = replace(
-                        state, light_on=None, scene=None, scheduled=None, retry_at=now + 5
+                        state,
+                        light_on=None,
+                        scene=None,
+                        scheduled=None,
+                        retry_at=retry_at,
+                        off_at=retry_at if command.scene is None else state.off_at,
                     )
-                    if command.scene is None:
-                        state = replace(state, off_at=now + 5)
                 else:
                     state = replace(
                         state,
@@ -71,7 +78,7 @@ class Engine:
                     )
             if state != old:
                 self.states[room] = state
-                self.journal.record(
+                self._journal.record(
                     "state",
                     room,
                     event_type=type(event).__name__,
@@ -79,4 +86,4 @@ class Engine:
                     elapsed=now,
                     state=state,
                 )
-                await self.publisher.publish(room, state)
+                await self._publisher.publish(room, state)

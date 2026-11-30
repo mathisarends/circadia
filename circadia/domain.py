@@ -9,8 +9,8 @@ from typing import Literal
 class Policy:
     sensors: frozenset[str]
     presence: frozenset[str]
-    timeout: float
-    override_timeout: float
+    timeout_seconds: float
+    override_timeout_seconds: float
     daylight: float
     schedule: tuple[tuple[time, str], ...]
 
@@ -75,78 +75,7 @@ class State:
     retry_at: float | None = None
 
 
-def available(policy: Policy, state: State) -> bool:
-    return state.bridge and policy.sensors <= state.online
-
-
-def _availability(state: State, event: Availability) -> State:
-    if event.sensor is None:
-        if event.online:
-            return replace(state, bridge=True)
-        return replace(
-            state,
-            bridge=False,
-            online=frozenset(),
-            readings={},
-            off_at=None,
-            occupied=None,
-            lux=None,
-        )
-    if event.online:
-        return replace(state, online=state.online | {event.sensor})
-    return replace(
-        state,
-        online=state.online - {event.sensor},
-        readings={},
-        off_at=None,
-        occupied=None,
-        lux=None,
-    )
-
-
 type Decision = tuple[State, Command | None]
-
-
-def _report(policy: Policy, state: State, report: Report, now: float, scene: str) -> Decision:
-    if report.sensor not in state.online or not state.bridge:
-        return state, None
-    if report.lux is not None:
-        state = replace(state, lux=report.lux)
-    if report.battery is not None:
-        state = replace(state, battery={**state.battery, report.sensor: report.battery})
-    if report.active is None:
-        return state, None
-    readings = {**state.readings, report.sensor: report.active}
-    state = replace(state, readings=readings)
-    if not available(policy, state):
-        return state, None
-    held = any(readings.get(sensor) for sensor in policy.presence)
-    if report.active or held:
-        expires = None if held or not policy.presence <= readings.keys() else now + policy.timeout
-        state = replace(state, occupied=True, off_at=expires)
-        if state.light_on or state.override_until is not None:
-            return state, None
-        if state.lux is not None and state.lux >= policy.daylight:
-            return state, None
-        return replace(state, scheduled=scene), Command(scene)
-    if policy.presence <= readings.keys() and state.off_at is None and state.occupied is not False:
-        state = replace(state, off_at=now + policy.timeout)
-    return state, None
-
-
-def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
-    if state.off_at is not None and now >= state.off_at:
-        empty = replace(state, occupied=False, off_at=None, override_until=None)
-        return empty, Command(None) if state.light_on is not False else None
-    if not state.occupied or state.override_until is not None:
-        return state, None
-    if state.retry_at is not None and now < state.retry_at:
-        return state, None
-    if state.light_on and state.scheduled != scene:
-        return replace(state, scheduled=scene), Command(scene)
-    if not state.light_on and (state.lux is None or state.lux < policy.daylight):
-        return replace(state, scheduled=scene), Command(scene)
-    return state, None
 
 
 def decide(policy: Policy, state: State, event: Event, now: float, local: time) -> Decision:
@@ -163,17 +92,84 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
                 light_on=state.light_on if on is None else on,
                 scene=None,
                 scheduled=None,
-                override_until=now + policy.override_timeout,
+                override_until=now + policy.override_timeout_seconds,
             ), None
         case Intent(kind="set_override"):
-            return replace(state, override_until=now + policy.override_timeout), None
+            return replace(state, override_until=now + policy.override_timeout_seconds), None
         case Intent(kind="clear_override"):
             return replace(state, override_until=None), None
         case Intent(kind="scene", scene=requested):
-            if requested and available(policy, state):
+            if requested and _available(policy, state):
                 return replace(state, scheduled=scene), Command(requested)
         case Report():
             return _report(policy, state, event, now, scene)
-        case Tick() if available(policy, state):
+        case Tick() if _available(policy, state):
             return _tick(policy, state, now, scene)
+    return state, None
+
+
+def _available(policy: Policy, state: State) -> bool:
+    return state.bridge and policy.sensors <= state.online
+
+
+def _availability(state: State, event: Availability) -> State:
+    if event.sensor is None:
+        if event.online:
+            return replace(state, bridge=True)
+        bridge, online = False, frozenset()
+    elif event.online:
+        return replace(state, online=state.online | {event.sensor})
+    else:
+        bridge, online = state.bridge, state.online - {event.sensor}
+    return replace(
+        state,
+        bridge=bridge,
+        online=online,
+        readings={},
+        off_at=None,
+        occupied=None,
+        lux=None,
+    )
+
+
+def _report(policy: Policy, state: State, report: Report, now: float, scene: str) -> Decision:
+    if report.sensor not in state.online or not state.bridge:
+        return state, None
+    if report.lux is not None:
+        state = replace(state, lux=report.lux)
+    if report.battery is not None:
+        state = replace(state, battery={**state.battery, report.sensor: report.battery})
+    if report.active is None:
+        return state, None
+    readings = {**state.readings, report.sensor: report.active}
+    state = replace(state, readings=readings)
+    if not _available(policy, state):
+        return state, None
+    held = any(readings.get(sensor) for sensor in policy.presence)
+    presence_known = policy.presence <= readings.keys()
+    if report.active or held:
+        expires = now + policy.timeout_seconds if presence_known and not held else None
+        state = replace(state, occupied=True, off_at=expires)
+        if state.light_on or state.override_until is not None:
+            return state, None
+        if state.lux is not None and state.lux >= policy.daylight:
+            return state, None
+        return replace(state, scheduled=scene), Command(scene)
+    if presence_known and state.off_at is None and state.occupied is not False:
+        state = replace(state, off_at=now + policy.timeout_seconds)
+    return state, None
+
+
+def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
+    if state.off_at is not None and now >= state.off_at:
+        empty = replace(state, occupied=False, off_at=None, override_until=None)
+        return empty, Command(None) if state.light_on is not False else None
+    if not state.occupied or state.override_until is not None:
+        return state, None
+    if state.retry_at is not None and now < state.retry_at:
+        return state, None
+    if state.light_on and state.scheduled != scene:
+        return replace(state, scheduled=scene), Command(scene)
+    if not state.light_on and (state.lux is None or state.lux < policy.daylight):
+        return replace(state, scheduled=scene), Command(scene)
     return state, None

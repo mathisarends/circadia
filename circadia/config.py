@@ -10,6 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from circadia.domain import Policy
 
+_DEFAULT_TIMEOUT_SECONDS = 120
+_DEFAULT_OVERRIDE_TIMEOUT_SECONDS = 1800
+
 type Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 type Address = Annotated[str, Field(pattern=r"^0x[0-9a-f]{16}$")]
 type Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
@@ -28,8 +31,8 @@ class Sensor(Model):
 
 
 class Defaults(Model):
-    timeout: Seconds = 120
-    override_timeout: Seconds = 1800
+    timeout: Seconds = _DEFAULT_TIMEOUT_SECONDS
+    override_timeout: Seconds = _DEFAULT_OVERRIDE_TIMEOUT_SECONDS
     daylight: Lux = 150
 
 
@@ -70,20 +73,29 @@ class Config(Model):
             raise ValueError("Schedule references unknown scene")
         if any(start.tzinfo for start in self.schedule):
             raise ValueError("Use local wall times in the schedule")
-        sensors = [sensor for room in self.rooms.values() for sensor in room.sensors]
-        lights = [room.light for room in self.rooms.values()]
-        if len(set(sensors)) != len(sensors) or len(set(lights)) != len(lights):
-            raise ValueError("Each sensor and light must belong to a single room")
+        sensors: set[str] = set()
+        lights: set[UUID] = set()
+        for room in self.rooms.values():
+            if room.light in lights or not sensors.isdisjoint(room.sensors):
+                raise ValueError("Each sensor and light must belong to a single room")
+            lights.add(room.light)
+            sensors.update(room.sensors)
         return self
 
     def policy(self, room: Room) -> Policy:
         return Policy(
-            frozenset(room.sensors),
-            frozenset(k for k, v in room.sensors.items() if v.role == "presence"),
-            room.timeout or self.defaults.timeout,
-            room.override_timeout or self.defaults.override_timeout,
-            self.defaults.daylight if room.daylight is None else room.daylight,
-            tuple(sorted(self.schedule.items())),
+            sensors=frozenset(room.sensors),
+            presence=frozenset(
+                address for address, sensor in room.sensors.items() if sensor.role == "presence"
+            ),
+            timeout_seconds=self.defaults.timeout if room.timeout is None else room.timeout,
+            override_timeout_seconds=(
+                self.defaults.override_timeout
+                if room.override_timeout is None
+                else room.override_timeout
+            ),
+            daylight=self.defaults.daylight if room.daylight is None else room.daylight,
+            schedule=tuple(sorted(self.schedule.items())),
         )
 
 

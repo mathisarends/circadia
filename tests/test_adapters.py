@@ -47,7 +47,7 @@ def test_discovery_after_availability_then_rename() -> None:
 )
 def test_malformed_device_payload(sample: bytes) -> None:
     router = Router(load(CONFIG))
-    router.discovery(devices("pir"))
+    router.decode("zigbee2mqtt/bridge/devices", devices("pir"))
     with pytest.raises(ValueError):
         router.decode("zigbee2mqtt/pir", sample)
 

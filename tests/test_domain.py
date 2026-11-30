@@ -17,12 +17,12 @@ from circadia.domain import (
 )
 
 POLICY = Policy(
-    frozenset({"pir", "a", "b"}),
-    frozenset({"a", "b"}),
-    30,
-    600,
-    100,
-    ((time(7), "day"), (time(20), "night")),
+    sensors=frozenset({"pir", "a", "b"}),
+    presence=frozenset({"a", "b"}),
+    timeout_seconds=30,
+    override_timeout_seconds=600,
+    daylight=100,
+    schedule=((time(7), "day"), (time(20), "night")),
 )
 READY = State(bridge=True, online=POLICY.sensors)
 

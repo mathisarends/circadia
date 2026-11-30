@@ -10,19 +10,20 @@ from circadia.application import Clock, Engine, Journal
 from circadia.config import Config
 from circadia.domain import Availability, State, Tick
 
-STATUS = "circadia/status"
+_STATUS_TOPIC = "circadia/status"
+_POLL_INTERVAL_SECONDS = 0.5
 
 
 class MqttPublisher:
     def __init__(self, config: Config, clock: Clock) -> None:
-        self.config = config
-        self.clock = clock
+        self._config = config
+        self._clock = clock
         self.client: aiomqtt.Client | None = None
 
     async def publish(self, room: str, state: State) -> None:
         if self.client is not None:
-            now = self.clock.elapsed()
-            observed = self.clock.local().astimezone(UTC)
+            now = self._clock.elapsed()
+            observed = self._clock.local().astimezone(UTC)
 
             def timestamp(deadline: float | None) -> str | None:
                 if deadline is None:
@@ -38,61 +39,13 @@ class MqttPublisher:
                 "bridge": state.bridge,
                 "online": state.online,
                 "battery": state.battery,
-                "ready": state.bridge and self.config.rooms[room].sensors.keys() <= state.online,
+                "ready": state.bridge and self._config.rooms[room].sensors.keys() <= state.online,
                 "off_at": timestamp(state.off_at),
                 "override_until": timestamp(state.override_until),
             }
             await self.client.publish(
                 f"circadia/rooms/{room}/state", encode(payload), qos=1, retain=True
             )
-
-
-async def consume(client: aiomqtt.Client, router: Router, engine: Engine, log: Journal) -> None:
-    messages = client.messages
-    pending = asyncio.create_task(anext(messages))
-    try:
-        while True:
-            done, _ = await asyncio.wait({pending}, timeout=0.5)
-            if done:
-                message = pending.result()
-                await dispatch(message, router, engine, log)
-                pending = asyncio.create_task(anext(messages))
-            # Drain queued availability and motion before acting on an old deadline.
-            if not messages and not pending.done():
-                for room in engine.states:
-                    await engine.handle(room, Tick())
-    finally:
-        pending.cancel()
-        await asyncio.gather(pending, return_exceptions=True)
-
-
-async def dispatch(message: aiomqtt.Message, router: Router, engine: Engine, log: Journal) -> None:
-    try:
-        if not isinstance(message.payload, (bytes, bytearray)):
-            raise ValueError("Expected a byte payload")
-        events = router.decode(str(message.topic), bytes(message.payload), message.retain)
-    except (ValueError, OverflowError, RecursionError) as exc:
-        log.record("invalid_payload", "", topic=str(message.topic), error=str(exc))
-        return
-    for room, event in events:
-        await engine.handle(room, event)
-
-
-async def session(
-    client: aiomqtt.Client, config: Config, engine: Engine, publisher: MqttPublisher, log: Journal
-) -> None:
-    publisher.client = client
-    try:
-        await client.subscribe("zigbee2mqtt/#", qos=1)
-        await client.subscribe("circadia/rooms/+/intent", qos=1)
-        for room, state in engine.states.items():
-            await publisher.publish(room, state)
-        await client.publish(STATUS, "online", qos=1, retain=True)
-        await consume(client, Router(config), engine, log)
-    finally:
-        publisher.client = None
-        for room in engine.states:
-            await engine.handle(room, Availability(None, False))
 
 
 async def connect(config: Config, engine: Engine, publisher: MqttPublisher, log: Journal) -> None:
@@ -109,12 +62,12 @@ async def connect(config: Config, engine: Engine, publisher: MqttPublisher, log:
                 username=username,
                 password=password,
                 identifier="circadia-engine",
-                will=aiomqtt.Will(STATUS, "offline", qos=1, retain=True),
+                will=aiomqtt.Will(_STATUS_TOPIC, "offline", qos=1, retain=True),
             ) as client:
                 try:
-                    await session(client, config, engine, publisher, log)
+                    await _session(client, config, engine, publisher, log)
                 except asyncio.CancelledError:
-                    await client.publish(STATUS, "offline", qos=1, retain=True)
+                    await client.publish(_STATUS_TOPIC, "offline", qos=1, retain=True)
                     raise
         except aiomqtt.MqttError as error:
             log.record("mqtt_disconnected", "", error=str(error))
@@ -122,3 +75,51 @@ async def connect(config: Config, engine: Engine, publisher: MqttPublisher, log:
             delay = 1
         await asyncio.sleep(delay)
         delay = min(30, delay * 2)
+
+
+async def _consume(client: aiomqtt.Client, router: Router, engine: Engine, log: Journal) -> None:
+    messages = client.messages
+    pending = asyncio.create_task(anext(messages))
+    try:
+        while True:
+            done, _ = await asyncio.wait({pending}, timeout=_POLL_INTERVAL_SECONDS)
+            if done:
+                message = pending.result()
+                await _dispatch(message, router, engine, log)
+                pending = asyncio.create_task(anext(messages))
+            # Drain queued availability and motion before acting on an old deadline.
+            if not messages and not pending.done():
+                for room in engine.states:
+                    await engine.handle(room, Tick())
+    finally:
+        pending.cancel()
+        await asyncio.gather(pending, return_exceptions=True)
+
+
+async def _dispatch(message: aiomqtt.Message, router: Router, engine: Engine, log: Journal) -> None:
+    try:
+        if not isinstance(message.payload, (bytes, bytearray)):
+            raise ValueError("Expected a byte payload")
+        events = router.decode(str(message.topic), bytes(message.payload), message.retain)
+    except (ValueError, OverflowError, RecursionError) as exc:
+        log.record("invalid_payload", "", topic=str(message.topic), error=str(exc))
+        return
+    for room, event in events:
+        await engine.handle(room, event)
+
+
+async def _session(
+    client: aiomqtt.Client, config: Config, engine: Engine, publisher: MqttPublisher, log: Journal
+) -> None:
+    publisher.client = client
+    try:
+        await client.subscribe("zigbee2mqtt/#", qos=1)
+        await client.subscribe("circadia/rooms/+/intent", qos=1)
+        for room, state in engine.states.items():
+            await publisher.publish(room, state)
+        await client.publish(_STATUS_TOPIC, "online", qos=1, retain=True)
+        await _consume(client, Router(config), engine, log)
+    finally:
+        publisher.client = None
+        for room in engine.states:
+            await engine.handle(room, Availability(None, False))

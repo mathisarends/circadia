@@ -13,7 +13,6 @@ from pathlib import Path
 import aiomqtt
 import pytest
 
-from circadia.cli import run
 from circadia.config import Config, load
 from circadia.runtime import serve
 
@@ -60,7 +59,7 @@ def broker(tmp_path: Path) -> Iterator[int]:
                 process.kill()
 
 
-async def exercise(config: Config, port: int) -> None:
+async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
     address = next(iter(config.rooms["hallway"].sensors))
     state_topic = "circadia/rooms/hallway/state"
     async with aiomqtt.Client("127.0.0.1", port) as device:
@@ -85,17 +84,16 @@ async def exercise(config: Config, port: int) -> None:
                 await device.publish(
                     "zigbee2mqtt/hall", b'{"occupancy":true,"illuminance":2}', qos=1
                 )
-                observed = []
+                observed: list[bool | None] = []
                 async for message in device.messages:
                     if str(message.topic) == state_topic:
                         observed.append(json.loads(bytes(message.payload))["light_on"])
                         if observed[-1] is False:
                             break
-                assert observed == [True, False]
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
                     await observer.subscribe(state_topic)
                     retained = await anext(observer.messages)
-                    assert retained.retain and not json.loads(bytes(retained.payload))["occupied"]
+                    return observed, retained
         finally:
             service.cancel()
             with suppress(asyncio.CancelledError):
@@ -113,4 +111,10 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MQTT_" + key, value)
     data = load(Path("config/circadia.yaml")).model_dump()
     data["rooms"]["hallway"]["timeout"] = 0.6
-    run(exercise(Config.model_validate(data), broker))
+    config = Config.model_validate(data)
+    # Paho needs socket callbacks, which the default Windows event loop lacks.
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        observed, retained = runner.run(exercise(config, broker))
+    assert observed == [True, False]
+    assert retained.retain
+    assert json.loads(bytes(retained.payload))["occupied"] is False

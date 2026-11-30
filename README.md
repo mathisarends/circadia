@@ -266,11 +266,18 @@ Around it, [application.py](circadia/application.py) handles one event at a time
 ```sh
 uv run ruff format --check .
 uv run ruff check .
+uv run smelt check --fail-on warning
 uv run ty check
 uv run pylint circadia
 uv run pytest --cov=circadia --cov-report=term-missing
 uv build
 ```
+
+Smelt checks the dependency direction between Circadia's layers, along with
+code smells and test assertions. The rules live in [smelt.yml](smelt.yml).
+Run `uv run --locked smelt skill install` once per checkout to install the Codex
+skill and its offline rule reference. After upgrading Smelt, repeat with
+`--force` to refresh the installed skill.
 
 The integration test starts its own temporary broker on loopback. It uses Mosquitto if it's installed and aMQTT from the dev dependencies otherwise.
 

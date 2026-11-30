@@ -11,14 +11,7 @@ from circadia.config import load
 from circadia.replay import replay
 from circadia.runtime import serve
 
-
-def run(job: Coroutine[object, object, None]) -> None:
-    if sys.platform == "win32":
-        # Paho's socket callbacks need add_reader on Windows.
-        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
-            runner.run(job)
-    else:
-        asyncio.run(job)
+__all__ = ["main"]
 
 
 def main() -> None:
@@ -36,10 +29,19 @@ def main() -> None:
         if args.command == "check":
             print(f"Valid configuration for {', '.join(config.rooms)}")
         elif args.command == "replay":
-            run(replay(config, args.trace, args.start))
+            _run(replay(config, args.trace, args.start))
         else:
-            run(serve(config, args.simulate_lights))
+            _run(serve(config, args.simulate_lights))
     except (ValueError, OSError, KeyError, yaml.YAMLError) as exc:
         parser.exit(2, f"circadia: {exc}\n")
     except KeyboardInterrupt:
         pass
+
+
+def _run(job: Coroutine[object, object, None]) -> None:
+    if sys.platform == "win32":
+        # Paho's socket callbacks need add_reader on Windows.
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+            runner.run(job)
+    else:
+        asyncio.run(job)
