@@ -1,5 +1,7 @@
+from collections.abc import MutableMapping
 from dataclasses import replace
 from datetime import time
+from typing import cast
 
 import pytest
 
@@ -31,6 +33,24 @@ def step(
     state: State, event: Event, now: float = 0, hour: int = 12
 ) -> tuple[State, Command | None]:
     return decide(POLICY, state, event, now, time(hour))
+
+
+def test_state_keeps_its_own_read_only_sensor_snapshot() -> None:
+    readings = {"pir": True}
+    battery = {"pir": 80.0}
+    state = State(readings=readings, battery=battery)
+
+    readings["pir"] = False
+    battery["pir"] = 20.0
+    assert state.readings == {"pir": True}
+    assert state.battery == {"pir": 80.0}
+
+    readings_view = cast(MutableMapping[str, bool], state.readings)
+    battery_view = cast(MutableMapping[str, float], state.battery)
+    with pytest.raises(TypeError):
+        readings_view["pir"] = False
+    with pytest.raises(TypeError):
+        battery_view["pir"] = 20.0
 
 
 def test_motion_on_while_presence_unknown_cannot_time_out() -> None:

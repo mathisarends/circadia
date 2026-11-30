@@ -1,7 +1,9 @@
 """Synchronous room policy. Elapsed time is monotonic seconds."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import time
+from types import MappingProxyType
 from typing import Literal
 
 
@@ -61,11 +63,13 @@ class Command:
 
 @dataclass(frozen=True)
 class State:
+    """Room snapshot with read-only sensor data."""
+
     bridge: bool = False
     online: frozenset[str] = frozenset()
-    readings: dict[str, bool] = field(default_factory=dict)
+    readings: Mapping[str, bool] = field(default_factory=dict)
     lux: float | None = None
-    battery: dict[str, float] = field(default_factory=dict)
+    battery: Mapping[str, float] = field(default_factory=dict)
     occupied: bool | None = None
     light_on: bool | None = None
     scene: str | None = None
@@ -73,6 +77,10 @@ class State:
     off_at: float | None = None
     override_until: float | None = None
     retry_at: float | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "readings", MappingProxyType(dict(self.readings)))
+        object.__setattr__(self, "battery", MappingProxyType(dict(self.battery)))
 
 
 type Decision = tuple[State, Command | None]

@@ -10,20 +10,26 @@ _LIGHT_RETRY_DELAY_SECONDS = 5
 
 
 class Clock(Protocol):
-    def elapsed(self) -> float: ...
-    def local(self) -> datetime: ...
+    def elapsed(self) -> float:
+        """Return monotonic seconds for measuring intervals and deadlines."""
+
+    def local(self) -> datetime:
+        """Return the current time in the configured time zone for scene selection."""
 
 
 class Lights(Protocol):
-    async def apply(self, room: str, command: Command) -> None: ...
+    async def apply(self, room: str, command: Command) -> None:
+        """Apply the command or raise LightUnavailable if the write cannot be confirmed."""
 
 
 class Publisher(Protocol):
-    async def publish(self, room: str, state: State) -> None: ...
+    async def publish(self, room: str, state: State) -> None:
+        """Publish the latest room state to observers if publishing is configured."""
 
 
 class Journal(Protocol):
-    def record(self, kind: str, room: str, **fields: object) -> None: ...
+    def record(self, kind: str, room: str, **fields: object) -> None:
+        """Record an event by kind and room with any structured fields supplied."""
 
 
 class LightUnavailable(Exception):

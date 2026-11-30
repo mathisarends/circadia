@@ -44,21 +44,27 @@ rules:
   visibility/internal-public-member: on
   visibility/internal-public-module-symbol: on
   visibility/internal-public-attribute: on
+  visibility/foreign-private-access: on
   visibility/test-only-public-function: on
   visibility/test-only-public-attribute: on
   modeling/implicit-duration-unit: on
+  modeling/mutable-field-in-frozen-dataclass: on
   typing/implicit-optional-default: on
   typing/anonymous-dict-type: on
   complexity/excess-positional-parameters: {severity: warning, max: 5}
   complexity/duplicate-function: on
   complexity/forbidden-nested-conditional: on
   complexity/excess-comprehension-loops: on
+  complexity/inline-constructor-receiver: on
   complexity/excess-constructor-parameters: on
   idioms/bundled-instance-assignment: on
+  idioms/missing-interface-docstring: on
   idioms/duplicate-narrowing-assert: on
+  tests/private-access: on
   tests/missing-outcome-check: on
   tests/vacuous-assertion: on
   tests/unbounded-wait: on
   tests/missing-await-assertion: on
   tests/missing-mock-spec: on
   tests/duplicate-fixture-name: on
+  meta/missing-tool-suppression-reason: on

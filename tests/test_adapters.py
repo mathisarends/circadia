@@ -5,10 +5,11 @@ import pytest
 from hueify.models import LightEvent
 from pydantic import ValidationError
 
+from circadia.adapters.common import encode
 from circadia.adapters.hue import Expected
 from circadia.adapters.zigbee import Router
 from circadia.config import Config, load
-from circadia.domain import Availability, Intent, Report
+from circadia.domain import Availability, Intent, Report, State
 
 CONFIG = Path("config/circadia.yaml")
 PIR = "0x0000000000000001"
@@ -16,6 +17,17 @@ PIR = "0x0000000000000001"
 
 def devices(name: str) -> bytes:
     return json.dumps([{"friendly_name": name, "ieee_address": PIR}]).encode()
+
+
+def test_room_state_json_encodes_read_only_sensor_mappings() -> None:
+    state = State(online=frozenset({PIR}), readings={PIR: True}, battery={PIR: 83.0})
+
+    payload = json.loads(encode({"state": state, "battery": state.battery}))
+
+    assert payload["state"]["online"] == [PIR]
+    assert payload["state"]["readings"] == {PIR: True}
+    assert payload["state"]["battery"] == {PIR: 83.0}
+    assert payload["battery"] == {PIR: 83.0}
 
 
 def test_discovery_after_availability_then_rename() -> None:

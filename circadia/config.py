@@ -109,6 +109,7 @@ class Config(Model):
         )
 
 
+# SafeLoader supplies PyYAML's safe constructors through its inherited mixins.
 class ConfigLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
     """Catch duplicate keys before PyYAML silently replaces the first value."""
 

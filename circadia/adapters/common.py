@@ -1,6 +1,7 @@
+import dataclasses
 import json
 import time
-from dataclasses import asdict, is_dataclass
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -9,8 +10,10 @@ from circadia.domain import State
 
 def encode(obj: object) -> str:
     def normalize(value: object) -> object:
-        if is_dataclass(value) and not isinstance(value, type):
-            return asdict(value)
+        if dataclasses.is_dataclass(value) and not isinstance(value, type):
+            return {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
+        if isinstance(value, Mapping):
+            return dict(value)
         if isinstance(value, frozenset):
             return sorted(value)
         raise TypeError(type(value).__name__)

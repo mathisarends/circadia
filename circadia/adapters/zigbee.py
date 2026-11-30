@@ -27,6 +27,9 @@ class Request(BaseModel):
     scene: str | None = None
 
 
+_DEVICE_LIST_ADAPTER = TypeAdapter(list[Device])
+
+
 class Router:
     def __init__(self, config: Config) -> None:
         self._rooms = config.rooms
@@ -79,7 +82,7 @@ class Router:
         return [(room, report)]
 
     def _discover(self, data: bytes) -> list[Delivery]:
-        devices = TypeAdapter(list[Device]).validate_json(data)
+        devices = _DEVICE_LIST_ADAPTER.validate_json(data)
         addresses_by_name = {}
         for device in devices:
             address = device.ieee_address.lower()
