@@ -1,13 +1,15 @@
 """Translate Zigbee2MQTT discovery, telemetry and Circadia intents."""
 
 import json
+from enum import StrEnum
 from math import isfinite
-from typing import Literal
+from typing import TypedDict
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
+from circadia.adapters.topics import MqttTopic
 from circadia.config import Config, Sensor
-from circadia.domain import Availability, Event, Intent, Report
+from circadia.domain import Availability, Event, Intent, IntentKind, Report
 
 type Delivery = tuple[str, Event]
 
@@ -17,17 +19,23 @@ class Device(BaseModel):
     ieee_address: str
 
 
-class Status(BaseModel):
-    state: Literal["online", "offline"]
-
-
 class Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["scene", "set_override", "clear_override"]
+    action: IntentKind
     scene: str | None = None
 
 
+class _AvailabilityState(StrEnum):
+    ONLINE = "online"
+    OFFLINE = "offline"
+
+
+class _AvailabilityPayload(TypedDict):
+    state: _AvailabilityState
+
+
 _DEVICE_LIST_ADAPTER = TypeAdapter(list[Device])
+_AVAILABILITY_ADAPTER = TypeAdapter(_AvailabilityPayload)
 
 
 class Router:
@@ -42,21 +50,21 @@ class Router:
         self._pending_availability: dict[str, bool] = {}
 
     def decode(self, topic: str, data: bytes, retained: bool = False) -> list[Delivery]:
-        if topic == "zigbee2mqtt/bridge/devices":
+        if topic == MqttTopic.BRIDGE_DEVICES:
             return self._discover(data)
-        if topic == "zigbee2mqtt/bridge/state":
-            online = Status.model_validate_json(data).state == "online"
+        if topic == MqttTopic.BRIDGE_STATE:
+            online = _is_online(data)
             if not online:
                 self._pending_availability.clear()
             return [(room, Availability(None, online)) for room in self._rooms]
-        if topic.startswith("circadia/"):
-            return self._decode_intent(topic, data, retained)
-        if not topic.startswith("zigbee2mqtt/"):
+        if topic.startswith(MqttTopic.ROOM_PREFIX):
+            return self._decode_intent(topic.removeprefix(MqttTopic.ROOM_PREFIX), data, retained)
+        if not topic.startswith(MqttTopic.ZIGBEE_PREFIX):
             return []
-        name = topic.removeprefix("zigbee2mqtt/")
-        if name.endswith("/availability"):
-            name = name.removesuffix("/availability")
-            online = Status.model_validate_json(data).state == "online"
+        name = topic.removeprefix(MqttTopic.ZIGBEE_PREFIX)
+        if name.endswith(MqttTopic.AVAILABILITY_SUFFIX):
+            name = name.removesuffix(MqttTopic.AVAILABILITY_SUFFIX)
+            online = _is_online(data)
             address = self._addresses_by_name.get(name)
             if address is not None:
                 return [(self._sensors[address][0], Availability(address, online))]
@@ -101,19 +109,25 @@ class Router:
         self._pending_availability.clear()
         return changes
 
-    def _decode_intent(self, topic: str, data: bytes, retained: bool) -> list[Delivery]:
-        parts = topic.split("/")
-        if retained or len(parts) != 4 or parts[1] != "rooms" or parts[3] != "intent":
+    def _decode_intent(self, room_topic: str, data: bytes, retained: bool) -> list[Delivery]:
+        if retained or not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
             return []
-        room = parts[2]
+        room = room_topic.removesuffix(MqttTopic.INTENT_SUFFIX)
+        if "/" in room:
+            return []
         if room not in self._rooms:
             raise ValueError(f"Unknown room {room}")
         request = Request.model_validate_json(data)
-        if request.action == "scene" and request.scene not in self._scenes:
+        if request.action is IntentKind.SCENE and request.scene not in self._scenes:
             raise ValueError("Unknown scene")
-        if request.action != "scene" and request.scene is not None:
+        if request.action is not IntentKind.SCENE and request.scene is not None:
             raise ValueError("Unexpected scene")
         return [(room, Intent(request.action, request.scene))]
+
+
+def _is_online(data: bytes) -> bool:
+    payload = _AVAILABILITY_ADAPTER.validate_json(data)
+    return payload["state"] is _AvailabilityState.ONLINE
 
 
 def _number(

@@ -4,12 +4,12 @@ from datetime import UTC, timedelta
 import aiomqtt
 
 from circadia.adapters.common import encode
+from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import Router
 from circadia.application import Clock, Engine, Journal
 from circadia.config import Config, MqttSettings
 from circadia.domain import Availability, State, Tick
 
-_STATUS_TOPIC = "circadia/status"
 _POLL_INTERVAL_SECONDS = 0.5
 
 
@@ -43,7 +43,10 @@ class MqttPublisher:
                 "override_until": timestamp(state.override_until),
             }
             await self.client.publish(
-                f"circadia/rooms/{room}/state", encode(payload), qos=1, retain=True
+                f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.STATE_SUFFIX}",
+                encode(payload),
+                qos=1,
+                retain=True,
             )
 
 
@@ -65,12 +68,12 @@ async def connect(
                 username=settings.username,
                 password=settings.password.get_secret_value(),
                 identifier="circadia-engine",
-                will=aiomqtt.Will(_STATUS_TOPIC, "offline", qos=1, retain=True),
+                will=aiomqtt.Will(MqttTopic.STATUS, "offline", qos=1, retain=True),
             ) as client:
                 try:
                     await _session(client, config, engine, publisher, log)
                 except asyncio.CancelledError:
-                    await client.publish(_STATUS_TOPIC, "offline", qos=1, retain=True)
+                    await client.publish(MqttTopic.STATUS, "offline", qos=1, retain=True)
                     raise
         except aiomqtt.MqttError as error:
             log.record("mqtt_disconnected", "", error=str(error))
@@ -116,11 +119,11 @@ async def _session(
 ) -> None:
     publisher.client = client
     try:
-        await client.subscribe("zigbee2mqtt/#", qos=1)
-        await client.subscribe("circadia/rooms/+/intent", qos=1)
+        await client.subscribe(MqttTopic.ZIGBEE_FILTER, qos=1)
+        await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
         for room, state in engine.states.items():
             await publisher.publish(room, state)
-        await client.publish(_STATUS_TOPIC, "online", qos=1, retain=True)
+        await client.publish(MqttTopic.STATUS, "online", qos=1, retain=True)
         await _consume(client, Router(config), engine, log)
     finally:
         publisher.client = None

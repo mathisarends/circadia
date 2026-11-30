@@ -31,6 +31,7 @@ architecture:
       may_depend_on: [configuration, execution]
 
 style:
+  str_enum_values: explicit
   ordering:
     constants_exempt: true
 
@@ -47,6 +48,7 @@ rules:
   visibility/foreign-private-access: on
   visibility/test-only-public-function: on
   visibility/test-only-public-attribute: on
+  modeling/str-enum-value-convention: on
   modeling/implicit-duration-unit: on
   modeling/mutable-field-in-frozen-dataclass: on
   typing/implicit-optional-default: on

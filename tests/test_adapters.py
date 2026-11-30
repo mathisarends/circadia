@@ -9,7 +9,7 @@ from circadia.adapters.common import encode
 from circadia.adapters.hue import Expected
 from circadia.adapters.zigbee import Router
 from circadia.config import Config, load
-from circadia.domain import Availability, Intent, Report, State
+from circadia.domain import Availability, Intent, IntentKind, Report, State
 
 CONFIG = Path("config/circadia.yaml")
 PIR = "0x0000000000000001"
@@ -36,7 +36,7 @@ def test_discovery_after_availability_then_rename() -> None:
     def decode(topic: str, data: bytes, retained: bool = False) -> list[tuple[str, object]]:
         return list(router.decode("zigbee2mqtt/" + topic, data, retained))
 
-    assert decode("pir/availability", b'{"state":"online"}', True) == []
+    assert decode("pir/availability", b'{"state":"online","extra":true}', True) == []
     assert decode("bridge/devices", devices("pir"), True) == [("hallway", Availability(PIR, True))]
     sample = b'{"occupancy":true,"illuminance":60,"battery":83}'
     assert decode("pir", sample, True) == []
@@ -44,6 +44,9 @@ def test_discovery_after_availability_then_rename() -> None:
     assert decode("bridge/devices", devices("new/pir")) == [("hallway", Availability(PIR, False))]
     assert decode("pir", sample) == []
     assert decode("new/pir", sample) == [("hallway", Report(PIR, True, 60, 83))]
+    assert decode("new/pir/availability", b'{"state":"offline"}') == [
+        ("hallway", Availability(PIR, False))
+    ]
 
 
 @pytest.mark.parametrize(
@@ -64,14 +67,32 @@ def test_malformed_device_payload(sample: bytes) -> None:
         router.decode("zigbee2mqtt/pir", sample)
 
 
+@pytest.mark.parametrize("data", [b"{}", b'"online"', b'{"state":"unknown"}'])
+def test_bridge_and_sensor_status_require_known_state(data: bytes) -> None:
+    router = Router(load(CONFIG))
+    with pytest.raises(ValidationError):
+        router.decode("zigbee2mqtt/bridge/state", data)
+    with pytest.raises(ValidationError):
+        router.decode("zigbee2mqtt/pir/availability", data)
+
+
 def test_nonretained_intent_and_schema() -> None:
     router = Router(load(CONFIG))
     topic = "circadia/rooms/hallway/intent"
     msg = b'{"action":"scene","scene":"day"}'
-    assert router.decode(topic, msg) == [("hallway", Intent("scene", "day"))]
+    events = router.decode(topic, msg)
+    assert events == [("hallway", Intent(IntentKind.SCENE, "day"))]
+    _, event = events[0]
+    assert isinstance(event, Intent)
+    assert event.kind is IntentKind.SCENE
+    assert json.loads(encode(event)) == {"kind": "scene", "scene": "day"}
     assert router.decode(topic, msg, True) == []
+    assert router.decode("circadia/rooms/intent", msg) == []
+    assert router.decode("circadia/rooms/hallway/extra/intent", msg) == []
     with pytest.raises(ValueError, match="Unknown scene"):
         router.decode(topic, msg.replace(b"day", b"dawn"))
+    with pytest.raises(ValidationError):
+        router.decode(topic, b'{"action":"unknown"}')
 
 
 @pytest.mark.parametrize("data", [{"brightness": 84.8}, {"brightness": 10}])

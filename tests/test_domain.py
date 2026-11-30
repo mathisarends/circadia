@@ -10,6 +10,7 @@ from circadia.domain import (
     Command,
     Event,
     Intent,
+    IntentKind,
     Manual,
     Policy,
     Report,
@@ -119,12 +120,12 @@ def test_manual_override_until_timeout_or_confirmed_vacancy() -> None:
 
 
 def test_explicit_scene_and_override_intents() -> None:
-    state, _ = step(READY, Intent("set_override"))
+    state, _ = step(READY, Intent(IntentKind.SET_OVERRIDE))
     assert state.override_until == 600
-    assert step(state, Intent("scene", "night"))[1] == Command("night")
-    state, _ = step(state, Intent("clear_override"))
+    assert step(state, Intent(IntentKind.SCENE, "night"))[1] == Command("night")
+    state, _ = step(state, Intent(IntentKind.CLEAR_OVERRIDE))
     assert state.override_until is None
-    assert step(State(), Intent("scene", "day"))[1] is None
+    assert step(State(), Intent(IntentKind.SCENE, "day"))[1] is None
 
 
 def test_daylight_changes_do_not_switch_off_occupied_room() -> None:

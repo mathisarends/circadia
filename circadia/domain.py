@@ -3,8 +3,8 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import time
+from enum import StrEnum
 from types import MappingProxyType
-from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -42,9 +42,15 @@ class Manual:
     on: bool | None = None
 
 
+class IntentKind(StrEnum):
+    SCENE = "scene"
+    SET_OVERRIDE = "set_override"
+    CLEAR_OVERRIDE = "clear_override"
+
+
 @dataclass(frozen=True)
 class Intent:
-    kind: Literal["scene", "set_override", "clear_override"]
+    kind: IntentKind
     scene: str | None = None
 
 
@@ -102,11 +108,11 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
                 scheduled=None,
                 override_until=now + policy.override_timeout_seconds,
             ), None
-        case Intent(kind="set_override"):
+        case Intent(kind=IntentKind.SET_OVERRIDE):
             return replace(state, override_until=now + policy.override_timeout_seconds), None
-        case Intent(kind="clear_override"):
+        case Intent(kind=IntentKind.CLEAR_OVERRIDE):
             return replace(state, override_until=None), None
-        case Intent(kind="scene", scene=requested):
+        case Intent(kind=IntentKind.SCENE, scene=requested):
             if requested and _available(policy, state):
                 return replace(state, scheduled=scene), Command(requested)
         case Report():
