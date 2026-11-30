@@ -1,13 +1,17 @@
+from circadia.application import LightUnavailable
 from circadia.domain import LightCommand
 
 
 class RecordingLights:
-    """Keep every command for a summary. Meant for finite runs, as the list only grows."""
+    """Keep every confirmed command. Meant for finite runs, as the list only grows."""
 
     def __init__(self) -> None:
         self.commands: list[tuple[str, LightCommand]] = []
+        self.available = True
 
     async def apply(self, room: str, command: LightCommand) -> None:
+        if not self.available:
+            raise LightUnavailable("Simulated lights are unavailable")
         self.commands.append((room, command))
 
 

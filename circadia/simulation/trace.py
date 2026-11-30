@@ -2,22 +2,35 @@
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class _ManualChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    room: str
+    on: bool | None = None
+
+
 class TraceFrame(BaseModel):
+    """A moment in the trace, with at most one thing that happens at it."""
+
     model_config = ConfigDict(extra="forbid")
     at: int = Field(ge=0, strict=True)
     topic: str | None = None
     payload: object = None
     retained: bool = False
+    manual: _ManualChange | None = None
+    lights: Literal["available", "unavailable"] | None = None
 
     @model_validator(mode="after")
-    def check_message(self) -> Self:
+    def check_content(self) -> Self:
         if (self.topic is None) != (self.payload is None):
             raise ValueError("Supply both topic and payload for a message")
+        contents = (self.topic, self.manual, self.lights)
+        if sum(content is not None for content in contents) > 1:
+            raise ValueError("Supply only one of a message, manual or lights per frame")
         return self
 
 

@@ -10,8 +10,14 @@ from circadia.adapters.common import JsonLog, encode
 from circadia.adapters.zigbee import Router
 from circadia.application import Engine
 from circadia.config import Config
-from circadia.domain import TickEvent
-from circadia.simulation import NoPublisher, RecordingLights, VirtualClock, read_trace
+from circadia.domain import Event, ManualLightChangeEvent, TickEvent
+from circadia.simulation import (
+    NoPublisher,
+    RecordingLights,
+    TraceFrame,
+    VirtualClock,
+    read_trace,
+)
 from circadia.wiring import assemble
 
 
@@ -32,13 +38,21 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                 while clock.seconds < frame.at:
                     await engine.broadcast(TickEvent())
                     clock.seconds += 1
-                if frame.topic:
-                    events = router.decode(
-                        frame.topic, json.dumps(frame.payload).encode(), frame.retained
-                    )
-                    for room, event in events:
-                        await engine.handle(room, event)
+                if frame.lights is not None:
+                    lights.available = frame.lights == "available"
+                for room, event in _events(frame, router, config):
+                    await engine.handle(room, event)
             except ValueError as exc:
                 raise ValueError(f"{location}: {exc}") from exc
         await engine.broadcast(TickEvent())
     print(encode({"elapsed": clock.seconds, "commands": lights.commands}))
+
+
+def _events(frame: TraceFrame, router: Router, config: Config) -> list[tuple[str, Event]]:
+    if frame.topic:
+        return router.decode(frame.topic, json.dumps(frame.payload).encode(), frame.retained)
+    if frame.manual is not None:
+        if frame.manual.room not in config.rooms:
+            raise ValueError(f"Unknown room {frame.manual.room}")
+        return [(frame.manual.room, ManualLightChangeEvent(frame.manual.on))]
+    return []
