@@ -29,12 +29,18 @@ class FaultyLights(SimulatedLights):
 async def test_failed_write_is_retried_and_offline_cancels_pending_off() -> None:
     config = load(Path("config/circadia.yaml"))
     room = "hallway"
-    policy = config.policy(config.rooms[room])
+    policy = config.policies()[room]
     sensor = next(iter(policy.sensors))
     clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
     publisher = Publisher()
     lights = FaultyLights()
-    engine = Engine({room: policy}, clock, lights, publisher, JsonLog())
+    engine = Engine(
+        policies={room: policy},
+        clock=clock,
+        lights=lights,
+        publisher=publisher,
+        journal=JsonLog(),
+    )
     await engine.handle(room, Availability(None, True))
     await engine.handle(room, Availability(sensor, True))
     assert not lights.commands

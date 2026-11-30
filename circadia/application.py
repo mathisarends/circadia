@@ -93,3 +93,8 @@ class Engine:
                     state=state,
                 )
                 await self._publisher.publish(room, state)
+
+    async def broadcast(self, event: Event) -> None:
+        """Handle an event that concerns every room, such as a tick or a bridge outage."""
+        for room in self.states:
+            await self.handle(room, event)

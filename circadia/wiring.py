@@ -20,8 +20,13 @@ class Components(Provider):
     def engine(
         self, config: Config, clock: Clock, lights: Lights, publisher: Publisher, journal: Journal
     ) -> Engine:
-        policies = {name: config.policy(room) for name, room in config.rooms.items()}
-        return Engine(policies, clock, lights, publisher, journal)
+        return Engine(
+            policies=config.policies(),
+            clock=clock,
+            lights=lights,
+            publisher=publisher,
+            journal=journal,
+        )
 
 
 def assemble(

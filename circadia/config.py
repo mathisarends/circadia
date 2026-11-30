@@ -92,7 +92,10 @@ class Config(Model):
             sensors.update(room.sensors)
         return self
 
-    def policy(self, room: Room) -> Policy:
+    def policies(self) -> dict[str, Policy]:
+        return {name: self._policy(room) for name, room in self.rooms.items()}
+
+    def _policy(self, room: Room) -> Policy:
         return Policy(
             sensors=frozenset(room.sensors),
             presence=frozenset(

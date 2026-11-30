@@ -57,7 +57,9 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
     log = JsonLog()
     lights = SimulatedLights()
     router = Router(config)
-    with assemble(config, clock, lights, NoPublisher(), log) as container:
+    with assemble(
+        config=config, clock=clock, lights=lights, publisher=NoPublisher(), journal=log
+    ) as container:
         engine = container.get(Engine)
         trace = await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
         for lineno, line in enumerate(trace.splitlines(), 1):
@@ -68,8 +70,7 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                 if frame.at < clock.seconds:
                     raise ValueError("Frames must be ordered by elapsed seconds")
                 while clock.seconds < frame.at:
-                    for room in engine.states:
-                        await engine.handle(room, Tick())
+                    await engine.broadcast(Tick())
                     clock.seconds += 1
                 if frame.topic:
                     events = router.decode(
@@ -79,6 +80,5 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                         await engine.handle(room, event)
             except ValueError as exc:
                 raise ValueError(f"{path}:{lineno}: {exc}") from exc
-        for room in engine.states:
-            await engine.handle(room, Tick())
+        await engine.broadcast(Tick())
     print(encode({"elapsed": clock.seconds, "commands": lights.commands}))

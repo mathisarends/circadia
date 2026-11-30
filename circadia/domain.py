@@ -113,16 +113,17 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
         case Intent(kind=IntentKind.CLEAR_OVERRIDE):
             return replace(state, override_until=None), None
         case Intent(kind=IntentKind.SCENE, scene=requested):
-            if requested and _available(policy, state):
+            if requested and available(policy, state):
                 return replace(state, scheduled=scene), Command(requested)
         case Report():
             return _report(policy, state, event, now, scene)
-        case Tick() if _available(policy, state):
+        case Tick() if available(policy, state):
             return _tick(policy, state, now, scene)
     return state, None
 
 
-def _available(policy: Policy, state: State) -> bool:
+def available(policy: Policy, state: State) -> bool:
+    """Automation runs only while the bridge and every sensor of the room are online."""
     return state.bridge and policy.sensors <= state.online
 
 
@@ -157,7 +158,7 @@ def _report(policy: Policy, state: State, report: Report, now: float, scene: str
         return state, None
     readings = {**state.readings, report.sensor: report.active}
     state = replace(state, readings=readings)
-    if not _available(policy, state):
+    if not available(policy, state):
         return state, None
     held = any(readings.get(sensor) for sensor in policy.presence)
     presence_known = policy.presence <= readings.keys()
