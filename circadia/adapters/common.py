@@ -3,13 +3,22 @@ import json
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from typing import Literal
 from zoneinfo import ZoneInfo
 
-from circadia.domain import State
+from pydantic import BaseModel
+
+from circadia.domain import ApplyScene, State, TurnOff
 
 
 def encode(obj: object) -> str:
     def normalize(value: object) -> object:
+        if isinstance(value, ApplyScene):
+            value = _ApplyScenePayload(scene=value.scene)
+        elif isinstance(value, TurnOff):
+            value = _TurnOffPayload()
+        if isinstance(value, BaseModel):
+            return value.model_dump(mode="json")
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
             return {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
         if isinstance(value, Mapping):
@@ -43,3 +52,13 @@ class JsonLog:
 class NoPublisher:
     async def publish(self, room: str, state: State) -> None:
         """Replay already emits each state to the journal."""
+
+
+class _ApplyScenePayload(BaseModel):
+    action: Literal["apply_scene"] = "apply_scene"
+    scene: str
+
+
+class _TurnOffPayload(BaseModel):
+    action: Literal["turn_off"] = "turn_off"
+    scene: None = None

@@ -5,14 +5,15 @@ from dataclasses import dataclass, field, replace
 from datetime import time
 from enum import StrEnum
 from types import MappingProxyType
+from typing import Literal
 
 
 @dataclass(frozen=True)
 class Policy:
     sensors: frozenset[str]
     presence: frozenset[str]
-    timeout_seconds: float
-    override_timeout_seconds: float
+    vacancy_timeout_seconds: float
+    scene_pause_seconds: float
     daylight: float
     schedule: tuple[tuple[time, str], ...]
 
@@ -23,132 +24,201 @@ class Policy:
         )
 
 
+class EventKind(StrEnum):
+    SENSOR_REPORT = "sensor_report"
+    ZIGBEE_BRIDGE_AVAILABILITY = "zigbee_bridge_availability"
+    SENSOR_AVAILABILITY = "sensor_availability"
+    MANUAL_LIGHT_CHANGE = "manual_light_change"
+    SCENE_REQUESTED = "scene_requested"
+    PAUSE_AUTOMATIC_SCENES = "pause_automatic_scenes"
+    RESUME_AUTOMATIC_SCENES = "resume_automatic_scenes"
+    TICK = "tick"
+
+
 @dataclass(frozen=True)
-class Report:
+class SensorReportEvent:
     sensor: str
     active: bool | None
     lux: float | None = None
     battery: float | None = None
+    kind: Literal[EventKind.SENSOR_REPORT] = field(default=EventKind.SENSOR_REPORT, init=False)
 
 
 @dataclass(frozen=True)
-class Availability:
-    sensor: str | None  # None denotes the bridge.
+class ZigbeeBridgeAvailabilityEvent:
     online: bool
+    kind: Literal[EventKind.ZIGBEE_BRIDGE_AVAILABILITY] = field(
+        default=EventKind.ZIGBEE_BRIDGE_AVAILABILITY, init=False
+    )
 
 
 @dataclass(frozen=True)
-class Manual:
+class SensorAvailabilityEvent:
+    sensor: str
+    online: bool
+    kind: Literal[EventKind.SENSOR_AVAILABILITY] = field(
+        default=EventKind.SENSOR_AVAILABILITY, init=False
+    )
+
+
+@dataclass(frozen=True)
+class ManualLightChangeEvent:
+    """A Hue change that may report only brightness or color."""
+
     on: bool | None = None
-
-
-class IntentKind(StrEnum):
-    SCENE = "scene"
-    SET_OVERRIDE = "set_override"
-    CLEAR_OVERRIDE = "clear_override"
+    kind: Literal[EventKind.MANUAL_LIGHT_CHANGE] = field(
+        default=EventKind.MANUAL_LIGHT_CHANGE, init=False
+    )
 
 
 @dataclass(frozen=True)
-class Intent:
-    kind: IntentKind
-    scene: str | None = None
+class SceneRequestedEvent:
+    scene: str
+    kind: Literal[EventKind.SCENE_REQUESTED] = field(default=EventKind.SCENE_REQUESTED, init=False)
 
 
 @dataclass(frozen=True)
-class Tick:
+class PauseAutomaticScenesEvent:
+    kind: Literal[EventKind.PAUSE_AUTOMATIC_SCENES] = field(
+        default=EventKind.PAUSE_AUTOMATIC_SCENES, init=False
+    )
+
+
+@dataclass(frozen=True)
+class ResumeAutomaticScenesEvent:
+    kind: Literal[EventKind.RESUME_AUTOMATIC_SCENES] = field(
+        default=EventKind.RESUME_AUTOMATIC_SCENES, init=False
+    )
+
+
+@dataclass(frozen=True)
+class TickEvent:
     """Check scheduled scenes and elapsed deadlines."""
 
+    kind: Literal[EventKind.TICK] = field(default=EventKind.TICK, init=False)
 
-type Event = Report | Availability | Manual | Intent | Tick
+
+type Event = (
+    SensorReportEvent
+    | ZigbeeBridgeAvailabilityEvent
+    | SensorAvailabilityEvent
+    | ManualLightChangeEvent
+    | SceneRequestedEvent
+    | PauseAutomaticScenesEvent
+    | ResumeAutomaticScenesEvent
+    | TickEvent
+)
 
 
 @dataclass(frozen=True)
-class Command:
-    scene: str | None  # None switches off.
+class ApplyScene:
+    scene: str
+
+
+@dataclass(frozen=True)
+class TurnOff:
+    """Switch off the room light."""
+
+
+type LightCommand = ApplyScene | TurnOff
 
 
 @dataclass(frozen=True)
 class State:
     """Room snapshot with read-only sensor data."""
 
-    bridge: bool = False
-    online: frozenset[str] = frozenset()
+    zigbee_bridge_online: bool = False
+    online_sensors: frozenset[str] = frozenset()
     readings: Mapping[str, bool] = field(default_factory=dict)
     lux: float | None = None
     battery: Mapping[str, float] = field(default_factory=dict)
     occupied: bool | None = None
     light_on: bool | None = None
-    scene: str | None = None
-    scheduled: str | None = None
-    off_at: float | None = None
-    override_until: float | None = None
-    retry_at: float | None = None
+    applied_scene: str | None = None
+    schedule_scene_at_last_write: str | None = None
+    vacancy_deadline: float | None = None
+    automatic_scenes_paused_until: float | None = None
+    turn_off_retry_at: float | None = None
+    automatic_scene_retry_at: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "readings", MappingProxyType(dict(self.readings)))
         object.__setattr__(self, "battery", MappingProxyType(dict(self.battery)))
 
 
-type Decision = tuple[State, Command | None]
+type Decision = tuple[State, LightCommand | None]
 
 
 def decide(policy: Policy, state: State, event: Event, now: float, local: time) -> Decision:
     """Return observations and an optional write. Commit light state only on success."""
-    scene = policy.scene_at(local)
-    if state.override_until is not None and now >= state.override_until:
-        state = replace(state, override_until=None)
+    scheduled_scene = policy.scene_at(local)
+    paused_until = state.automatic_scenes_paused_until
+    if paused_until is not None and now >= paused_until:
+        state = replace(state, automatic_scenes_paused_until=None)
     match event:
-        case Availability():
-            return _availability(state, event), None
-        case Manual(on):
+        case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
+            return _update_zigbee_availability(state, event), None
+        case ManualLightChangeEvent(on=on):
             return replace(
                 state,
-                light_on=state.light_on if on is None else on,
-                scene=None,
-                scheduled=None,
-                override_until=now + policy.override_timeout_seconds,
+                light_on=on if on is not None else state.light_on,
+                applied_scene=None,
+                schedule_scene_at_last_write=None,
+                automatic_scenes_paused_until=now + policy.scene_pause_seconds,
             ), None
-        case Intent(kind=IntentKind.SET_OVERRIDE):
-            return replace(state, override_until=now + policy.override_timeout_seconds), None
-        case Intent(kind=IntentKind.CLEAR_OVERRIDE):
-            return replace(state, override_until=None), None
-        case Intent(kind=IntentKind.SCENE, scene=requested):
-            if requested and available(policy, state):
-                return replace(state, scheduled=scene), Command(requested)
-        case Report():
-            return _report(policy, state, event, now, scene)
-        case Tick() if available(policy, state):
-            return _tick(policy, state, now, scene)
+        case PauseAutomaticScenesEvent():
+            return replace(
+                state, automatic_scenes_paused_until=now + policy.scene_pause_seconds
+            ), None
+        case ResumeAutomaticScenesEvent():
+            return replace(state, automatic_scenes_paused_until=None), None
+        case SceneRequestedEvent(scene=requested):
+            if requested and zigbee_ready(policy, state):
+                return replace(state, schedule_scene_at_last_write=scheduled_scene), ApplyScene(
+                    requested
+                )
+        case SensorReportEvent():
+            return _report(policy, state, event, now, scheduled_scene)
+        case TickEvent() if zigbee_ready(policy, state):
+            return _tick(policy, state, now, scheduled_scene)
     return state, None
 
 
-def available(policy: Policy, state: State) -> bool:
-    """Automation runs only while the bridge and every sensor of the room are online."""
-    return state.bridge and policy.sensors <= state.online
+def zigbee_ready(policy: Policy, state: State) -> bool:
+    """The Zigbee bridge and all configured sensors are known online."""
+    return state.zigbee_bridge_online and policy.sensors <= state.online_sensors
 
 
-def _availability(state: State, event: Availability) -> State:
-    if event.sensor is None:
-        if event.online:
-            return replace(state, bridge=True)
-        bridge, online = False, frozenset()
-    elif event.online:
-        return replace(state, online=state.online | {event.sensor})
-    else:
-        bridge, online = state.bridge, state.online - {event.sensor}
+def _update_zigbee_availability(
+    state: State, event: ZigbeeBridgeAvailabilityEvent | SensorAvailabilityEvent
+) -> State:
+    match event:
+        case ZigbeeBridgeAvailabilityEvent(online=True):
+            return replace(state, zigbee_bridge_online=True)
+        case ZigbeeBridgeAvailabilityEvent(online=False):
+            state = replace(state, zigbee_bridge_online=False, online_sensors=frozenset())
+        case SensorAvailabilityEvent(sensor=sensor, online=True):
+            return replace(state, online_sensors=state.online_sensors | {sensor})
+        case SensorAvailabilityEvent(sensor=sensor, online=False):
+            state = replace(state, online_sensors=state.online_sensors - {sensor})
+    return _forget_occupancy(state)
+
+
+def _forget_occupancy(state: State) -> State:
     return replace(
         state,
-        bridge=bridge,
-        online=online,
         readings={},
-        off_at=None,
+        vacancy_deadline=None,
+        turn_off_retry_at=None,
         occupied=None,
         lux=None,
     )
 
 
-def _report(policy: Policy, state: State, report: Report, now: float, scene: str) -> Decision:
-    if report.sensor not in state.online or not state.bridge:
+def _report(
+    policy: Policy, state: State, report: SensorReportEvent, now: float, scene: str
+) -> Decision:
+    if report.sensor not in state.online_sensors or not state.zigbee_bridge_online:
         return state, None
     if report.lux is not None:
         state = replace(state, lux=report.lux)
@@ -158,33 +228,49 @@ def _report(policy: Policy, state: State, report: Report, now: float, scene: str
         return state, None
     readings = {**state.readings, report.sensor: report.active}
     state = replace(state, readings=readings)
-    if not available(policy, state):
+    if not zigbee_ready(policy, state):
         return state, None
-    held = any(readings.get(sensor) for sensor in policy.presence)
-    presence_known = policy.presence <= readings.keys()
-    if report.active or held:
-        expires = now + policy.timeout_seconds if presence_known and not held else None
-        state = replace(state, occupied=True, off_at=expires)
-        if state.light_on or state.override_until is not None:
+    presence_detected = any(readings.get(sensor) for sensor in policy.presence)
+    all_presence_sensors_reported = policy.presence <= readings.keys()
+    if report.active or presence_detected:
+        vacancy_deadline = None
+        if all_presence_sensors_reported and not presence_detected:
+            vacancy_deadline = now + policy.vacancy_timeout_seconds
+        state = replace(
+            state, occupied=True, vacancy_deadline=vacancy_deadline, turn_off_retry_at=None
+        )
+        if state.light_on or state.automatic_scenes_paused_until is not None:
             return state, None
         if state.lux is not None and state.lux >= policy.daylight:
             return state, None
-        return replace(state, scheduled=scene), Command(scene)
-    if presence_known and state.off_at is None and state.occupied is not False:
-        state = replace(state, off_at=now + policy.timeout_seconds)
+        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
+    if (
+        all_presence_sensors_reported
+        and state.vacancy_deadline is None
+        and state.occupied is not False
+    ):
+        state = replace(state, vacancy_deadline=now + policy.vacancy_timeout_seconds)
     return state, None
 
 
 def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
-    if state.off_at is not None and now >= state.off_at:
-        empty = replace(state, occupied=False, off_at=None, override_until=None)
-        return empty, Command(None) if state.light_on is not False else None
-    if not state.occupied or state.override_until is not None:
+    if state.vacancy_deadline is not None and now >= state.vacancy_deadline:
+        state = replace(state, occupied=False, vacancy_deadline=None)
+        return _turn_off_vacant_room(state)
+    if state.turn_off_retry_at is not None and now >= state.turn_off_retry_at:
+        state = replace(state, turn_off_retry_at=None)
+        return _turn_off_vacant_room(state)
+    if not state.occupied or state.automatic_scenes_paused_until is not None:
         return state, None
-    if state.retry_at is not None and now < state.retry_at:
+    if state.automatic_scene_retry_at is not None and now < state.automatic_scene_retry_at:
         return state, None
-    if state.light_on and state.scheduled != scene:
-        return replace(state, scheduled=scene), Command(scene)
+    if state.light_on and state.schedule_scene_at_last_write != scene:
+        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     if not state.light_on and (state.lux is None or state.lux < policy.daylight):
-        return replace(state, scheduled=scene), Command(scene)
+        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     return state, None
+
+
+def _turn_off_vacant_room(state: State) -> Decision:
+    state = replace(state, automatic_scenes_paused_until=None)
+    return state, TurnOff() if state.light_on is not False else None

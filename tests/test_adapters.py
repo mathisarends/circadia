@@ -2,14 +2,20 @@ import json
 from pathlib import Path
 
 import pytest
-from hueify.models import LightEvent
 from pydantic import ValidationError
 
 from circadia.adapters.common import encode
-from circadia.adapters.hue import Expected
 from circadia.adapters.zigbee import Router
 from circadia.config import Config, load
-from circadia.domain import Availability, Intent, IntentKind, Report, State
+from circadia.domain import (
+    EventKind,
+    PauseAutomaticScenesEvent,
+    ResumeAutomaticScenesEvent,
+    SceneRequestedEvent,
+    SensorAvailabilityEvent,
+    SensorReportEvent,
+    State,
+)
 
 CONFIG = Path("config/circadia.yaml")
 PIR = "0x0000000000000001"
@@ -20,11 +26,11 @@ def devices(name: str) -> bytes:
 
 
 def test_room_state_json_encodes_read_only_sensor_mappings() -> None:
-    state = State(online=frozenset({PIR}), readings={PIR: True}, battery={PIR: 83.0})
+    state = State(online_sensors=frozenset({PIR}), readings={PIR: True}, battery={PIR: 83.0})
 
     payload = json.loads(encode({"state": state, "battery": state.battery}))
 
-    assert payload["state"]["online"] == [PIR]
+    assert payload["state"]["online_sensors"] == [PIR]
     assert payload["state"]["readings"] == {PIR: True}
     assert payload["state"]["battery"] == {PIR: 83.0}
     assert payload["battery"] == {PIR: 83.0}
@@ -37,15 +43,19 @@ def test_discovery_after_availability_then_rename() -> None:
         return list(router.decode("zigbee2mqtt/" + topic, data, retained))
 
     assert decode("pir/availability", b'{"state":"online","extra":true}', True) == []
-    assert decode("bridge/devices", devices("pir"), True) == [("hallway", Availability(PIR, True))]
+    assert decode("bridge/devices", devices("pir"), True) == [
+        ("hallway", SensorAvailabilityEvent(PIR, True))
+    ]
     sample = b'{"occupancy":true,"illuminance":60,"battery":83}'
     assert decode("pir", sample, True) == []
-    assert decode("pir", sample) == [("hallway", Report(PIR, True, 60, 83))]
-    assert decode("bridge/devices", devices("new/pir")) == [("hallway", Availability(PIR, False))]
+    assert decode("pir", sample) == [("hallway", SensorReportEvent(PIR, True, 60, 83))]
+    assert decode("bridge/devices", devices("new/pir")) == [
+        ("hallway", SensorAvailabilityEvent(PIR, False))
+    ]
     assert decode("pir", sample) == []
-    assert decode("new/pir", sample) == [("hallway", Report(PIR, True, 60, 83))]
+    assert decode("new/pir", sample) == [("hallway", SensorReportEvent(PIR, True, 60, 83))]
     assert decode("new/pir/availability", b'{"state":"offline"}') == [
-        ("hallway", Availability(PIR, False))
+        ("hallway", SensorAvailabilityEvent(PIR, False))
     ]
 
 
@@ -81,11 +91,16 @@ def test_nonretained_intent_and_schema() -> None:
     topic = "circadia/rooms/hallway/intent"
     msg = b'{"action":"scene","scene":"day"}'
     events = router.decode(topic, msg)
-    assert events == [("hallway", Intent(IntentKind.SCENE, "day"))]
+    assert events == [("hallway", SceneRequestedEvent("day"))]
     _, event = events[0]
-    assert isinstance(event, Intent)
-    assert event.kind is IntentKind.SCENE
-    assert json.loads(encode(event)) == {"kind": "scene", "scene": "day"}
+    assert event.kind is EventKind.SCENE_REQUESTED
+    assert json.loads(encode(event)) == {"kind": "scene_requested", "scene": "day"}
+    assert router.decode(topic, b'{"action":"set_override"}') == [
+        ("hallway", PauseAutomaticScenesEvent())
+    ]
+    assert router.decode(topic, b'{"action":"clear_override"}') == [
+        ("hallway", ResumeAutomaticScenesEvent())
+    ]
     assert router.decode(topic, msg, True) == []
     assert router.decode("circadia/rooms/intent", msg) == []
     assert router.decode("circadia/rooms/hallway/extra/intent", msg) == []
@@ -93,18 +108,8 @@ def test_nonretained_intent_and_schema() -> None:
         router.decode(topic, msg.replace(b"day", b"dawn"))
     with pytest.raises(ValidationError):
         router.decode(topic, b'{"action":"unknown"}')
-
-
-@pytest.mark.parametrize("data", [{"brightness": 84.8}, {"brightness": 10}])
-def test_hue_echo_matches_partial_updates(data: dict[str, float]) -> None:
-    config = load(CONFIG)
-    change = LightEvent.model_validate(
-        {"type": "light", "id": str(config.rooms["hallway"].light), "dimming": data}
-    )
-    assert Expected(config.scenes["day"], float("inf")).matches(change) == (
-        data["brightness"] == 84.8
-    )
-    assert not Expected(config.scenes["day"], 0).matches(change)
+    with pytest.raises(ValueError, match="Unexpected scene"):
+        router.decode(topic, b'{"action":"set_override","scene":"day"}')
 
 
 @pytest.mark.parametrize(

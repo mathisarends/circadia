@@ -28,7 +28,7 @@ uv run circadia replay examples/hallway.jsonl
 | 12 s | They move again, so the 30-second countdown starts over. |
 | 42 s | No more movement. The light goes off. |
 
-The clock is virtual, so you don't have to wait. The output is one JSON event per line, with a summary of the light commands at the end.
+The clock is virtual, so you don't have to wait. The output is one JSON event per line, with a summary of the light commands at the end. Each light command has an `action` of `apply_scene` or `turn_off`.
 
 Now start the same visit just before the 18:30 scene change and watch the light switch from `day` to `evening` while someone is in the room:
 
@@ -46,7 +46,7 @@ You can write your own recordings, too. Each line is a JSON object with `at` (wh
 
 **As the day goes on.** If you're in the room when the schedule moves to the next scene, the light changes with it. Before the first entry of the day, the last scene from the previous day still applies.
 
-**Changing a light yourself.** A manual change, for example in the Hue app, pauses automation for 30 minutes by default. The pause ends sooner if the room is confirmed empty and its countdown runs out. Sensors are still tracked in the meantime.
+**Changing a light yourself.** A manual change, for example in the Hue app, pauses automatic switch-on and scene changes for 30 minutes by default. Circadia still tracks the sensors and accepts explicit scene requests. When the vacancy countdown runs out, Circadia turns off the light and ends the pause.
 
 **When something goes offline.** If a sensor drops out, Circadia forgets that room's occupancy and cancels any pending switch-off. If the Zigbee bridge or the MQTT connection goes down, it does so for every room. Automation resumes once the bridge and all of the room's sensors are online again. How quickly an outage is noticed depends on the device and Zigbee2MQTT's availability settings.
 
@@ -202,7 +202,7 @@ Start with a single room:
 
 1. Walk in. The light should come on. Measure the time from detected motion to light response; the target is 300 ms.
 2. Sit still. With a presence sensor, the light should stay on.
-3. Dim the light in the Hue app. `override_until` should appear in the room's state topic.
+3. Dim the light in the Hue app. `automatic_scenes_paused_until` should appear in the room's state topic.
 4. Take a sensor offline while the countdown is running. The light should stay on, and automation should only resume after fresh sensor data.
 
 ## MQTT reference
@@ -222,10 +222,10 @@ Start with a single room:
 | Intent | Effect |
 | --- | --- |
 | `{"action":"scene","scene":"evening"}` | Apply a scene now, even in daylight |
-| `{"action":"set_override"}` | Pause the room's automation |
-| `{"action":"clear_override"}` | Resume it early |
+| `{"action":"set_override"}` | Pause automatic scene changes in the room |
+| `{"action":"clear_override"}` | Resume automatic scene changes early |
 
-Scenes must exist in the configuration. A scene request does nothing unless the bridge and all of the room's sensors are known to be online.
+Scenes must exist in the configuration. A scene request requires the Zigbee bridge and all of the room's sensors to be online. Writes to Hue also require a connected Hue event stream.
 
 ### What Circadia publishes
 
@@ -234,7 +234,16 @@ Scenes must exist in the configuration. A scene request does nothing unless the 
 | `circadia/status` | Retained `online` once connected and subscribed, otherwise `offline` (also the Last Will) |
 | `circadia/rooms/<room>/state` | Retained JSON with the room's current state |
 
-A room state contains `observed_at`, `ready`, `bridge`, `online`, `occupied`, `light_on`, `scene`, `lux`, `battery`, `off_at` and `override_until`. Times are in UTC, and unknown values are `null`. Check `circadia/status` before you rely on a retained room state, as it may be out of date.
+A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and `battery`. The `bridge` and `online` fields report the Zigbee bridge and the set of online sensors. Times are in UTC, and unknown values are `null`.
+
+| Field | Meaning |
+| --- | --- |
+| `zigbee_ready` | The Zigbee bridge and all configured room sensors are online. Hue connectivity is checked separately when a light command is sent. |
+| `vacancy_deadline` | When the room is due to be marked vacant and the light switched off. |
+| `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity or loss of sensor availability cancels it. |
+| `automatic_scenes_paused_until` | When automatic scene changes are due to resume. The vacancy timer can end the pause sooner. |
+
+For compatibility, the state also includes `ready`, `off_at` and `override_until`. They report Zigbee readiness, the vacancy deadline or switch-off retry, and the automatic scene pause, respectively. Check `circadia/status` before relying on a retained room state.
 
 ### Logs
 
@@ -257,7 +266,7 @@ flowchart LR
     hue <--> lights[Lights]
 ```
 
-The heart of the project is one synchronous function, `decide`, in [domain.py](circadia/domain.py). Given the current state, an event, the elapsed time and the local time, it returns the next state and, if needed, a light command. Timers are just `Tick` events, which is why a replay can skip the waiting.
+The heart of the project is one synchronous function, `decide`, in [domain.py](circadia/domain.py). Given the current state, an event, the elapsed time and the local time, it returns the next state and, if needed, an `ApplyScene` or `TurnOff` command. The MQTT adapter processes queued messages before emitting a `TickEvent` to check deadlines. It keeps emitting ticks every half second while idle. Replay uses a virtual clock to check the same deadlines without waiting.
 
 Around it, [application.py](circadia/application.py) handles one event at a time per room and only records a light as changed after the write succeeds. Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) live in [adapters](circadia/adapters), and Dishka wires everything together.
 

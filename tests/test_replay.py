@@ -25,7 +25,10 @@ def test_motion_at_exact_deadline_precedes_timer(
     final = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert final == {
         "elapsed": 72,
-        "commands": [["hallway", {"scene": "day"}], ["hallway", {"scene": None}]],
+        "commands": [
+            ["hallway", {"action": "apply_scene", "scene": "day"}],
+            ["hallway", {"action": "turn_off", "scene": None}],
+        ],
     }
 
 

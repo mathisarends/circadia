@@ -9,7 +9,15 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from circadia.adapters.topics import MqttTopic
 from circadia.config import Config, Sensor
-from circadia.domain import Availability, Event, Intent, IntentKind, Report
+from circadia.domain import (
+    Event,
+    PauseAutomaticScenesEvent,
+    ResumeAutomaticScenesEvent,
+    SceneRequestedEvent,
+    SensorAvailabilityEvent,
+    SensorReportEvent,
+    ZigbeeBridgeAvailabilityEvent,
+)
 
 type Delivery = tuple[str, Event]
 
@@ -19,12 +27,6 @@ class Device(BaseModel):
     ieee_address: str
 
 
-class Request(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: IntentKind
-    scene: str | None = None
-
-
 class _AvailabilityState(StrEnum):
     ONLINE = "online"
     OFFLINE = "offline"
@@ -32,6 +34,18 @@ class _AvailabilityState(StrEnum):
 
 class _AvailabilityPayload(TypedDict):
     state: _AvailabilityState
+
+
+class _IntentAction(StrEnum):
+    SCENE = "scene"
+    PAUSE_AUTOMATIC_SCENES = "set_override"
+    RESUME_AUTOMATIC_SCENES = "clear_override"
+
+
+class _IntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: _IntentAction
+    scene: str | None = None
 
 
 _DEVICE_LIST_ADAPTER = TypeAdapter(list[Device])
@@ -56,7 +70,7 @@ class Router:
             online = _is_online(data)
             if not online:
                 self._pending_availability.clear()
-            return [(room, Availability(None, online)) for room in self._rooms]
+            return [(room, ZigbeeBridgeAvailabilityEvent(online)) for room in self._rooms]
         if topic.startswith(MqttTopic.ROOM_PREFIX):
             return self._decode_intent(topic.removeprefix(MqttTopic.ROOM_PREFIX), data, retained)
         if not topic.startswith(MqttTopic.ZIGBEE_PREFIX):
@@ -67,7 +81,7 @@ class Router:
             online = _is_online(data)
             address = self._addresses_by_name.get(name)
             if address is not None:
-                return [(self._sensors[address][0], Availability(address, online))]
+                return [(self._sensors[address][0], SensorAvailabilityEvent(address, online))]
             # A device's new name can arrive before the updated inventory.
             self._pending_availability[name] = online
             return []
@@ -81,7 +95,7 @@ class Router:
         active = payload.get(sensor.field)
         if sensor.field in payload and not isinstance(active, bool):
             raise ValueError(f"Expected boolean {sensor.field}")
-        report = Report(
+        report = SensorReportEvent(
             sensor=address,
             active=active,
             lux=_number(payload, sensor.lux_field),
@@ -97,7 +111,7 @@ class Router:
             if address in self._sensors:
                 addresses_by_name[device.friendly_name] = address
         changes: list[Delivery] = [
-            (self._sensors[address][0], Availability(address, False))
+            (self._sensors[address][0], SensorAvailabilityEvent(address, False))
             for name, address in self._addresses_by_name.items()
             if addresses_by_name.get(name) != address
         ]
@@ -105,7 +119,9 @@ class Router:
         for name, online in self._pending_availability.items():
             address = addresses_by_name.get(name)
             if address is not None:
-                changes.append((self._sensors[address][0], Availability(address, online)))
+                changes.append(
+                    (self._sensors[address][0], SensorAvailabilityEvent(address, online))
+                )
         self._pending_availability.clear()
         return changes
 
@@ -117,12 +133,16 @@ class Router:
             return []
         if room not in self._rooms:
             raise ValueError(f"Unknown room {room}")
-        request = Request.model_validate_json(data)
-        if request.action is IntentKind.SCENE and request.scene not in self._scenes:
-            raise ValueError("Unknown scene")
-        if request.action is not IntentKind.SCENE and request.scene is not None:
+        request = _IntentRequest.model_validate_json(data)
+        if request.action is _IntentAction.SCENE:
+            if request.scene is None or request.scene not in self._scenes:
+                raise ValueError("Unknown scene")
+            return [(room, SceneRequestedEvent(request.scene))]
+        if request.scene is not None:
             raise ValueError("Unexpected scene")
-        return [(room, Intent(request.action, request.scene))]
+        if request.action is _IntentAction.PAUSE_AUTOMATIC_SCENES:
+            return [(room, PauseAutomaticScenesEvent())]
+        return [(room, ResumeAutomaticScenesEvent())]
 
 
 def _is_online(data: bytes) -> bool:

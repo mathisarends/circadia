@@ -13,9 +13,9 @@ from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import Router
 from circadia.application import Clock, Engine, Journal
 from circadia.config import Config, MqttSettings
-from circadia.domain import Availability, State, Tick, available
+from circadia.domain import State, TickEvent, ZigbeeBridgeAvailabilityEvent, zigbee_ready
 
-_TICK_INTERVAL_SECONDS = 0.5
+_IDLE_TICK_INTERVAL_SECONDS = 0.5
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _STABLE_SESSION_SECONDS = 30
@@ -43,7 +43,7 @@ class MqttGateway:
             return
         payload = _state_payload(
             state,
-            ready=available(self._policies[room], state),
+            zigbee_is_ready=zigbee_ready(self._policies[room], state),
             observed=self._clock.local().astimezone(UTC),
             elapsed=self._clock.elapsed(),
         )
@@ -86,16 +86,16 @@ class MqttGateway:
         finally:
             self._client = None
             # Without the broker no sensor can be trusted, as if the Zigbee bridge were down.
-            await engine.broadcast(Availability(None, False))
+            await engine.broadcast(ZigbeeBridgeAvailabilityEvent(online=False))
 
     async def _consume(self, client: aiomqtt.Client, router: Router, engine: Engine) -> None:
-        inbox = _messages_or_idle(client, idle_seconds=_TICK_INTERVAL_SECONDS)
+        inbox = _messages_then_ticks(client, idle_seconds=_IDLE_TICK_INTERVAL_SECONDS)
         async with aclosing(inbox):
-            async for message in inbox:
-                if message is None:
-                    await engine.broadcast(Tick())
+            async for item in inbox:
+                if isinstance(item, TickEvent):
+                    await engine.broadcast(item)
                 else:
-                    await self._dispatch(message, router, engine)
+                    await self._dispatch(item, router, engine)
 
     async def _dispatch(self, message: aiomqtt.Message, router: Router, engine: Engine) -> None:
         topic = str(message.topic)
@@ -122,6 +122,10 @@ class _StatePayload(TypedDict):
     ready: bool
     off_at: str | None
     override_until: str | None
+    zigbee_ready: bool
+    vacancy_deadline: str | None
+    turn_off_retry_at: str | None
+    automatic_scenes_paused_until: str | None
 
 
 def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
@@ -135,13 +139,12 @@ def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
     )
 
 
-async def _messages_or_idle(
+async def _messages_then_ticks(
     client: aiomqtt.Client, *, idle_seconds: float
-) -> AsyncGenerator[aiomqtt.Message | None]:
-    """Yield each message, and None whenever the queue is empty.
+) -> AsyncGenerator[aiomqtt.Message | TickEvent]:
+    """Deliver queued MQTT messages before checking room deadlines.
 
-    None follows the last queued message and then repeats every `idle_seconds`, so the
-    caller acts on deadlines only after it has seen everything that already arrived.
+    Emit a tick when the queue drains and every `idle_seconds` while it stays empty.
     """
     messages = client.messages
     # One read stays pending across idle timeouts: cancelling a read could drop a message
@@ -153,16 +156,15 @@ async def _messages_or_idle(
             if done:
                 yield pending.result()
                 pending = asyncio.create_task(anext(messages))
-            queue_empty = len(messages) == 0 and not pending.done()
-            if queue_empty:
-                yield None
+            if len(messages) == 0 and not pending.done():
+                yield TickEvent()
     finally:
         pending.cancel()
         await asyncio.gather(pending, return_exceptions=True)
 
 
 def _state_payload(
-    state: State, *, ready: bool, observed: datetime, elapsed: float
+    state: State, *, zigbee_is_ready: bool, observed: datetime, elapsed: float
 ) -> _StatePayload:
     """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
 
@@ -171,18 +173,26 @@ def _state_payload(
             return None
         return (observed + timedelta(seconds=deadline - elapsed)).isoformat()
 
+    vacancy_deadline = wall_time(state.vacancy_deadline)
+    turn_off_retry_at = wall_time(state.turn_off_retry_at)
+    paused_until = wall_time(state.automatic_scenes_paused_until)
     return {
         "observed_at": observed.isoformat(),
         "occupied": state.occupied,
         "light_on": state.light_on,
-        "scene": state.scene,
+        "scene": state.applied_scene,
         "lux": state.lux,
-        "bridge": state.bridge,
-        "online": state.online,
+        "bridge": state.zigbee_bridge_online,
+        "online": state.online_sensors,
         "battery": state.battery,
-        "ready": ready,
-        "off_at": wall_time(state.off_at),
-        "override_until": wall_time(state.override_until),
+        "zigbee_ready": zigbee_is_ready,
+        "vacancy_deadline": vacancy_deadline,
+        "turn_off_retry_at": turn_off_retry_at,
+        "automatic_scenes_paused_until": paused_until,
+        # Existing subscribers use these field names and the combined deadline.
+        "ready": zigbee_is_ready,
+        "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,
+        "override_until": paused_until,
     }
 
 

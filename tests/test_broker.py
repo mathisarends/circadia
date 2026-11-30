@@ -78,7 +78,9 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                     if str(message.topic) == state_topic:
                         state = json.loads(bytes(message.payload))
                         assert state["light_on"] is None
-                        if state["bridge"] and state["online"]:
+                        assert state["zigbee_ready"] == state["ready"]
+                        if state["zigbee_ready"]:
+                            assert state["bridge"] and state["online"] == [address]
                             break
                 await device.publish("zigbee2mqtt/hall", b"broken", qos=1)
                 await device.publish(
@@ -87,7 +89,12 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                 observed: list[bool | None] = []
                 async for message in device.messages:
                     if str(message.topic) == state_topic:
-                        observed.append(json.loads(bytes(message.payload))["light_on"])
+                        state = json.loads(bytes(message.payload))
+                        observed.append(state["light_on"])
+                        assert state["turn_off_retry_at"] is None
+                        assert state["off_at"] == state["vacancy_deadline"]
+                        if observed[-1] is True:
+                            assert state["vacancy_deadline"] is not None
                         if observed[-1] is False:
                             break
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
@@ -117,4 +124,6 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
         observed, retained = runner.run(exercise(config, broker))
     assert observed == [True, False]
     assert retained.retain
-    assert json.loads(bytes(retained.payload))["occupied"] is False
+    state = json.loads(bytes(retained.payload))
+    assert state["occupied"] is False
+    assert state["vacancy_deadline"] is None

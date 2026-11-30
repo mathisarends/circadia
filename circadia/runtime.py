@@ -11,12 +11,12 @@ from circadia.adapters.hue import HueLights
 from circadia.adapters.mqtt import MqttGateway
 from circadia.application import Engine, Lights
 from circadia.config import Config, HueSettings, MqttSettings
-from circadia.domain import Command
+from circadia.domain import LightCommand
 from circadia.wiring import assemble
 
 
 class DryRunLights:
-    async def apply(self, room: str, command: Command) -> None:
+    async def apply(self, room: str, command: LightCommand) -> None:
         """The application journal records the simulated command."""
 
 

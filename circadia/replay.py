@@ -11,7 +11,7 @@ from circadia.adapters.common import JsonLog, NoPublisher, encode
 from circadia.adapters.zigbee import Router
 from circadia.application import Engine
 from circadia.config import Config
-from circadia.domain import Command, Tick
+from circadia.domain import LightCommand, TickEvent
 from circadia.wiring import assemble
 
 
@@ -30,9 +30,9 @@ class VirtualClock:
 
 class SimulatedLights:
     def __init__(self) -> None:
-        self.commands: list[tuple[str, Command]] = []
+        self.commands: list[tuple[str, LightCommand]] = []
 
-    async def apply(self, room: str, command: Command) -> None:
+    async def apply(self, room: str, command: LightCommand) -> None:
         self.commands.append((room, command))
 
 
@@ -70,7 +70,7 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                 if frame.at < clock.seconds:
                     raise ValueError("Frames must be ordered by elapsed seconds")
                 while clock.seconds < frame.at:
-                    await engine.broadcast(Tick())
+                    await engine.broadcast(TickEvent())
                     clock.seconds += 1
                 if frame.topic:
                     events = router.decode(
@@ -80,5 +80,5 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                         await engine.handle(room, event)
             except ValueError as exc:
                 raise ValueError(f"{path}:{lineno}: {exc}") from exc
-        await engine.broadcast(Tick())
+        await engine.broadcast(TickEvent())
     print(encode({"elapsed": clock.seconds, "commands": lights.commands}))

@@ -6,33 +6,37 @@ from typing import cast
 import pytest
 
 from circadia.domain import (
-    Availability,
-    Command,
+    ApplyScene,
     Event,
-    Intent,
-    IntentKind,
-    Manual,
+    LightCommand,
+    ManualLightChangeEvent,
+    PauseAutomaticScenesEvent,
     Policy,
-    Report,
+    ResumeAutomaticScenesEvent,
+    SceneRequestedEvent,
+    SensorAvailabilityEvent,
+    SensorReportEvent,
     State,
-    Tick,
+    TickEvent,
+    TurnOff,
+    ZigbeeBridgeAvailabilityEvent,
     decide,
 )
 
 POLICY = Policy(
     sensors=frozenset({"pir", "a", "b"}),
     presence=frozenset({"a", "b"}),
-    timeout_seconds=30,
-    override_timeout_seconds=600,
+    vacancy_timeout_seconds=30,
+    scene_pause_seconds=600,
     daylight=100,
     schedule=((time(7), "day"), (time(20), "night")),
 )
-READY = State(bridge=True, online=POLICY.sensors)
+READY = State(zigbee_bridge_online=True, online_sensors=POLICY.sensors)
 
 
 def step(
     state: State, event: Event, now: float = 0, hour: int = 12
-) -> tuple[State, Command | None]:
+) -> tuple[State, LightCommand | None]:
     return decide(POLICY, state, event, now, time(hour))
 
 
@@ -55,80 +59,95 @@ def test_state_keeps_its_own_read_only_sensor_snapshot() -> None:
 
 
 def test_motion_on_while_presence_unknown_cannot_time_out() -> None:
-    state, command = step(READY, Report("pir", True, 40))
-    assert command == Command("day")
-    state = replace(state, light_on=True, scene="day")
-    assert step(state, Tick(), 10000)[1] is None
-    state, _ = step(state, Report("a", False), 10001)
-    assert state.off_at is None
-    state, _ = step(state, Report("b", False), 10002)
-    assert state.off_at == 10032
+    state, command = step(READY, SensorReportEvent("pir", True, 40))
+    assert command == ApplyScene("day")
+    state = replace(state, light_on=True, applied_scene="day")
+    assert step(state, TickEvent(), 10000)[1] is None
+    state, _ = step(state, SensorReportEvent("a", False), 10001)
+    assert state.vacancy_deadline is None
+    state, _ = step(state, SensorReportEvent("b", False), 10002)
+    assert state.vacancy_deadline == 10032
 
 
 def test_any_presence_holds_and_new_motion_extends_timeout() -> None:
-    state = replace(READY, light_on=True, scene="day", scheduled="day")
-    for moment, report in enumerate([Report("a", True), Report("b", True), Report("a", False)]):
+    state = replace(READY, light_on=True, applied_scene="day", schedule_scene_at_last_write="day")
+    reports = [
+        SensorReportEvent("a", True),
+        SensorReportEvent("b", True),
+        SensorReportEvent("a", False),
+    ]
+    for moment, report in enumerate(reports):
         state, command = step(state, report, moment)
-        assert state.off_at is None and command is None
-    assert step(state, Tick(), 2000)[1] is None
-    state, _ = step(state, Report("b", False), 2001)
-    assert state.off_at == 2031
-    state, _ = step(state, Report("pir", True), 2030)
-    assert step(state, Tick(), 2031)[1] is None
-    state, command = step(state, Tick(), 2060)
-    assert command == Command(None) and state.occupied is False
+        assert state.vacancy_deadline is None and command is None
+    assert step(state, TickEvent(), 2000)[1] is None
+    state, _ = step(state, SensorReportEvent("b", False), 2001)
+    assert state.vacancy_deadline == 2031
+    state, _ = step(state, SensorReportEvent("pir", True), 2030)
+    assert step(state, TickEvent(), 2031)[1] is None
+    state, command = step(state, TickEvent(), 2060)
+    assert command == TurnOff() and state.occupied is False
 
 
 @pytest.mark.parametrize("failed", [None, "pir", "a", "b"])
 def test_failure_invalidates_deadline_and_requires_fresh_evidence(failed: str | None) -> None:
     state = replace(
-        READY, light_on=True, occupied=True, off_at=20, readings={"a": False, "b": False}
+        READY, light_on=True, occupied=True, vacancy_deadline=20, readings={"a": False, "b": False}
     )
-    state, _ = step(state, Availability(failed, False), 19)
-    assert state.light_on and state.off_at is None
-    assert step(state, Tick(), 30)[1] is None
-    for sensor in (None, "pir", "a", "b"):
-        state, _ = step(state, Availability(sensor, True), 40)
-    assert step(state, Tick(), 500)[1] is None
-    state, _ = step(state, Report("a", False), 501)
-    assert state.off_at is None
-    state, _ = step(state, Report("b", False), 502)
-    assert state.off_at == 532
+    outage = (
+        ZigbeeBridgeAvailabilityEvent(online=False)
+        if failed is None
+        else SensorAvailabilityEvent(failed, online=False)
+    )
+    state, _ = step(state, outage, 19)
+    assert state.light_on and state.vacancy_deadline is None
+    assert step(state, TickEvent(), 30)[1] is None
+    state, _ = step(state, ZigbeeBridgeAvailabilityEvent(online=True), 40)
+    for sensor in POLICY.sensors:
+        state, _ = step(state, SensorAvailabilityEvent(sensor, online=True), 40)
+    assert step(state, TickEvent(), 500)[1] is None
+    state, _ = step(state, SensorReportEvent("a", False), 501)
+    assert state.vacancy_deadline is None
+    state, _ = step(state, SensorReportEvent("b", False), 502)
+    assert state.vacancy_deadline == 532
 
 
 def test_daylight_and_scene_wrap_across_midnight() -> None:
-    state, cmd = step(READY, Report("a", True, 100))
+    state, cmd = step(READY, SensorReportEvent("a", True, 100))
     assert cmd is None
-    state, cmd = step(state, Report("a", True, 99), hour=1)
-    assert cmd == Command("night")
-    state = replace(state, scene="night", light_on=True)
-    assert step(state, Tick(), hour=7)[1] == Command("day")
+    state, cmd = step(state, SensorReportEvent("a", True, 99), hour=1)
+    assert cmd == ApplyScene("night")
+    state = replace(state, applied_scene="night", light_on=True)
+    assert step(state, TickEvent(), hour=7)[1] == ApplyScene("day")
 
 
 def test_manual_override_until_timeout_or_confirmed_vacancy() -> None:
-    state = replace(READY, occupied=True, light_on=True, scheduled="day")
-    state, _ = step(state, Manual(False), 10)
-    assert state.override_until == 610
-    state, cmd = step(state, Report("a", True), 12)
+    state = replace(READY, occupied=True, light_on=True, schedule_scene_at_last_write="day")
+    state, _ = step(state, ManualLightChangeEvent(on=False), 10)
+    assert state.automatic_scenes_paused_until == 610
+    state, cmd = step(state, SensorReportEvent("a", True), 12)
     assert cmd is None
-    assert step(state, Tick(), 609)[1] is None
-    assert step(state, Tick(), 610)[1] == Command("day")
-    state, _ = step(state, Report("a", False), 50)
-    state, _ = step(state, Report("b", False), 51)
-    state, cmd = step(state, Tick(), 81)
-    assert state.override_until is None and cmd is None
+    assert step(state, TickEvent(), 609)[1] is None
+    assert step(state, TickEvent(), 610)[1] == ApplyScene("day")
+    state, _ = step(state, ManualLightChangeEvent(on=True), 49)
+    state, _ = step(state, SensorReportEvent("a", False), 50)
+    state, _ = step(state, SensorReportEvent("b", False), 51)
+    state, cmd = step(state, TickEvent(), 81)
+    assert state.automatic_scenes_paused_until is None
+    assert cmd == TurnOff()
 
 
 def test_explicit_scene_and_override_intents() -> None:
-    state, _ = step(READY, Intent(IntentKind.SET_OVERRIDE))
-    assert state.override_until == 600
-    assert step(state, Intent(IntentKind.SCENE, "night"))[1] == Command("night")
-    state, _ = step(state, Intent(IntentKind.CLEAR_OVERRIDE))
-    assert state.override_until is None
-    assert step(State(), Intent(IntentKind.SCENE, "day"))[1] is None
+    state, _ = step(READY, PauseAutomaticScenesEvent())
+    assert state.automatic_scenes_paused_until == 600
+    assert step(state, SceneRequestedEvent("night"))[1] == ApplyScene("night")
+    state, _ = step(state, ResumeAutomaticScenesEvent())
+    assert state.automatic_scenes_paused_until is None
+    assert step(State(), SceneRequestedEvent("day"))[1] is None
 
 
 def test_daylight_changes_do_not_switch_off_occupied_room() -> None:
-    state = replace(READY, occupied=True, light_on=True, scene="day", scheduled="day")
-    state, _ = step(state, Report("a", None, 500))
-    assert step(state, Tick())[1] is None
+    state = replace(
+        READY, occupied=True, light_on=True, applied_scene="day", schedule_scene_at_last_write="day"
+    )
+    state, _ = step(state, SensorReportEvent("a", None, 500))
+    assert step(state, TickEvent())[1] is None

@@ -108,8 +108,8 @@ class Config(Model):
             presence=frozenset(
                 address for address, sensor in room.sensors.items() if sensor.role == "presence"
             ),
-            timeout_seconds=self.defaults.timeout if room.timeout is None else room.timeout,
-            override_timeout_seconds=(
+            vacancy_timeout_seconds=self.defaults.timeout if room.timeout is None else room.timeout,
+            scene_pause_seconds=(
                 self.defaults.override_timeout
                 if room.override_timeout is None
                 else room.override_timeout

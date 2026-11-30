@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
-from circadia.domain import Command, Event, Policy, State, decide
+from circadia.domain import ApplyScene, Event, LightCommand, Policy, State, TurnOff, decide
 
 _LIGHT_RETRY_DELAY_SECONDS = 5
 
@@ -18,8 +18,8 @@ class Clock(Protocol):
 
 
 class Lights(Protocol):
-    async def apply(self, room: str, command: Command) -> None:
-        """Apply the command or raise LightUnavailable if the write cannot be confirmed."""
+    async def apply(self, room: str, command: LightCommand) -> None:
+        """Apply a scene or turn off the light. Raise LightUnavailable on an unconfirmed write."""
 
 
 class Publisher(Protocol):
@@ -60,28 +60,7 @@ class Engine:
             local = self._clock.local().time()
             state, command = decide(self._policies[room], old, event, now, local)
             if command is not None:
-                self._journal.record("command", room, command=command)
-                try:
-                    await self._lights.apply(room, command)
-                except LightUnavailable as exc:
-                    self._journal.record("light_error", room, error=str(exc))
-                    # A timed-out REST write may already have reached the bridge.
-                    retry_at = now + _LIGHT_RETRY_DELAY_SECONDS
-                    state = replace(
-                        state,
-                        light_on=None,
-                        scene=None,
-                        scheduled=None,
-                        retry_at=retry_at,
-                        off_at=retry_at if command.scene is None else state.off_at,
-                    )
-                else:
-                    state = replace(
-                        state,
-                        light_on=command.scene is not None,
-                        scene=command.scene,
-                        retry_at=None,
-                    )
+                state = await self._write_light(room, state, command, now)
             if state != old:
                 self.states[room] = state
                 self._journal.record(
@@ -98,3 +77,29 @@ class Engine:
         """Handle an event that concerns every room, such as a tick or a bridge outage."""
         for room in self.states:
             await self.handle(room, event)
+
+    async def _write_light(
+        self, room: str, state: State, command: LightCommand, now: float
+    ) -> State:
+        self._journal.record("command", room, command=command)
+        try:
+            await self._lights.apply(room, command)
+        except LightUnavailable as exc:
+            self._journal.record("light_error", room, error=str(exc))
+            # A timed-out REST write may already have reached the Hue bridge.
+            retry_at = now + _LIGHT_RETRY_DELAY_SECONDS
+            state = replace(
+                state,
+                light_on=None,
+                applied_scene=None,
+                schedule_scene_at_last_write=None,
+                automatic_scene_retry_at=retry_at,
+            )
+            if isinstance(command, TurnOff):
+                return replace(state, turn_off_retry_at=retry_at)
+            return state
+        if isinstance(command, ApplyScene):
+            return replace(
+                state, light_on=True, applied_scene=command.scene, automatic_scene_retry_at=None
+            )
+        return replace(state, light_on=False, applied_scene=None, automatic_scene_retry_at=None)
