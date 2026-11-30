@@ -1,6 +1,7 @@
 """Wire the long-running service and own its resources."""
 
 import asyncio
+from collections.abc import Coroutine, Iterable
 from contextlib import nullcontext
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -11,7 +12,7 @@ from circadia.adapters.clock import SystemClock
 from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
-from circadia.application import Engine
+from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueScene, MqttSettings, Scene, parse_config
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
@@ -35,16 +36,24 @@ async def serve(
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
-            await lights.start(engine.handle)
-            async with asyncio.TaskGroup() as tasks:
-                watcher = None
-                if config_path is not None:
-                    watcher = tasks.create_task(
-                        _watch_plan(config_path, config, scenes, engine, log)
-                    )
-                await gateway.run(engine, settings)
-                if watcher is not None:
-                    watcher.cancel()
+            inbox = RoomInbox(engine)
+            await lights.start(inbox.put)
+            background = [inbox.run()]
+            if config_path is not None:
+                background.append(_watch_plan(config_path, config, scenes, engine, log))
+            await _run_alongside(background, gateway.run(engine, inbox, settings))
+
+
+async def _run_alongside(
+    background: Iterable[Coroutine[object, object, None]],
+    service: Coroutine[object, object, None],
+) -> None:
+    """Run the background jobs until the service ends. A failure in any of them stops the rest."""
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(job) for job in background]
+        await service
+        for task in tasks:
+            task.cancel()
 
 
 async def _watch_plan(

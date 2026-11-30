@@ -4,7 +4,16 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
-from circadia.domain import ApplyScene, Event, LightCommand, Policy, State, TurnOff, decide
+from circadia.domain import (
+    ApplyScene,
+    Event,
+    LightCommand,
+    Policy,
+    State,
+    TickEvent,
+    TurnOff,
+    decide,
+)
 
 type Delivery = tuple[str, Event]
 
@@ -123,3 +132,46 @@ class Engine:
                 scene_override="manual" if state.requested_scene else state.scene_override,
             )
         return replace(state, light_on=False, applied_scene=None, automatic_scene_retry_at=None)
+
+
+class RoomInbox:
+    """Queue events per room, so that a slow light write only delays its own room."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+        self._queues: dict[str, asyncio.Queue[Event]] = {
+            room: asyncio.Queue() for room in engine.states
+        }
+        self._busy: set[str] = set()
+
+    def put(self, room: str, event: Event) -> None:
+        self._queues[room].put_nowait(event)
+
+    def put_all(self, event: Event) -> None:
+        for room in self._queues:
+            self.put(room, event)
+
+    def tick(self) -> None:
+        """Let idle rooms check their deadlines.
+
+        Behind a pending write, a tick could run before a movement that arrived after it and
+        switch off the light. Busy rooms therefore skip it and check at the next tick.
+        """
+        for room, queue in self._queues.items():
+            if queue.empty() and room not in self._busy:
+                queue.put_nowait(TickEvent())
+
+    async def run(self) -> None:
+        """Handle events until cancelled, in order within each room."""
+        async with asyncio.TaskGroup() as workers:
+            for room in self._queues:
+                workers.create_task(self._work(room))
+
+    async def _work(self, room: str) -> None:
+        while True:
+            event = await self._queues[room].get()
+            self._busy.add(room)
+            try:
+                await self._engine.handle(room, event)
+            finally:
+                self._busy.discard(room)

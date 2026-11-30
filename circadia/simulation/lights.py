@@ -21,5 +21,5 @@ class DryRunLights:
     async def apply(self, room: str, command: LightCommand) -> None:
         """The application journal records the simulated command."""
 
-    async def start(self, _handle: object) -> None:
+    async def start(self, _report: object) -> None:
         """Simulated lights never change by themselves, so there is nothing to report."""

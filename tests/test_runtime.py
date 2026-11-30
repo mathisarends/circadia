@@ -8,7 +8,7 @@ import yaml
 
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
-from circadia.application import Engine
+from circadia.application import Engine, RoomInbox
 from circadia.config import MqttSettings, load
 from circadia.domain import (
     ApplyScene,
@@ -43,7 +43,9 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
         if kind == "command":
             commands.append(fields["command"])
 
-    async def drive(_gateway: MqttGateway, engine: Engine, _settings: MqttSettings) -> None:
+    async def drive(
+        _gateway: MqttGateway, engine: Engine, _inbox: RoomInbox, _settings: MqttSettings
+    ) -> None:
         await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
         for sensor in config.rooms[room].sensors:
             await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))

@@ -43,7 +43,7 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
             200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
         )
 
-    async def manual(room: str, event: ManualLightChangeEvent) -> None:
+    def manual(room: str, event: ManualLightChangeEvent) -> None:
         changes.append((room, event))
 
     def subscribe(kind: ResourceType, callback: Callable[[LightEvent], Awaitable[None]]) -> None:
@@ -122,7 +122,7 @@ async def test_native_scene_recall_and_colored_light_feedback(
             resource = {"rid": scene_id, "rtype": "scene"}
         return httpx.Response(200, json={"data": [resource], "errors": []}, request=request)
 
-    async def manual(room: str, event: ManualLightChangeEvent) -> None:
+    def manual(room: str, event: ManualLightChangeEvent) -> None:
         assert room == "hallway"
         feedback.append(event)
 
@@ -169,7 +169,7 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
         errors = [{"description": "device unreachable"}]
         return httpx.Response(200, json={"data": [], "errors": errors}, request=request)
 
-    async def manual(_room: str, event: ManualLightChangeEvent) -> None:
+    def manual(_room: str, event: ManualLightChangeEvent) -> None:
         changes.append(event)
 
     def subscribe(_kind: ResourceType, callback: Callable[[LightEvent], Awaitable[None]]) -> None:

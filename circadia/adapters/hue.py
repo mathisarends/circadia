@@ -40,8 +40,8 @@ class HueLights:
         self._expected_updates: dict[UUID, _ExpectedLightUpdate] = {}
         self._light_on: dict[UUID, bool] = {}
 
-    async def start(self, handle: Callable[[str, ManualLightChangeEvent], Awaitable[None]]) -> None:
-        """Report manual changes to `handle` for as long as the bridge is connected."""
+    async def start(self, report: Callable[[str, ManualLightChangeEvent], None]) -> None:
+        """Pass manual changes to `report` for as long as the bridge is connected."""
 
         async def changed(event: LightEvent) -> None:
             room = self._rooms_by_light.get(event.id)
@@ -54,7 +54,7 @@ class HueLights:
                 return
             self._expected_updates.pop(event.id, None)
             on = None if event.is_on is None else self._room_is_on(room)
-            await handle(room, ManualLightChangeEvent(on))
+            report(room, ManualLightChangeEvent(on))
 
         self._hue.on(ResourceType.LIGHT, changed)
         await self._hue.start_stream()
