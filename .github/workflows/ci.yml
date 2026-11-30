@@ -16,7 +16,7 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked ruff check .
       - run: uv run --locked ty check
-      - run: uv run --locked pylint src
+      - run: uv run --locked pylint circadia
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
       - run: uv run --locked pytest --cov=circadia --cov-report=term-missing
       - run: uv build

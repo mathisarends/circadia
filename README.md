@@ -257,11 +257,9 @@ flowchart LR
     hue <--> lights[Lights]
 ```
 
-The heart of the project is one synchronous function, `decide`, in [domain.py](src/circadia/domain.py). Given the current state, an event, the elapsed time and the local time, it returns the next state and, if needed, a light command. Timers are just `Tick` events, which is why a replay can skip the waiting.
+The heart of the project is one synchronous function, `decide`, in [domain.py](circadia/domain.py). Given the current state, an event, the elapsed time and the local time, it returns the next state and, if needed, a light command. Timers are just `Tick` events, which is why a replay can skip the waiting.
 
-Around it, [application.py](src/circadia/application.py) handles one event at a time per room and only records a light as changed after the write succeeds. Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) live in [adapters](src/circadia/adapters), and Dishka wires everything together.
-
-The repository also contains a separate offline prototype, which uses [config/example.yaml](config/example.yaml). You can run it with `uv run ambient-light-engine --simulate`.
+Around it, [application.py](circadia/application.py) handles one event at a time per room and only records a light as changed after the write succeeds. Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) live in [adapters](circadia/adapters), and Dishka wires everything together.
 
 ### Checks
 
@@ -269,7 +267,7 @@ The repository also contains a separate offline prototype, which uses [config/ex
 uv run ruff format --check .
 uv run ruff check .
 uv run ty check
-uv run pylint src
+uv run pylint circadia
 uv run pytest --cov=circadia --cov-report=term-missing
 uv build
 ```
