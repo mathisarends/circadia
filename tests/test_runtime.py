@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import yaml
 
-from circadia.adapters.common import JsonLog
+from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.application import Engine
 from circadia.config import MqttSettings, load

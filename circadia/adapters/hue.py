@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -19,9 +19,10 @@ from hueify.models import (
     ResourceIdentifier,
     ResourceType,
 )
+from pydantic import ValidationError
 
-from circadia.application import LightUnavailable
-from circadia.config import Config, HueScene, Scene
+from circadia.application import Clock, LightUnavailable
+from circadia.config import Config, HueScene, HueSettings, Scene
 from circadia.domain import ApplyScene, LightCommand, ManualLightChangeEvent, TurnOff
 
 _ECHO_WINDOW_SECONDS = 3
@@ -29,16 +30,19 @@ _COLOR_TOLERANCE = 0.002
 
 
 class HueLights:
-    def __init__(self, hue: Hueify, config: Config) -> None:
+    def __init__(self, hue: Hueify, config: Config, clock: Clock) -> None:
         self._hue = hue
         self._config = config
+        self._clock = clock
         self._rooms_by_light: dict[UUID, str] = {}
         for name, room in config.rooms.items():
             self._rooms_by_light.update(dict.fromkeys(room.light_ids, name))
         self._expected_updates: dict[UUID, _ExpectedLightUpdate] = {}
         self._light_on: dict[UUID, bool] = {}
 
-    def listen(self, handle: Callable[[str, ManualLightChangeEvent], Awaitable[None]]) -> None:
+    async def start(self, handle: Callable[[str, ManualLightChangeEvent], Awaitable[None]]) -> None:
+        """Report manual changes to `handle` for as long as the bridge is connected."""
+
         async def changed(event: LightEvent) -> None:
             room = self._rooms_by_light.get(event.id)
             if room is None or not _has_light_change(event):
@@ -46,13 +50,14 @@ class HueLights:
             if event.is_on is not None:
                 self._light_on[event.id] = event.is_on
             echo = self._expected_updates.get(event.id)
-            if echo is not None and echo.matches(event):
+            if echo is not None and echo.matches(event, self._clock.elapsed()):
                 return
             self._expected_updates.pop(event.id, None)
             on = None if event.is_on is None else self._room_is_on(room)
             await handle(room, ManualLightChangeEvent(on))
 
         self._hue.on(ResourceType.LIGHT, changed)
+        await self._hue.start_stream()
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
@@ -61,7 +66,9 @@ class HueLights:
         try:
             match command:
                 case ApplyScene(scene=scene_name):
-                    scene = self._config.scenes[scene_name]
+                    scene = self._config.scenes.get(scene_name)
+                    if scene is None:
+                        raise LightUnavailable(f"Scene {scene_name} is no longer configured")
                     if isinstance(scene, HueScene):
                         await self._apply_hue_scene(scene.hue_scene_id, lights)
                     else:
@@ -107,7 +114,7 @@ class HueLights:
     async def _write(
         self, targets: dict[UUID, LightUpdate], write: Awaitable[HueApiResponse[ResourceIdentifier]]
     ) -> None:
-        until = time.monotonic() + _ECHO_WINDOW_SECONDS
+        until = self._clock.elapsed() + _ECHO_WINDOW_SECONDS
         updates = {
             light: _ExpectedLightUpdate(desired, until) for light, desired in targets.items()
         }
@@ -127,13 +134,24 @@ class HueLights:
                 self._light_on[light] = on
 
 
+@asynccontextmanager
+async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]:
+    try:
+        settings = HueSettings()
+        bridge = Hueify(bridge_ip=settings.bridge_ip, app_key=settings.app_key.get_secret_value())
+    except ValidationError:
+        raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
+    async with bridge:
+        yield HueLights(bridge, config, clock)
+
+
 @dataclass(frozen=True)
 class _ExpectedLightUpdate:
     desired: LightUpdate
     until: float
 
-    def matches(self, event: LightEvent) -> bool:
-        if time.monotonic() > self.until:
+    def matches(self, event: LightEvent, now: float) -> bool:
+        if now > self.until:
             return False
         if event.is_on is not None and event.is_on != self.desired.is_on:
             return False

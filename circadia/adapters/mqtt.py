@@ -1,16 +1,16 @@
 """Connect the engine to the MQTT broker: consume sensor traffic, publish room state."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator
 from contextlib import aclosing
-from datetime import UTC, datetime, timedelta
-from typing import TypedDict
+from datetime import UTC
 
 import aiomqtt
 
-from circadia.adapters.common import encode
+from circadia.adapters.encoding import encode
+from circadia.adapters.room_api import state_payload
+from circadia.adapters.router import Router
 from circadia.adapters.topics import MqttTopic
-from circadia.adapters.zigbee import Router
 from circadia.application import Clock, Engine, Journal
 from circadia.config import Config, MqttSettings
 from circadia.domain import State, TickEvent, ZigbeeBridgeAvailabilityEvent, zigbee_ready
@@ -41,7 +41,7 @@ class MqttGateway:
     async def publish(self, room: str, state: State) -> None:
         if self._client is None:
             return
-        payload = _state_payload(
+        payload = state_payload(
             state,
             zigbee_is_ready=zigbee_ready(self._policies[room], state),
             observed=self._clock.local().astimezone(UTC),
@@ -110,25 +110,6 @@ class MqttGateway:
             await engine.handle(room, event)
 
 
-class _StatePayload(TypedDict):
-    observed_at: str
-    occupied: bool | None
-    light_on: bool | None
-    scene: str | None
-    lux: float | None
-    bridge: bool
-    online: frozenset[str]
-    battery: Mapping[str, float]
-    ready: bool
-    off_at: str | None
-    override_until: str | None
-    zigbee_ready: bool
-    vacancy_deadline: str | None
-    turn_off_retry_at: str | None
-    automatic_scenes_paused_until: str | None
-    manual_override: bool
-
-
 def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
     return aiomqtt.Client(
         settings.host,
@@ -162,40 +143,6 @@ async def _messages_then_ticks(
     finally:
         pending.cancel()
         await asyncio.gather(pending, return_exceptions=True)
-
-
-def _state_payload(
-    state: State, *, zigbee_is_ready: bool, observed: datetime, elapsed: float
-) -> _StatePayload:
-    """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
-
-    def wall_time(deadline: float | None) -> str | None:
-        if deadline is None:
-            return None
-        return (observed + timedelta(seconds=deadline - elapsed)).isoformat()
-
-    vacancy_deadline = wall_time(state.vacancy_deadline)
-    turn_off_retry_at = wall_time(state.turn_off_retry_at)
-    paused_until = wall_time(state.automatic_scenes_paused_until)
-    return {
-        "observed_at": observed.isoformat(),
-        "occupied": state.occupied,
-        "light_on": state.light_on,
-        "scene": state.applied_scene,
-        "lux": state.lux,
-        "bridge": state.zigbee_bridge_online,
-        "online": state.online_sensors,
-        "battery": state.battery,
-        "zigbee_ready": zigbee_is_ready,
-        "vacancy_deadline": vacancy_deadline,
-        "turn_off_retry_at": turn_off_retry_at,
-        "automatic_scenes_paused_until": paused_until,
-        "manual_override": state.manual_override,
-        # Existing subscribers use these field names and the combined deadline.
-        "ready": zigbee_is_ready,
-        "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,
-        "override_until": paused_until,
-    }
 
 
 async def _retain(client: aiomqtt.Client, topic: str, payload: str) -> None:

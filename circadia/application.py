@@ -6,6 +6,8 @@ from typing import Protocol
 
 from circadia.domain import ApplyScene, Event, LightCommand, Policy, State, TurnOff, decide
 
+type Delivery = tuple[str, Event]
+
 _LIGHT_RETRY_DELAY_SECONDS = 5
 
 

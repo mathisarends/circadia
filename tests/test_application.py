@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from circadia.adapters.common import JsonLog
+from circadia.adapters.journal import JsonLog
 from circadia.application import Engine, LightUnavailable
 from circadia.config import load
 from circadia.domain import (

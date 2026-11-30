@@ -1,0 +1,109 @@
+"""Circadia's own MQTT interface: room requests in, room state out."""
+
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import TypedDict
+
+from pydantic import BaseModel, ConfigDict
+
+from circadia.adapters.topics import MqttTopic
+from circadia.application import Delivery
+from circadia.config import Config
+from circadia.domain import (
+    PauseAutomaticScenesEvent,
+    ResumeAutomaticScenesEvent,
+    SceneRequestedEvent,
+    State,
+)
+
+
+class StatePayload(TypedDict):
+    observed_at: str
+    occupied: bool | None
+    light_on: bool | None
+    scene: str | None
+    lux: float | None
+    bridge: bool
+    online: frozenset[str]
+    battery: Mapping[str, float]
+    ready: bool
+    off_at: str | None
+    override_until: str | None
+    zigbee_ready: bool
+    vacancy_deadline: str | None
+    turn_off_retry_at: str | None
+    automatic_scenes_paused_until: str | None
+    manual_override: bool
+
+
+class RequestDecoder:
+    def __init__(self, config: Config) -> None:
+        self._rooms = config.rooms
+        self._scenes = config.scenes
+
+    def decode(self, topic: str, data: bytes, retained: bool = False) -> list[Delivery]:
+        room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)
+        if retained or not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
+            return []
+        room = room_topic.removesuffix(MqttTopic.INTENT_SUFFIX)
+        if "/" in room:
+            return []
+        if room not in self._rooms:
+            raise ValueError(f"Unknown room {room}")
+        request = _IntentRequest.model_validate_json(data)
+        if request.action is _IntentAction.SCENE:
+            if request.scene is None or request.scene not in self._scenes:
+                raise ValueError("Unknown scene")
+            return [(room, SceneRequestedEvent(request.scene))]
+        if request.scene is not None:
+            raise ValueError("Unexpected scene")
+        if request.action is _IntentAction.PAUSE_AUTOMATIC_SCENES:
+            return [(room, PauseAutomaticScenesEvent())]
+        return [(room, ResumeAutomaticScenesEvent())]
+
+
+def state_payload(
+    state: State, *, zigbee_is_ready: bool, observed: datetime, elapsed: float
+) -> StatePayload:
+    """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
+
+    def wall_time(deadline: float | None) -> str | None:
+        if deadline is None:
+            return None
+        return (observed + timedelta(seconds=deadline - elapsed)).isoformat()
+
+    vacancy_deadline = wall_time(state.vacancy_deadline)
+    turn_off_retry_at = wall_time(state.turn_off_retry_at)
+    paused_until = wall_time(state.automatic_scenes_paused_until)
+    return {
+        "observed_at": observed.isoformat(),
+        "occupied": state.occupied,
+        "light_on": state.light_on,
+        "scene": state.applied_scene,
+        "lux": state.lux,
+        "bridge": state.zigbee_bridge_online,
+        "online": state.online_sensors,
+        "battery": state.battery,
+        "zigbee_ready": zigbee_is_ready,
+        "vacancy_deadline": vacancy_deadline,
+        "turn_off_retry_at": turn_off_retry_at,
+        "automatic_scenes_paused_until": paused_until,
+        "manual_override": state.manual_override,
+        # Existing subscribers use these field names and the combined deadline.
+        "ready": zigbee_is_ready,
+        "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,
+        "override_until": paused_until,
+    }
+
+
+class _IntentAction(StrEnum):
+    SCENE = "scene"
+    PAUSE_AUTOMATIC_SCENES = "set_override"
+    RESUME_AUTOMATIC_SCENES = "clear_override"
+
+
+class _IntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: _IntentAction
+    scene: str | None = None

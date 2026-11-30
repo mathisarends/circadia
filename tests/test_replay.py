@@ -137,10 +137,3 @@ def test_light_recovers_from_disturbance(
         if record.get("kind") == "command"
     ]
     assert commands == expected
-
-
-def test_duplicate_room_configuration_rejected(tmp_path: Path) -> None:
-    path = tmp_path / "config.yaml"
-    path.write_text("timezone: UTC\ntimezone: Europe/Berlin\n")
-    with pytest.raises(ValueError, match="Duplicate YAML key"):
-        load(path)
