@@ -135,6 +135,25 @@ def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy
     assert step(state, SensorReportEvent("a", True), 1033, hour=20)[1] == ApplyScene("night")
 
 
+def test_manual_off_before_first_visit_keeps_the_vacancy_deadline() -> None:
+    state, _ = step(READY, SensorReportEvent("a", False), 0)
+    state, _ = step(state, SensorReportEvent("b", False), 0)
+    state, _ = step(state, ManualLightChangeEvent(on=False), 10)
+    assert state.manual_override and state.vacancy_deadline == 30
+    state, command = step(state, TickEvent(), 30)
+    assert not state.manual_override and command is None
+    assert step(state, SensorReportEvent("a", True), 31)[1] == ApplyScene("day")
+
+
+def test_manual_off_after_confirmed_vacancy_expires_without_another_report() -> None:
+    state = replace(READY, occupied=False, readings={"a": False, "b": False})
+    state, _ = step(state, ManualLightChangeEvent(on=False), 0)
+    state, _ = step(state, TickEvent(), 0)
+    state, command = step(state, TickEvent(), 30)
+    assert not state.manual_override and command is None
+    assert step(state, SensorReportEvent("a", True), 31)[1] == ApplyScene("day")
+
+
 def test_motion_only_room_keeps_manual_light_until_explicit_resume() -> None:
     policy = replace(POLICY, presence=frozenset())
     state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))

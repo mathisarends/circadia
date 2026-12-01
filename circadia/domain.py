@@ -183,13 +183,16 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
         case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
             return _update_zigbee_availability(state, event), None
         case ManualLightChangeEvent(on=on):
+            light_on = on if on is not None else state.light_on
             return replace(
                 state,
-                light_on=on if on is not None else state.light_on,
+                light_on=light_on,
                 applied_scene=None,
                 schedule_scene_at_last_write=None,
                 scene_override="manual",
-                vacancy_deadline=_deadline_after_choice(state),
+                vacancy_deadline=(
+                    state.vacancy_deadline if light_on is False else _deadline_after_choice(state)
+                ),
                 turn_off_retry_at=None,
             ), None
         case PauseAutomaticScenesEvent():
@@ -317,18 +320,22 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
 
 
 def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
-    """Cover a light that no sensor report will switch off.
+    """Check vacancy even when no further sensor report is due.
 
     It may have come on in a vacant room, or stayed on through an outage. Presence sensors
     must all report vacancy first, and a manual choice in a motion-only room is kept.
     """
-    if not state.light_on or state.occupied:
+    if state.occupied or state.light_on is None:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
         return state
     if state.manual_override and not policy.presence:
         return state
     if any(state.readings.get(sensor) is not False for sensor in policy.presence):
+        return state
+    if not state.light_on:
+        if state.manual_override:
+            return replace(state, vacancy_deadline=now + policy.vacancy_timeout_seconds)
         return state
     return replace(state, vacancy_deadline=now + _vacancy_delay_seconds(policy, state))
 
