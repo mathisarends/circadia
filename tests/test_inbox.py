@@ -13,6 +13,7 @@ from circadia.domain import (
     LightCommand,
     SensorAvailabilityEvent,
     SensorReportEvent,
+    TurnOff,
     ZigbeeBridgeAvailabilityEvent,
 )
 from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
@@ -98,3 +99,17 @@ async def test_movement_during_a_slow_write_is_handled_before_the_deadline() -> 
         inbox.tick()
         await settle()
         assert lights.commands == [("hallway", ApplyScene("day"))]
+
+
+async def test_reports_between_ticks_still_allow_vacancy_to_expire() -> None:
+    lights = SlowLights(blocked=set())
+    clock = virtual_clock()
+    async with running_inbox(lights, clock) as inbox:
+        movement = motion("hallway")
+        inbox.put("hallway", movement)
+        await settle()
+        for clock.seconds in (10, 20, 30):
+            inbox.put("hallway", SensorReportEvent(movement.sensor, active=None, lux=5))
+            inbox.tick()
+            await settle()
+        assert lights.commands == [("hallway", ApplyScene("day")), ("hallway", TurnOff())]

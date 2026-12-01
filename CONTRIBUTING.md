@@ -23,7 +23,7 @@ uv sync --locked
 | [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
 | [runtime.py](circadia/runtime.py), [replay.py](circadia/replay.py) | Live service and offline replay |
 
-The MQTT adapter queues incoming messages in the inbox of their room. Once its own queue is empty, and every half second while idle, it lets idle rooms check their deadlines. A room with pending events skips that check, so a movement always counts before a deadline. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
+The MQTT adapter queues incoming messages in the inbox of their room. Once its own queue is empty, and every half second while idle, it requests a deadline check for each room. Each room keeps one pending check and runs it after processing queued reports, so movement received during a slow light write counts before expiry. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
 
 ## Checks
 

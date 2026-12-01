@@ -142,9 +142,13 @@ class RoomInbox:
         self._queues: dict[str, asyncio.Queue[Event]] = {
             room: asyncio.Queue() for room in engine.states
         }
-        self._busy: set[str] = set()
+        self._pending_ticks: set[str] = set()
 
     def put(self, room: str, event: Event) -> None:
+        if isinstance(event, TickEvent):
+            if room in self._pending_ticks:
+                return
+            self._pending_ticks.add(room)
         self._queues[room].put_nowait(event)
 
     def put_all(self, event: Event) -> None:
@@ -152,14 +156,8 @@ class RoomInbox:
             self.put(room, event)
 
     def tick(self) -> None:
-        """Let idle rooms check their deadlines.
-
-        Behind a pending write, a tick could run before a movement that arrived after it and
-        switch off the light. Busy rooms therefore skip it and check at the next tick.
-        """
-        for room, queue in self._queues.items():
-            if queue.empty() and room not in self._busy:
-                queue.put_nowait(TickEvent())
+        """Check each room's deadlines once its pending reports have been handled."""
+        self.put_all(TickEvent())
 
     async def run(self) -> None:
         """Handle events until cancelled, in order within each room."""
@@ -168,10 +166,13 @@ class RoomInbox:
                 workers.create_task(self._work(room))
 
     async def _work(self, room: str) -> None:
+        queue = self._queues[room]
         while True:
-            event = await self._queues[room].get()
-            self._busy.add(room)
-            try:
-                await self._engine.handle(room, event)
-            finally:
-                self._busy.discard(room)
+            event = await queue.get()
+            if isinstance(event, TickEvent):
+                if not queue.empty():
+                    # Movement received during a slow write takes priority over expiry.
+                    queue.put_nowait(event)
+                    continue
+                self._pending_ticks.remove(room)
+            await self._engine.handle(room, event)
