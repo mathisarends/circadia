@@ -22,22 +22,22 @@ def broker(tmp_path: Path) -> Iterator[int]:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    conf = tmp_path / "broker.conf"
     if exe := shutil.which("mosquitto"):
-        conf.write_text(f"listener {port} 127.0.0.1\nallow_anonymous true\n")
+        # Mosquitto 2 defaults to local-only mode when started without a config.
+        command = [exe, "-p", str(port)]
     elif exe := shutil.which("amqtt"):
+        conf = tmp_path / "broker.conf"
         conf.write_text(
             f"listeners:\n  default:\n    type: tcp\n    bind: 127.0.0.1:{port}\n"
             "plugins:\n  amqtt.plugins.authentication.AnonymousAuthPlugin:\n"
             "    allow_anonymous: true\n"
         )
+        command = [exe, "-c", str(conf)]
     else:
         raise RuntimeError("Install the dev dependencies for the MQTT broker test")
     with (
         (tmp_path / "broker.log").open("w+") as output,
-        subprocess.Popen(
-            [exe, "-c", str(conf)], stdout=output, stderr=subprocess.STDOUT
-        ) as process,
+        subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT) as process,
     ):
         try:
             deadline = time.monotonic() + 10
