@@ -26,7 +26,7 @@ Scenes must exist in the configuration. A scene request requires the Zigbee brid
 
 | Topic | Message |
 | --- | --- |
-| `circadia/status` | Retained `online` once connected and subscribed, otherwise `offline` (also the Last Will) |
+| `circadia/status` | Retained `online` after subscription and successful publication of every room's initial state, otherwise `offline` (also the Last Will) |
 | `circadia/rooms/<room>/state` | Retained JSON with the room's current state |
 
 A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and `battery`. The `bridge` and `online` fields report the Zigbee bridge and the set of online sensors. Times are in UTC, and unknown values are `null`.

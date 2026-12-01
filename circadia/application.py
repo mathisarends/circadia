@@ -159,6 +159,10 @@ class RoomInbox:
         """Check each room's deadlines once its pending reports have been handled."""
         self.put_all(TickEvent())
 
+    async def drain(self) -> None:
+        """Wait for all rooms to finish handling their queued events and writes."""
+        await asyncio.gather(*(queue.join() for queue in self._queues.values()))
+
     async def run(self) -> None:
         """Handle events until cancelled, in order within each room."""
         async with asyncio.TaskGroup() as workers:
@@ -169,10 +173,11 @@ class RoomInbox:
         queue = self._queues[room]
         while True:
             event = await queue.get()
-            if isinstance(event, TickEvent):
-                if not queue.empty():
-                    # Movement received during a slow write takes priority over expiry.
-                    queue.put_nowait(event)
-                    continue
-                self._pending_ticks.remove(room)
-            await self._engine.handle(room, event)
+            if isinstance(event, TickEvent) and not queue.empty():
+                # Movement received during a slow write takes priority over expiry.
+                queue.put_nowait(event)
+            else:
+                if isinstance(event, TickEvent):
+                    self._pending_ticks.remove(room)
+                await self._engine.handle(room, event)
+            queue.task_done()
