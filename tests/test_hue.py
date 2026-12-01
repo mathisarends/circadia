@@ -1,17 +1,27 @@
 import json
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from hueify import Hueify
 from hueify.models import LightEvent, ResourceType
 
-from circadia.adapters.hue import HueLights
+from circadia.adapters.hue import HueLights, connect_hue
 from circadia.application import LightUnavailable
 from circadia.config import Config, load
 from circadia.domain import ApplyScene, ManualLightChangeEvent, TurnOff
+from circadia.simulation import VirtualClock
+
+
+def virtual_clock() -> VirtualClock:
+    return VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+
+
+async def no_stream() -> None:
+    """Leave the event stream of the bridge closed."""
 
 
 async def test_rest_command_and_own_vs_manual_stream_updates(
@@ -22,8 +32,7 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
     writes: list[bytes] = []
     changes: list[tuple[str, ManualLightChangeEvent]] = []
     callbacks: list[Callable[[LightEvent], Awaitable[None]]] = []
-    now = 0.0
-    monkeypatch.setattr("circadia.adapters.hue.time", SimpleNamespace(monotonic=lambda: now))
+    clock = virtual_clock()
 
     async def send(
         _client: httpx.AsyncClient, request: httpx.Request, **_options: object
@@ -34,7 +43,7 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
             200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
         )
 
-    async def manual(room: str, event: ManualLightChangeEvent) -> None:
+    def manual(room: str, event: ManualLightChangeEvent) -> None:
         changes.append((room, event))
 
     def subscribe(kind: ResourceType, callback: Callable[[LightEvent], Awaitable[None]]) -> None:
@@ -42,13 +51,14 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
         callbacks.append(callback)
 
     async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
-        lights = HueLights(hue, config)
+        lights = HueLights(hue, config, clock)
         with pytest.raises(LightUnavailable):
             await lights.apply("hallway", ApplyScene("day"))
         monkeypatch.setattr(type(hue.events), "connected", True)
         monkeypatch.setattr(httpx.AsyncClient, "send", send)
         monkeypatch.setattr(hue, "on", subscribe)
-        lights.listen(manual)
+        monkeypatch.setattr(hue, "start_stream", no_stream)
+        await lights.start(manual)
         await lights.apply("hallway", ApplyScene("day"))
         assert len(writes) == 1
         update = json.loads(writes[0])
@@ -64,7 +74,7 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
         off_update = LightEvent.model_validate({"id": light, "on": {"on": False}})
         await callbacks[0](off_update)
         assert changes == [("hallway", ManualLightChangeEvent())]
-        now = 4
+        clock.seconds = 4
         await callbacks[0](off_update)
         assert changes == [
             ("hallway", ManualLightChangeEvent()),
@@ -112,7 +122,7 @@ async def test_native_scene_recall_and_colored_light_feedback(
             resource = {"rid": scene_id, "rtype": "scene"}
         return httpx.Response(200, json={"data": [resource], "errors": []}, request=request)
 
-    async def manual(room: str, event: ManualLightChangeEvent) -> None:
+    def manual(room: str, event: ManualLightChangeEvent) -> None:
         assert room == "hallway"
         feedback.append(event)
 
@@ -124,8 +134,9 @@ async def test_native_scene_recall_and_colored_light_feedback(
         monkeypatch.setattr(type(hue.events), "connected", True)
         monkeypatch.setattr(httpx.AsyncClient, "send", send)
         monkeypatch.setattr(hue, "on", subscribe)
-        lights = HueLights(hue, config)
-        lights.listen(manual)
+        monkeypatch.setattr(hue, "start_stream", no_stream)
+        lights = HueLights(hue, config, virtual_clock())
+        await lights.start(manual)
         if outside_room:
             with pytest.raises(LightUnavailable, match="assigned to this room"):
                 await lights.apply("hallway", ApplyScene("red"))
@@ -139,3 +150,59 @@ async def test_native_scene_recall_and_colored_light_feedback(
             assert json.loads(requests[1][2]) == {"recall": {"action": "active", "duration": 0}}
             await callbacks[0](LightEvent.model_validate({"id": second_light, "on": {"on": False}}))
             assert feedback == [ManualLightChangeEvent(on=True)]
+
+
+@pytest.mark.parametrize("failure", ["rejected", "timeout"])
+async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
+    monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    config = load(Path("config/circadia.yaml"))
+    light = str(config.rooms["hallway"].light)
+    changes: list[ManualLightChangeEvent] = []
+    callbacks: list[Callable[[LightEvent], Awaitable[None]]] = []
+
+    async def send(
+        _client: httpx.AsyncClient, request: httpx.Request, **_options: object
+    ) -> httpx.Response:
+        if failure == "timeout":
+            raise httpx.ReadTimeout("no answer", request=request)
+        errors = [{"description": "device unreachable"}]
+        return httpx.Response(200, json={"data": [], "errors": errors}, request=request)
+
+    def manual(_room: str, event: ManualLightChangeEvent) -> None:
+        changes.append(event)
+
+    def subscribe(_kind: ResourceType, callback: Callable[[LightEvent], Awaitable[None]]) -> None:
+        callbacks.append(callback)
+
+    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+        monkeypatch.setattr(type(hue.events), "connected", True)
+        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(hue, "on", subscribe)
+        monkeypatch.setattr(hue, "start_stream", no_stream)
+        lights = HueLights(hue, config, virtual_clock())
+        await lights.start(manual)
+        with pytest.raises(LightUnavailable):
+            await lights.apply("hallway", TurnOff())
+        await callbacks[0](LightEvent.model_validate({"id": light, "on": {"on": False}}))
+        assert changes == [ManualLightChangeEvent(on=False)]
+
+
+async def test_scene_removed_by_a_reload_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = load(Path("config/circadia.yaml"))
+    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+        monkeypatch.setattr(type(hue.events), "connected", True)
+        lights = HueLights(hue, config, virtual_clock())
+        with pytest.raises(LightUnavailable, match="no longer configured"):
+            await lights.apply("hallway", ApplyScene("removed"))
+
+
+async def test_connecting_without_credentials_names_the_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for key in ("HUE_BRIDGE_IP", "HUE_APP_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    config = load(Path("config/circadia.yaml"))
+    with pytest.raises(ValueError, match="HUE_BRIDGE_IP and HUE_APP_KEY"):
+        async with connect_hue(config, virtual_clock()):
+            pytest.fail("Connected without credentials")

@@ -17,13 +17,13 @@ uv sync --locked
 | Path | Purpose |
 | --- | --- |
 | [domain.py](circadia/domain.py) | Lighting rules, without I/O |
-| [application.py](circadia/application.py) | Handles one event at a time per room. Records a light as changed only after the write succeeds. |
+| [application.py](circadia/application.py) | Queues events per room and handles them one at a time, so a slow light only delays its own room. Records a light as changed only after the write succeeds. |
 | [adapters](circadia/adapters) | Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) |
 | [simulation](circadia/simulation) | Stand-ins for running without hardware |
 | [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
 | [runtime.py](circadia/runtime.py), [replay.py](circadia/replay.py) | Live service and offline replay |
 
-The MQTT adapter processes queued messages before emitting a tick to check deadlines, then ticks every half second while idle. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
+The MQTT adapter queues incoming messages in the inbox of their room. Once its own queue is empty, and every half second while idle, it requests a deadline check for each room. Each room keeps one pending check and runs it after processing queued reports, so movement received during a slow light write counts before expiry. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
 
 ## Checks
 

@@ -1,17 +1,17 @@
 """Connect the engine to the MQTT broker: consume sensor traffic, publish room state."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Mapping
-from contextlib import aclosing
-from datetime import UTC, datetime, timedelta
-from typing import TypedDict
+from collections.abc import AsyncGenerator
+from contextlib import aclosing, suppress
+from datetime import UTC
 
 import aiomqtt
 
-from circadia.adapters.common import encode
+from circadia.adapters.encoding import encode
+from circadia.adapters.room_api import state_payload
+from circadia.adapters.router import Router
 from circadia.adapters.topics import MqttTopic
-from circadia.adapters.zigbee import Router
-from circadia.application import Clock, Engine, Journal
+from circadia.application import Clock, Engine, Journal, RoomInbox
 from circadia.config import Config, MqttSettings
 from circadia.domain import State, TickEvent, ZigbeeBridgeAvailabilityEvent, zigbee_ready
 
@@ -26,9 +26,9 @@ _OFFLINE = "offline"
 class MqttGateway:
     """Own the broker connection, in both directions.
 
-    Inbound messages become engine events; the engine publishes room state back through
-    `publish`. While disconnected, state is dropped: every new session starts by
-    republishing all rooms.
+    Inbound messages become events in the room inbox; the engine publishes room state back
+    through `publish`. While disconnected, state is dropped: every new session starts by
+    republishing all rooms. A failed publish ends the session for the same reason.
     """
 
     def __init__(self, config: Config, clock: Clock, log: Journal) -> None:
@@ -37,26 +37,33 @@ class MqttGateway:
         self._clock = clock
         self._log = log
         self._client: aiomqtt.Client | None = None
+        self._publish_error: aiomqtt.MqttError | None = None
 
     async def publish(self, room: str, state: State) -> None:
-        if self._client is None:
+        client = self._client
+        if client is None:
             return
-        payload = _state_payload(
+        payload = state_payload(
             state,
             zigbee_is_ready=zigbee_ready(self._policies[room], state),
             observed=self._clock.local().astimezone(UTC),
             elapsed=self._clock.elapsed(),
         )
         topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.STATE_SUFFIX}"
-        await _retain(self._client, topic, encode(payload))
+        try:
+            await _retain(client, topic, encode(payload))
+        except aiomqtt.MqttError as error:
+            # The room is not at fault, so leave its worker running.
+            if self._client is client:
+                self._publish_error = error
 
-    async def run(self, engine: Engine, settings: MqttSettings) -> None:
+    async def run(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
         """Serve the engine until cancelled, reconnecting with exponential backoff."""
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
             started = self._clock.elapsed()
             try:
-                await self._connect(engine, settings)
+                await self._connect(engine, inbox, settings)
             except aiomqtt.MqttError as error:
                 self._log.record("mqtt_disconnected", "", error=str(error))
             if self._clock.elapsed() - started > _STABLE_SESSION_SECONDS:
@@ -64,40 +71,48 @@ class MqttGateway:
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
-    async def _connect(self, engine: Engine, settings: MqttSettings) -> None:
+    async def _connect(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
         async with _broker_client(settings) as client:
             try:
-                await self._session(client, engine)
-            except asyncio.CancelledError:
+                await self._session(client, engine, inbox)
+            except (asyncio.CancelledError, aiomqtt.MqttError):
                 # The broker sends the last will only after an unclean disconnect.
-                await _retain(client, MqttTopic.STATUS, _OFFLINE)
+                with suppress(aiomqtt.MqttError):
+                    await _retain(client, MqttTopic.STATUS, _OFFLINE)
                 raise
 
-    async def _session(self, client: aiomqtt.Client, engine: Engine) -> None:
-        self._client = client
+    async def _session(self, client: aiomqtt.Client, engine: Engine, inbox: RoomInbox) -> None:
+        self._publish_error = None
         try:
             await client.subscribe(MqttTopic.ZIGBEE_FILTER, qos=1)
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
+            # Finish the previous session's outage events before publishing new snapshots.
+            await inbox.drain()
+            self._client = client
             for room, state in engine.states.items():
                 await self.publish(room, state)
+                if self._publish_error is not None:
+                    raise self._publish_error
             await _retain(client, MqttTopic.STATUS, _ONLINE)
             # Discovery starts over each session: the broker redelivers the retained inventory.
-            await self._consume(client, Router(self._config), engine)
+            await self._consume(client, Router(self._config), inbox)
         finally:
             self._client = None
             # Without the broker no sensor can be trusted, as if the Zigbee bridge were down.
-            await engine.broadcast(ZigbeeBridgeAvailabilityEvent(online=False))
+            inbox.put_all(ZigbeeBridgeAvailabilityEvent(online=False))
 
-    async def _consume(self, client: aiomqtt.Client, router: Router, engine: Engine) -> None:
-        inbox = _messages_then_ticks(client, idle_seconds=_IDLE_TICK_INTERVAL_SECONDS)
-        async with aclosing(inbox):
-            async for item in inbox:
+    async def _consume(self, client: aiomqtt.Client, router: Router, inbox: RoomInbox) -> None:
+        items = _messages_then_ticks(client, idle_seconds=_IDLE_TICK_INTERVAL_SECONDS)
+        async with aclosing(items):
+            async for item in items:
+                if self._publish_error is not None:
+                    raise self._publish_error
                 if isinstance(item, TickEvent):
-                    await engine.broadcast(item)
+                    inbox.tick()
                 else:
-                    await self._dispatch(item, router, engine)
+                    self._dispatch(item, router, inbox)
 
-    async def _dispatch(self, message: aiomqtt.Message, router: Router, engine: Engine) -> None:
+    def _dispatch(self, message: aiomqtt.Message, router: Router, inbox: RoomInbox) -> None:
         topic = str(message.topic)
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
@@ -107,26 +122,7 @@ class MqttGateway:
             self._log.record("invalid_payload", "", topic=topic, error=str(exc))
             return
         for room, event in events:
-            await engine.handle(room, event)
-
-
-class _StatePayload(TypedDict):
-    observed_at: str
-    occupied: bool | None
-    light_on: bool | None
-    scene: str | None
-    lux: float | None
-    bridge: bool
-    online: frozenset[str]
-    battery: Mapping[str, float]
-    ready: bool
-    off_at: str | None
-    override_until: str | None
-    zigbee_ready: bool
-    vacancy_deadline: str | None
-    turn_off_retry_at: str | None
-    automatic_scenes_paused_until: str | None
-    manual_override: bool
+            inbox.put(room, event)
 
 
 def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
@@ -162,40 +158,6 @@ async def _messages_then_ticks(
     finally:
         pending.cancel()
         await asyncio.gather(pending, return_exceptions=True)
-
-
-def _state_payload(
-    state: State, *, zigbee_is_ready: bool, observed: datetime, elapsed: float
-) -> _StatePayload:
-    """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
-
-    def wall_time(deadline: float | None) -> str | None:
-        if deadline is None:
-            return None
-        return (observed + timedelta(seconds=deadline - elapsed)).isoformat()
-
-    vacancy_deadline = wall_time(state.vacancy_deadline)
-    turn_off_retry_at = wall_time(state.turn_off_retry_at)
-    paused_until = wall_time(state.automatic_scenes_paused_until)
-    return {
-        "observed_at": observed.isoformat(),
-        "occupied": state.occupied,
-        "light_on": state.light_on,
-        "scene": state.applied_scene,
-        "lux": state.lux,
-        "bridge": state.zigbee_bridge_online,
-        "online": state.online_sensors,
-        "battery": state.battery,
-        "zigbee_ready": zigbee_is_ready,
-        "vacancy_deadline": vacancy_deadline,
-        "turn_off_retry_at": turn_off_retry_at,
-        "automatic_scenes_paused_until": paused_until,
-        "manual_override": state.manual_override,
-        # Existing subscribers use these field names and the combined deadline.
-        "ready": zigbee_is_ready,
-        "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,
-        "override_until": paused_until,
-    }
 
 
 async def _retain(client: aiomqtt.Client, topic: str, payload: str) -> None:

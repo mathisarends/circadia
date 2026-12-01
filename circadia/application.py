@@ -4,7 +4,18 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
-from circadia.domain import ApplyScene, Event, LightCommand, Policy, State, TurnOff, decide
+from circadia.domain import (
+    ApplyScene,
+    Event,
+    LightCommand,
+    Policy,
+    State,
+    TickEvent,
+    TurnOff,
+    decide,
+)
+
+type Delivery = tuple[str, Event]
 
 _LIGHT_RETRY_DELAY_SECONDS = 5
 
@@ -69,6 +80,8 @@ class Engine:
             state = old
             if old.schedule_scene_at_last_write in pending or old.applied_scene in pending:
                 state = replace(old, schedule_scene_at_last_write=None)
+            if old.requested_scene is not None and old.requested_scene.scene in pending:
+                state = replace(state, scene_override="manual")
             pending.clear()
             state, command = decide(self._policies[room], state, event, now, local)
             if command is not None:
@@ -116,5 +129,55 @@ class Engine:
                 light_on=True if power is None else power,
                 applied_scene=command.scene,
                 automatic_scene_retry_at=None,
+                scene_override="manual" if state.requested_scene else state.scene_override,
             )
         return replace(state, light_on=False, applied_scene=None, automatic_scene_retry_at=None)
+
+
+class RoomInbox:
+    """Queue events per room, so that a slow light write only delays its own room."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+        self._queues: dict[str, asyncio.Queue[Event]] = {
+            room: asyncio.Queue() for room in engine.states
+        }
+        self._pending_ticks: set[str] = set()
+
+    def put(self, room: str, event: Event) -> None:
+        if isinstance(event, TickEvent):
+            if room in self._pending_ticks:
+                return
+            self._pending_ticks.add(room)
+        self._queues[room].put_nowait(event)
+
+    def put_all(self, event: Event) -> None:
+        for room in self._queues:
+            self.put(room, event)
+
+    def tick(self) -> None:
+        """Check each room's deadlines once its pending reports have been handled."""
+        self.put_all(TickEvent())
+
+    async def drain(self) -> None:
+        """Wait for all rooms to finish handling their queued events and writes."""
+        await asyncio.gather(*(queue.join() for queue in self._queues.values()))
+
+    async def run(self) -> None:
+        """Handle events until cancelled, in order within each room."""
+        async with asyncio.TaskGroup() as workers:
+            for room in self._queues:
+                workers.create_task(self._work(room))
+
+    async def _work(self, room: str) -> None:
+        queue = self._queues[room]
+        while True:
+            event = await queue.get()
+            if isinstance(event, TickEvent) and not queue.empty():
+                # Movement received during a slow write takes priority over expiry.
+                queue.put_nowait(event)
+            else:
+                if isinstance(event, TickEvent):
+                    self._pending_ticks.remove(room)
+                await self._engine.handle(room, event)
+            queue.task_done()

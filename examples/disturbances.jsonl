@@ -1,0 +1,10 @@
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"desk_presence","ieee_address":"0x0000000000000002"},{"friendly_name":"desk_pir","ieee_address":"0x0000000000000003"}],"retained":true}
+{"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"},"retained":true}
+{"at":0,"topic":"zigbee2mqtt/desk_presence/availability","payload":{"state":"online"},"retained":true}
+{"at":0,"topic":"zigbee2mqtt/desk_pir/availability","payload":{"state":"online"},"retained":true}
+{"at":1,"lights":"unavailable"}
+{"at":2,"topic":"zigbee2mqtt/desk_presence","payload":{"presence":true}}
+{"at":4,"lights":"available"}
+{"at":20,"manual":{"room":"study"}}
+{"at":30,"topic":"zigbee2mqtt/desk_presence","payload":{"presence":false}}
+{"at":150}

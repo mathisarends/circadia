@@ -1,25 +1,20 @@
-"""Translate Zigbee2MQTT discovery, telemetry and Circadia intents."""
+"""Translate Zigbee2MQTT discovery, availability and telemetry."""
 
 import json
 from enum import StrEnum
 from math import isfinite
 from typing import TypedDict
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from circadia.adapters.topics import MqttTopic
+from circadia.application import Delivery
 from circadia.config import Config, Sensor
 from circadia.domain import (
-    Event,
-    PauseAutomaticScenesEvent,
-    ResumeAutomaticScenesEvent,
-    SceneRequestedEvent,
     SensorAvailabilityEvent,
     SensorReportEvent,
     ZigbeeBridgeAvailabilityEvent,
 )
-
-type Delivery = tuple[str, Event]
 
 
 class Device(BaseModel):
@@ -36,26 +31,13 @@ class _AvailabilityPayload(TypedDict):
     state: _AvailabilityState
 
 
-class _IntentAction(StrEnum):
-    SCENE = "scene"
-    PAUSE_AUTOMATIC_SCENES = "set_override"
-    RESUME_AUTOMATIC_SCENES = "clear_override"
-
-
-class _IntentRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    action: _IntentAction
-    scene: str | None = None
-
-
 _DEVICE_LIST_ADAPTER = TypeAdapter(list[Device])
 _AVAILABILITY_ADAPTER = TypeAdapter(_AvailabilityPayload)
 
 
-class Router:
+class ZigbeeDecoder:
     def __init__(self, config: Config) -> None:
         self._rooms = config.rooms
-        self._scenes = config.scenes
         self._sensors: dict[str, tuple[str, Sensor]] = {}
         for name, room in config.rooms.items():
             for address, sensor in room.sensors.items():
@@ -71,8 +53,6 @@ class Router:
             if not online:
                 self._pending_availability.clear()
             return [(room, ZigbeeBridgeAvailabilityEvent(online)) for room in self._rooms]
-        if topic.startswith(MqttTopic.ROOM_PREFIX):
-            return self._decode_intent(topic.removeprefix(MqttTopic.ROOM_PREFIX), data, retained)
         if not topic.startswith(MqttTopic.ZIGBEE_PREFIX):
             return []
         name = topic.removeprefix(MqttTopic.ZIGBEE_PREFIX)
@@ -124,25 +104,6 @@ class Router:
                 )
         self._pending_availability.clear()
         return changes
-
-    def _decode_intent(self, room_topic: str, data: bytes, retained: bool) -> list[Delivery]:
-        if retained or not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
-            return []
-        room = room_topic.removesuffix(MqttTopic.INTENT_SUFFIX)
-        if "/" in room:
-            return []
-        if room not in self._rooms:
-            raise ValueError(f"Unknown room {room}")
-        request = _IntentRequest.model_validate_json(data)
-        if request.action is _IntentAction.SCENE:
-            if request.scene is None or request.scene not in self._scenes:
-                raise ValueError("Unknown scene")
-            return [(room, SceneRequestedEvent(request.scene))]
-        if request.scene is not None:
-            raise ValueError("Unexpected scene")
-        if request.action is _IntentAction.PAUSE_AUTOMATIC_SCENES:
-            return [(room, PauseAutomaticScenesEvent())]
-        return [(room, ResumeAutomaticScenesEvent())]
 
 
 def _is_online(data: bytes) -> bool:

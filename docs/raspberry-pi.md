@@ -78,4 +78,4 @@ Start with a single room:
 1. Walk in. The light should come on. Measure the time from detected motion to light response; the target is 300 ms.
 2. Sit still. With a presence sensor, the light should stay on.
 3. Dim the light in the Hue app. `manual_override` should become `true` in the room's state topic.
-4. Take a sensor offline while the countdown is running. The light should stay on, and automation should only resume after fresh sensor data.
+4. Take a sensor offline while the countdown is running. The light should stay on, and automation should only resume once the sensor is back: after a new countdown in a motion-only room, otherwise after fresh presence data.

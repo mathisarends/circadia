@@ -16,7 +16,7 @@ Retained sensor readings and retained requests are ignored, so old messages can'
 
 | Intent | Effect |
 | --- | --- |
-| `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight |
+| `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight. A failed write is retried for up to a minute, unless a newer choice replaces it or the scene changes |
 | `{"action":"set_override"}` | Pause automatic scene changes in the room for the configured duration |
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
 
@@ -26,7 +26,7 @@ Scenes must exist in the configuration. A scene request requires the Zigbee brid
 
 | Topic | Message |
 | --- | --- |
-| `circadia/status` | Retained `online` once connected and subscribed, otherwise `offline` (also the Last Will) |
+| `circadia/status` | Retained `online` after subscription and successful publication of every room's initial state, otherwise `offline` (also the Last Will) |
 | `circadia/rooms/<room>/state` | Retained JSON with the room's current state |
 
 A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and `battery`. The `bridge` and `online` fields report the Zigbee bridge and the set of online sensors. Times are in UTC, and unknown values are `null`.

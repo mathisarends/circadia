@@ -7,6 +7,8 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal
 
+_SCENE_REQUEST_LIFETIME_SECONDS = 60
+
 
 @dataclass(frozen=True)
 class Policy:
@@ -124,6 +126,14 @@ type LightCommand = ApplyScene | TurnOff
 
 
 @dataclass(frozen=True)
+class SceneRequest:
+    """A manual choice of scene that the lights have not confirmed yet."""
+
+    scene: str
+    expires_at: float
+
+
+@dataclass(frozen=True)
 class State:
     """Room snapshot with read-only sensor data."""
 
@@ -137,7 +147,7 @@ class State:
     applied_scene: str | None = None
     schedule_scene_at_last_write: str | None = None
     vacancy_deadline: float | None = None
-    scene_override: float | Literal["manual"] | None = None
+    scene_override: float | SceneRequest | Literal["manual"] | None = None
     turn_off_retry_at: float | None = None
     automatic_scene_retry_at: float | None = None
 
@@ -147,11 +157,15 @@ class State:
 
     @property
     def automatic_scenes_paused_until(self) -> float | None:
-        return None if self.scene_override == "manual" else self.scene_override
+        return self.scene_override if isinstance(self.scene_override, (int, float)) else None
+
+    @property
+    def requested_scene(self) -> SceneRequest | None:
+        return self.scene_override if isinstance(self.scene_override, SceneRequest) else None
 
     @property
     def manual_override(self) -> bool:
-        return self.scene_override == "manual"
+        return self.scene_override == "manual" or self.requested_scene is not None
 
 
 type Decision = tuple[State, LightCommand | None]
@@ -163,16 +177,22 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
     paused_until = state.automatic_scenes_paused_until
     if paused_until is not None and now >= paused_until:
         state = replace(state, scene_override=None)
+    if state.requested_scene is not None and now >= state.requested_scene.expires_at:
+        state = replace(state, scene_override="manual")
     match event:
         case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
             return _update_zigbee_availability(state, event), None
         case ManualLightChangeEvent(on=on):
+            light_on = on if on is not None else state.light_on
             return replace(
                 state,
-                light_on=on if on is not None else state.light_on,
+                light_on=light_on,
                 applied_scene=None,
                 schedule_scene_at_last_write=None,
                 scene_override="manual",
+                vacancy_deadline=(
+                    state.vacancy_deadline if light_on is False else _deadline_after_choice(state)
+                ),
                 turn_off_retry_at=None,
             ), None
         case PauseAutomaticScenesEvent():
@@ -190,7 +210,8 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
                 return replace(
                     state,
                     schedule_scene_at_last_write=scheduled_scene,
-                    scene_override="manual",
+                    scene_override=SceneRequest(requested, now + _SCENE_REQUEST_LIFETIME_SECONDS),
+                    vacancy_deadline=_deadline_after_choice(state),
                     turn_off_retry_at=None,
                 ), ApplyScene(requested)
         case SensorReportEvent():
@@ -267,7 +288,7 @@ def _report(
         and state.vacancy_deadline is None
         and state.occupied is not False
     ):
-        state = replace(state, vacancy_deadline=now + policy.vacancy_timeout_seconds)
+        state = replace(state, vacancy_deadline=now + _vacancy_delay_seconds(policy, state))
     return state, None
 
 
@@ -280,9 +301,14 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
     if state.turn_off_retry_at is not None and now >= state.turn_off_retry_at:
         state = replace(state, turn_off_retry_at=None)
         return _turn_off_vacant_room(state)
-    if not state.occupied or _automatic_scenes_paused(state):
-        return state, None
+    state = _start_missing_countdown(policy, state, now)
     if state.automatic_scene_retry_at is not None and now < state.automatic_scene_retry_at:
+        return state, None
+    if state.requested_scene is not None:
+        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(
+            state.requested_scene.scene
+        )
+    if not state.occupied or _automatic_scenes_paused(state):
         return state, None
     if state.schedule_scene_at_last_write == scene and state.applied_scene is not None:
         return state, None
@@ -291,6 +317,39 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
     if state.lux is None or state.lux < policy.daylight:
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     return state, None
+
+
+def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
+    """Check vacancy even when no further sensor report is due.
+
+    It may have come on in a vacant room, or stayed on through an outage. Presence sensors
+    must all report vacancy first, and a manual choice in a motion-only room is kept.
+    """
+    if state.occupied or state.light_on is None:
+        return state
+    if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
+        return state
+    if state.manual_override and not policy.presence:
+        return state
+    if any(state.readings.get(sensor) is not False for sensor in policy.presence):
+        return state
+    if not state.light_on:
+        if state.manual_override:
+            return replace(state, vacancy_deadline=now + policy.vacancy_timeout_seconds)
+        return state
+    return replace(state, vacancy_deadline=now + _vacancy_delay_seconds(policy, state))
+
+
+def _vacancy_delay_seconds(policy: Policy, state: State) -> float:
+    """A light chosen for a room without a visit lasts at least as long as a pause."""
+    if state.occupied or not _automatic_scenes_paused(state):
+        return policy.vacancy_timeout_seconds
+    return max(policy.vacancy_timeout_seconds, policy.scene_pause_seconds)
+
+
+def _deadline_after_choice(state: State) -> float | None:
+    """A new choice in a room that is not occupied starts its countdown over."""
+    return state.vacancy_deadline if state.occupied else None
 
 
 def _turn_off_vacant_room(state: State) -> Decision:

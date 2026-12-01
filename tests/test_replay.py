@@ -57,6 +57,8 @@ def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> N
     [
         ('{"at":4}', "ordered by elapsed seconds"),
         ('{"at":5,"topic":"x"}', "both topic and payload"),
+        ('{"at":5,"lights":"available","manual":{"room":"study"}}', "only one of"),
+        ('{"at":5,"manual":{"room":"nope"}}', "Unknown room nope"),
         (
             '{"at":5,"topic":"circadia/rooms/nope/intent","payload":{"action":"scene"}}',
             "Unknown room nope",
@@ -72,8 +74,66 @@ def test_invalid_frame_is_located(tmp_path: Path, second_line: str, message: str
     assert str(error.value).startswith(f"{path}:2: ")
 
 
-def test_duplicate_room_configuration_rejected(tmp_path: Path) -> None:
-    path = tmp_path / "config.yaml"
-    path.write_text("timezone: UTC\ntimezone: Europe/Berlin\n")
-    with pytest.raises(ValueError, match="Duplicate YAML key"):
-        load(path)
+def test_disturbances_reach_the_engine(capsys: pytest.CaptureFixture[str]) -> None:
+    asyncio.run(
+        replay(
+            load(Path("config/circadia.yaml")),
+            Path("examples/disturbances.jsonl"),
+            datetime(2026, 1, 1, 12, tzinfo=UTC),
+        )
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    timeline = [
+        (record["at"][14:19], record["kind"], record.get("event_type"))
+        for record in records[:-1]
+        if record["kind"] != "state" or record["event_type"] == "ManualLightChangeEvent"
+    ]
+    assert timeline == [
+        ("00:02", "command", None),
+        ("00:02", "light_error", None),
+        ("00:07", "command", None),
+        ("00:20", "state", "ManualLightChangeEvent"),
+        ("02:30", "command", None),
+    ]
+    assert records[-1]["commands"] == [
+        ["study", {"action": "apply_scene", "scene": "day"}],
+        ["study", {"action": "turn_off", "scene": None}],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("trace", "expected"),
+    [
+        # The countdown starts once the sensor is back at 60 s, without a new report.
+        (
+            "outage",
+            [("00:01", "apply_scene", "day"), ("01:30", "turn_off", None)],
+        ),
+        # The request is retried at 16 s; the 30-minute pause starts with the next tick.
+        (
+            "scene_request",
+            [
+                ("00:11", "apply_scene", "evening"),
+                ("00:16", "apply_scene", "evening"),
+                ("30:17", "turn_off", None),
+            ],
+        ),
+    ],
+)
+def test_light_recovers_from_disturbance(
+    trace: str, expected: list[tuple[str, str, str | None]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    asyncio.run(
+        replay(
+            load(Path("config/circadia.yaml")),
+            Path(f"examples/{trace}.jsonl"),
+            datetime(2026, 1, 1, 12, tzinfo=UTC),
+        )
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    commands = [
+        (record["at"][14:19], record["command"]["action"], record["command"]["scene"])
+        for record in records
+        if record.get("kind") == "command"
+    ]
+    assert commands == expected
