@@ -1,7 +1,8 @@
 """Follow the configured Zigbee sensors through z2mify and report to their rooms."""
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
 from math import isfinite
 
@@ -19,7 +20,7 @@ from z2mify import (
     StateReported,
     Z2MError,
 )
-from z2mify.transport import BrokerAddress, MqttTransport, Transport
+from z2mify.transport import BrokerAddress, Message, MqttTransport, Session, Transport
 
 from circadia.application import Journal
 from circadia.config import Config, MqttSettings, Sensor
@@ -35,6 +36,9 @@ type Deliver = Callable[[str, Event], None]
 _CLIENT_ID = "circadia-zigbee"
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
+_TICK_INTERVAL_SECONDS = 0.5
+# A message aiomqtt has received reaches z2mify within a few loop iterations, far below this.
+_QUIET_SECONDS = 0.05
 
 
 class ZigbeeSensors:
@@ -110,6 +114,29 @@ class ZigbeeSensors:
                 self._set_availability(device, online=True)
 
 
+class TickingTransport(Transport):
+    """Let rooms check their deadlines from within the Zigbee message stream.
+
+    Every `interval_seconds`, once the connection has been quiet for `quiet_seconds`, call
+    `tick` between two messages. Reports that arrived before a deadline check therefore reach
+    their rooms before it. While disconnected, no sensor is trusted and nothing is checked.
+    """
+
+    def __init__(
+        self,
+        transport: Transport,
+        tick: Callable[[], None],
+        *,
+        interval_seconds: float = _TICK_INTERVAL_SECONDS,
+        quiet_seconds: float = _QUIET_SECONDS,
+    ) -> None:
+        self._transport = transport
+        self._ticks = _Ticks(tick, interval_seconds, quiet_seconds)
+
+    def connect(self) -> AbstractAsyncContextManager[Session]:
+        return _ticking_session(self._transport, self._ticks)
+
+
 def mqtt_transport(settings: MqttSettings) -> Transport:
     address = BrokerAddress(
         host=settings.host,
@@ -142,6 +169,71 @@ async def follow_zigbee(
             sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
         await asyncio.sleep(retry_seconds)
         retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
+
+
+class _Ticks:
+    def __init__(
+        self, tick: Callable[[], None], interval_seconds: float, quiet_seconds: float
+    ) -> None:
+        self._tick = tick
+        self._interval_seconds = interval_seconds
+        self._quiet_seconds = quiet_seconds
+        self._due = 0.0
+
+    def wait_seconds(self, now: float) -> float:
+        return max(self._due - now, self._quiet_seconds)
+
+    def tick(self, now: float) -> None:
+        self._tick()
+        self._due = now + self._interval_seconds
+
+
+class _TickingSession(Session):
+    def __init__(self, session: Session, ticks: _Ticks) -> None:
+        self._session = session
+        self._ticks = ticks
+
+    async def subscribe(self, topic_filter: str) -> None:
+        await self._session.subscribe(topic_filter)
+
+    async def publish(self, topic: str, payload: bytes, *, retain: bool = False) -> None:
+        await self._session.publish(topic, payload, retain=retain)
+
+    def messages(self) -> AsyncIterator[Message]:
+        return _messages_with_ticks(self._session.messages(), self._ticks)
+
+
+@asynccontextmanager
+async def _ticking_session(transport: Transport, ticks: _Ticks) -> AsyncGenerator[Session]:
+    async with transport.connect() as session:
+        yield _TickingSession(session, ticks)
+
+
+async def _messages_with_ticks(
+    messages: AsyncIterator[Message], ticks: _Ticks
+) -> AsyncGenerator[Message]:
+    loop = asyncio.get_running_loop()
+    # One read stays pending across ticks: cancelling a read could drop a message it had
+    # already taken off the queue.
+    pending = asyncio.create_task(_next(messages))
+    try:
+        while True:
+            done, _ = await asyncio.wait({pending}, timeout=ticks.wait_seconds(loop.time()))
+            if not done:
+                ticks.tick(loop.time())
+                continue
+            message = pending.result()
+            if message is None:
+                return
+            yield message
+            pending = asyncio.create_task(_next(messages))
+    finally:
+        pending.cancel()
+        await asyncio.gather(pending, return_exceptions=True)
+
+
+async def _next(messages: AsyncIterator[Message]) -> Message | None:
+    return await anext(messages, None)
 
 
 def _keys(sensor: Sensor) -> tuple[str, str, str]:
