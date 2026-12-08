@@ -12,6 +12,7 @@ from pathlib import Path
 
 import aiomqtt
 import pytest
+from z2mify.testing import binary, numeric
 
 from circadia.config import Config, load
 from circadia.runtime import serve
@@ -59,6 +60,10 @@ def broker(tmp_path: Path) -> Iterator[int]:
                 process.kill()
 
 
+# Zigbee2MQTT describes each device's readings; circadia finds the motion key there.
+PIR = {"definition": {"exposes": [binary("occupancy"), numeric("illuminance")]}}
+
+
 async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
     address = next(iter(config.rooms["hallway"].sensors))
     state_topic = "circadia/rooms/hallway/state"
@@ -66,7 +71,7 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
             ("hall/availability", {"state": "online"}),
-            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address}]),
+            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address, **PIR}]),
             ("bridge/state", {"state": "online"}),
             ("hall", {"occupancy": True}),
         ]:

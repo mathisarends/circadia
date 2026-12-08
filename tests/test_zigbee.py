@@ -8,7 +8,7 @@ from z2mify import Z2M
 from z2mify.testing import FakeZ2M, binary, numeric
 
 from circadia.adapters.zigbee import TickingTransport, ZigbeeSensors, follow_zigbee
-from circadia.config import load
+from circadia.config import Config, Sensor, load
 from circadia.domain import (
     Event,
     SensorAvailabilityEvent,
@@ -21,6 +21,7 @@ CONFIG = load(Path("config/circadia.yaml"))
 ROOMS = list(CONFIG.rooms)
 PIR = "0x0000000000000001"  # The hallway's motion sensor reports `occupancy`.
 DESK = "0x0000000000000002"  # The study's presence sensor reports `presence`.
+KITCHEN = "0x0000000000000004"  # The kitchen's presence sensor.
 ONLINE = b'{"state":"online"}'
 TICK = ("", TickEvent())
 
@@ -72,10 +73,14 @@ def fake() -> FakeZ2M:
 
 @asynccontextmanager
 async def connected(
-    fake: FakeZ2M, rooms: Rooms, transport: TickingTransport | None = None
+    fake: FakeZ2M,
+    rooms: Rooms,
+    *,
+    config: Config = CONFIG,
+    transport: TickingTransport | None = None,
 ) -> AsyncGenerator[Z2M]:
     z2m = fake.client() if transport is None else Z2M(transport=transport)
-    sensors = ZigbeeSensors(CONFIG, rooms.deliver, rooms, z2m)
+    sensors = ZigbeeSensors(config, rooms.deliver, rooms, z2m)
     z2m.on(None, sensors.handle)
     async with asyncio.timeout(5), z2m:
         yield z2m
@@ -110,6 +115,29 @@ async def test_each_message_reports_once_with_its_light_level(fake: FakeZ2M) -> 
         ("hallway", SensorReportEvent(PIR, None, 70)),
         ("study", SensorReportEvent(DESK, True, 12)),
     ]
+
+
+async def test_a_sensor_without_its_reading_is_noted(fake: FakeZ2M) -> None:
+    fake.add_device("kitchen", ieee=KITCHEN, exposes=[numeric("illuminance")])
+    fake.add_device("plug", exposes=[numeric("power")])  # Not configured as a sensor.
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        await fake.report("kitchen", {"presence": True, "illuminance": 5})
+    assert rooms.notes == [("sensor_without_capability", "kitchen")]
+    assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN, None, 5))]
+
+
+async def test_configured_keys_replace_the_devices_readings(fake: FakeZ2M) -> None:
+    sensor = Sensor(role="motion", field="moving", lux_field="lux", battery_field="charge")
+    hallway = CONFIG.rooms["hallway"].model_copy(update={"sensors": {PIR: sensor}})
+    config = CONFIG.model_copy(update={"rooms": {**CONFIG.rooms, "hallway": hallway}})
+    rooms = Rooms()
+    async with connected(fake, rooms, config=config):
+        await fake.report("pir", {"occupancy": False, "moving": True, "lux": 3, "charge": 50})
+        fake.publish("zigbee2mqtt/pir", b'{"occupancy":true,"illuminance":9,"battery":40}')
+        await fake.settle()
+    assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True, 3, 50))]
+    assert rooms.notes == []
 
 
 async def test_a_reconnect_forgets_sensors_and_skips_retained_readings(fake: FakeZ2M) -> None:
@@ -183,7 +211,7 @@ async def test_invalid_readings_are_skipped(fake: FakeZ2M, payload: bytes, noted
 async def test_rooms_check_their_deadlines_while_the_connection_is_quiet(fake: FakeZ2M) -> None:
     rooms = Rooms()
     transport = TickingTransport(fake, rooms.tick, interval_seconds=0.01, quiet_seconds=0.01)
-    async with connected(fake, rooms, transport):
+    async with connected(fake, rooms, transport=transport):
         await rooms.until(lambda: rooms.ticks() >= 3)
     assert rooms.ticks() >= 3
     assert rooms.notes == []
@@ -192,7 +220,7 @@ async def test_rooms_check_their_deadlines_while_the_connection_is_quiet(fake: F
 async def test_a_deadline_check_waits_for_the_reports_received_before_it(fake: FakeZ2M) -> None:
     rooms = Rooms()
     transport = TickingTransport(fake, rooms.tick, interval_seconds=0.01, quiet_seconds=0.2)
-    async with connected(fake, rooms, transport):
+    async with connected(fake, rooms, transport=transport):
         await rooms.until(lambda: rooms.ticks() == 1)
         rooms.deliveries.clear()
         # The checks are due all along, but each report arrives before the connection is quiet.
