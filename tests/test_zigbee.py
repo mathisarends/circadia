@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from z2mify import Z2M
+from z2mify import Z2M, Resynced
 from z2mify.testing import FakeZ2M, binary, numeric
 
 from circadia.adapters.zigbee import TickingTransport, ZigbeeSensors, follow_zigbee
@@ -32,6 +32,7 @@ class Rooms:
     def __init__(self) -> None:
         self.deliveries: list[tuple[str, Event]] = []
         self.notes: list[tuple[str, str]] = []
+        self.errors: list[object] = []
         self._changed = asyncio.Event()
 
     def deliver(self, room: str, event: Event) -> None:
@@ -44,8 +45,10 @@ class Rooms:
     def ticks(self) -> int:
         return self.deliveries.count(TICK)
 
-    def record(self, kind: str, room: str, **_fields: object) -> None:
+    def record(self, kind: str, room: str, **fields: object) -> None:
         self.notes.append((kind, room))
+        if "error" in fields:
+            self.errors.append(fields["error"])
         self._changed.set()
 
     def reports(self) -> list[tuple[str, Event]]:
@@ -155,6 +158,42 @@ async def test_a_reconnect_forgets_sensors_and_skips_retained_readings(fake: Fak
         ("hallway", SensorAvailabilityEvent(PIR, True)),
     ]
     assert rooms.notes == [("zigbee_disconnected", ""), ("zigbee_reconnected", "")]
+    assert rooms.errors == ["FakeZ2M dropped the connection"]
+
+
+async def test_after_a_reconnect_the_sensors_count_once_the_broker_has_resynced(
+    fake: FakeZ2M,
+) -> None:
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        rooms.deliveries.clear()
+        fake.online = False
+        await fake.drop_connections()
+        await fake.set_availability("pir", online=False)
+        fake.online = True
+        await rooms.until(lambda: len(rooms.deliveries) == 2 * len(ROOMS) + 2)
+        await fake.settle()
+    # The pir was online before the outage; the replayed availability arrives first.
+    assert rooms.deliveries == [
+        *bridge(online=False),
+        ("hallway", SensorAvailabilityEvent(PIR, False)),
+        *bridge(online=True),
+        ("study", SensorAvailabilityEvent(DESK, True)),
+    ]
+
+
+async def test_a_bridge_that_stopped_during_the_outage_stays_offline(fake: FakeZ2M) -> None:
+    rooms = Rooms()
+    async with connected(fake, rooms) as z2m:
+        resynced = z2m.events(Resynced)
+        rooms.deliveries.clear()
+        fake.online = False
+        await fake.drop_connections()
+        await fake.set_bridge_state(online=False)
+        fake.online = True
+        await anext(resynced)
+        assert z2m.bridge_online is False
+    assert rooms.deliveries == bridge(online=False)
 
 
 async def test_the_sensors_return_with_the_bridge(fake: FakeZ2M) -> None:

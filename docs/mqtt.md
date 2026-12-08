@@ -11,7 +11,7 @@
 | `circadia/rooms/<room>/intent` | A request from you or another client, sent without retain |
 | `z2mify/sync/circadia-zigbee` | z2mify's message to itself, to learn when the retained messages have arrived |
 
-Circadia reads Zigbee2MQTT through [z2mify](https://github.com/mathisarends/z2mify), on a connection of its own with the client ID `circadia-zigbee`. If that connection drops, every room counts it as an outage: occupancy is forgotten and pending switch-offs are cancelled. When Circadia's other connection, `circadia-engine`, drops, requests and state updates pause, while the lights stay automated.
+Circadia reads Zigbee2MQTT through [z2mify](https://github.com/mathisarends/z2mify), on a connection of its own with the client ID `circadia-zigbee`. If that connection drops, every room counts it as an outage: occupancy is forgotten and pending switch-offs are cancelled. After the reconnect, the sensors count again once the broker has replayed its retained messages, so a bridge or sensor that went offline in the meantime stays offline. When Circadia's other connection, `circadia-engine`, drops, requests and state updates pause, while the lights stay automated.
 
 Retained sensor readings and retained requests are ignored, so old messages can't switch your lights after a reconnect.
 

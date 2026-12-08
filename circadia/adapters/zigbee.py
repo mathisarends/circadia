@@ -25,6 +25,7 @@ from z2mify import (
     NumericSensor,
     Occupancy,
     Presence,
+    Resynced,
     StateReported,
     Z2MError,
 )
@@ -54,7 +55,7 @@ class ZigbeeSensors:
 
     `zigbee` is the `Z2M` client, or the `Decoder` of a replay, whose events go to `handle`.
     z2mify follows each device by IEEE address through renames, availability changes and
-    reconnects.
+    reconnects. After a reconnect the sensors count again once z2mify has `Resynced`.
     """
 
     def __init__(
@@ -68,6 +69,7 @@ class ZigbeeSensors:
         self._deliver = deliver
         self._journal = journal
         self._zigbee = zigbee
+        self._resyncing = False
 
     def handle(self, event: AnyEvent) -> None:
         match event:
@@ -79,16 +81,19 @@ class ZigbeeSensors:
                 self._set_availability(device, online=available is True)
             case DeviceRemoved(device=device):
                 self._set_availability(device, online=False)
-            case BridgeStateChanged(online=online):
+            case BridgeStateChanged(online=online) if not self._resyncing:
                 self._set_bridge(online=online)
-            case ConnectionLost():
-                self._journal.record("zigbee_disconnected", "")
+            case ConnectionLost(reason=reason):
+                self._journal.record("zigbee_disconnected", "", error=reason)
                 # Without the broker no sensor can be trusted, as if the bridge were down.
+                self._resyncing = True
                 self._set_bridge(online=False)
             case ConnectionRestored():
                 self._journal.record("zigbee_reconnected", "")
-                # z2mify reports only changes of the bridge state, so a retained state
-                # that stayed the same gives no event after the reconnect.
+            case Resynced():
+                # Until the broker has replayed the retained messages, the bridge state and
+                # availability may be those from before the outage.
+                self._resyncing = False
                 if self._zigbee.bridge_online:
                     self._set_bridge(online=True)
 
