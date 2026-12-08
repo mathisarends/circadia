@@ -12,14 +12,13 @@ from circadia.adapters.clock import SystemClock
 from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
-from circadia.adapters.zigbee import follow_zigbee, mqtt_transport
+from circadia.adapters.zigbee import TickingTransport, follow_zigbee, mqtt_transport
 from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueScene, MqttSettings, Scene, parse_config
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
 
 _CONFIG_POLL_SECONDS = 1
-_TICK_INTERVAL_SECONDS = 0.5
 
 
 async def serve(
@@ -40,8 +39,9 @@ async def serve(
             engine = container.get(Engine)
             inbox = RoomInbox(engine)
             await lights.start(inbox.put)
-            zigbee = follow_zigbee(config, mqtt_transport(settings), inbox.put, log)
-            background = [inbox.run(), zigbee, _tick_idle_rooms(inbox)]
+            # Deadline checks travel with the Zigbee messages, behind the reports received.
+            transport = TickingTransport(mqtt_transport(settings), inbox.tick)
+            background = [inbox.run(), follow_zigbee(config, transport, inbox.put, log)]
             if config_path is not None:
                 background.append(_watch_plan(config_path, config, scenes, engine, log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
@@ -57,13 +57,6 @@ async def _run_alongside(
         await service
         for task in tasks:
             task.cancel()
-
-
-async def _tick_idle_rooms(inbox: RoomInbox) -> None:
-    """Let rooms check their deadlines, after the events already queued for them."""
-    while True:
-        await asyncio.sleep(_TICK_INTERVAL_SECONDS)
-        inbox.tick()
 
 
 async def _watch_plan(

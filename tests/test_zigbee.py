@@ -7,12 +7,13 @@ import pytest
 from z2mify import Z2M
 from z2mify.testing import FakeZ2M, binary, numeric
 
-from circadia.adapters.zigbee import ZigbeeSensors, follow_zigbee
+from circadia.adapters.zigbee import TickingTransport, ZigbeeSensors, follow_zigbee
 from circadia.config import load
 from circadia.domain import (
     Event,
     SensorAvailabilityEvent,
     SensorReportEvent,
+    TickEvent,
     ZigbeeBridgeAvailabilityEvent,
 )
 
@@ -21,6 +22,7 @@ ROOMS = list(CONFIG.rooms)
 PIR = "0x0000000000000001"  # The hallway's motion sensor reports `occupancy`.
 DESK = "0x0000000000000002"  # The study's presence sensor reports `presence`.
 ONLINE = b'{"state":"online"}'
+TICK = ("", TickEvent())
 
 
 class Rooms:
@@ -34,6 +36,12 @@ class Rooms:
     def deliver(self, room: str, event: Event) -> None:
         self.deliveries.append((room, event))
         self._changed.set()
+
+    def tick(self) -> None:
+        self.deliver(*TICK)
+
+    def ticks(self) -> int:
+        return self.deliveries.count(TICK)
 
     def record(self, kind: str, room: str, **_fields: object) -> None:
         self.notes.append((kind, room))
@@ -63,8 +71,10 @@ def fake() -> FakeZ2M:
 
 
 @asynccontextmanager
-async def connected(fake: FakeZ2M, rooms: Rooms) -> AsyncGenerator[Z2M]:
-    z2m = fake.client()
+async def connected(
+    fake: FakeZ2M, rooms: Rooms, transport: TickingTransport | None = None
+) -> AsyncGenerator[Z2M]:
+    z2m = fake.client() if transport is None else Z2M(transport=transport)
     sensors = ZigbeeSensors(CONFIG, rooms.deliver, rooms, z2m)
     z2m.on(None, sensors.handle)
     async with asyncio.timeout(5), z2m:
@@ -168,6 +178,29 @@ async def test_invalid_readings_are_skipped(fake: FakeZ2M, payload: bytes, noted
         await fake.settle()
     assert rooms.reports() == []
     assert rooms.notes == ([("invalid_payload", "hallway")] if noted else [])
+
+
+async def test_rooms_check_their_deadlines_while_the_connection_is_quiet(fake: FakeZ2M) -> None:
+    rooms = Rooms()
+    transport = TickingTransport(fake, rooms.tick, interval_seconds=0.01, quiet_seconds=0.01)
+    async with connected(fake, rooms, transport):
+        await rooms.until(lambda: rooms.ticks() >= 3)
+    assert rooms.ticks() >= 3
+    assert rooms.notes == []
+
+
+async def test_a_deadline_check_waits_for_the_reports_received_before_it(fake: FakeZ2M) -> None:
+    rooms = Rooms()
+    transport = TickingTransport(fake, rooms.tick, interval_seconds=0.01, quiet_seconds=0.2)
+    async with connected(fake, rooms, transport):
+        await rooms.until(lambda: rooms.ticks() == 1)
+        rooms.deliveries.clear()
+        # The checks are due all along, but each report arrives before the connection is quiet.
+        for _ in range(10):
+            fake.publish("zigbee2mqtt/pir", b'{"occupancy":true}')
+            await asyncio.sleep(0.02)
+        await rooms.until(lambda: rooms.ticks() == 1)
+    assert rooms.deliveries == [*[("hallway", SensorReportEvent(PIR, True))] * 10, TICK]
 
 
 async def test_follow_retries_until_the_first_connection_succeeds(fake: FakeZ2M) -> None:
