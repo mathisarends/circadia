@@ -29,7 +29,7 @@ rooms:
 A few things to know:
 
 - Identify sensors by their IEEE address, in lowercase and in quotes. You can rename devices in Zigbee2MQTT without touching this file.
-- `role` is `motion` or `presence`. `field` is the boolean the device reports.
+- `role` is `motion` or `presence`. `field` is the boolean the device reports. It must be one of the device's exposes in Zigbee2MQTT, or the service logs `sensor_field_missing` and never sees the sensor's activity.
 - Light level and battery are read from `illuminance` and `battery`. If your device uses other names, set `lux_field` and `battery_field`.
 - Each sensor and each light can only belong to one room.
 

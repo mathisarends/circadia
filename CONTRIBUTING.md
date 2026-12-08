@@ -18,12 +18,12 @@ uv sync --locked
 | --- | --- |
 | [domain.py](circadia/domain.py) | Lighting rules, without I/O |
 | [application.py](circadia/application.py) | Queues events per room and handles them one at a time, so a slow light only delays its own room. Records a light as changed only after the write succeeds. |
-| [adapters](circadia/adapters) | Zigbee2MQTT, MQTT (aiomqtt) and Hue (hueify) |
+| [adapters](circadia/adapters) | Zigbee2MQTT (z2mify), MQTT (aiomqtt) and Hue (hueify) |
 | [simulation](circadia/simulation) | Stand-ins for running without hardware |
 | [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
 | [runtime.py](circadia/runtime.py), [replay.py](circadia/replay.py) | Live service and offline replay |
 
-The MQTT adapter queues incoming messages in the inbox of their room. Once its own queue is empty, and every half second while idle, it lets idle rooms check their deadlines. A room with pending events skips that check, so a movement always counts before a deadline. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
+The Zigbee adapter follows the configured sensors through z2mify, on a connection of its own, and queues their events in the inbox of their room. The MQTT adapter does the same for requests. z2mify reports each value of a message separately, so the Zigbee adapter combines the values of one message into a single report. A thin wrapper around z2mify's transport reads Zigbee2MQTT's bridge state, which z2mify ignores, and drops retained readings. Every half second, idle rooms check their deadlines. A room with pending events skips that check, so a movement always counts before a deadline. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
 
 ## Checks
 

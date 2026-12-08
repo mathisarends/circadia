@@ -5,9 +5,8 @@ class MqttTopic(StrEnum):
     """Canonical MQTT topics, path fragments and subscription filters."""
 
     ZIGBEE_PREFIX = "zigbee2mqtt/"
-    BRIDGE_DEVICES = f"{ZIGBEE_PREFIX}bridge/devices"
-    BRIDGE_STATE = f"{ZIGBEE_PREFIX}bridge/state"
-    ZIGBEE_FILTER = f"{ZIGBEE_PREFIX}#"
+    BRIDGE_PREFIX = f"{ZIGBEE_PREFIX}bridge/"
+    BRIDGE_STATE = f"{BRIDGE_PREFIX}state"
     AVAILABILITY_SUFFIX = "/availability"
 
     ROOM_PREFIX = "circadia/rooms/"

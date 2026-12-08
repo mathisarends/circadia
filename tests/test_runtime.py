@@ -43,6 +43,9 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
         if kind == "command":
             commands.append(fields["command"])
 
+    async def idle(*_args: object) -> None:
+        await asyncio.Event().wait()
+
     async def drive(
         _gateway: MqttGateway, engine: Engine, _inbox: RoomInbox, _settings: MqttSettings
     ) -> None:
@@ -82,5 +85,8 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
     monkeypatch.setattr("circadia.runtime.SystemClock", lambda _zone: clock)
     monkeypatch.setattr(JsonLog, "record", record)
     monkeypatch.setattr(MqttGateway, "run", drive)
+    # The test drives the engine itself, without sensors or deadline checks.
+    monkeypatch.setattr("circadia.runtime.follow_zigbee", idle)
+    monkeypatch.setattr(RoomInbox, "tick", lambda _inbox: None)
     await asyncio.wait_for(serve(config, simulate_lights=True, config_path=path), 14)
     assert commands[-1] == ApplyScene("abendrot")

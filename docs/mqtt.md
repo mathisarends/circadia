@@ -4,13 +4,16 @@
 
 | Topic | Message |
 | --- | --- |
-| `zigbee2mqtt/bridge/devices` | Device list with `ieee_address` and `friendly_name` |
+| `zigbee2mqtt/bridge/devices` | Device list with `ieee_address`, `friendly_name` and the exposes in `definition` |
 | `zigbee2mqtt/bridge/state` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>/availability` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>` | Live sensor data, such as `{"occupancy":true,"illuminance":24}` |
 | `circadia/rooms/<room>/intent` | A request from you or another client, sent without retain |
+| `z2mify/sync/circadia-zigbee` | z2mify's message to itself, to learn when the retained messages have arrived |
 
-Retained sensor readings and retained requests are ignored, so old messages can't switch your lights after a reconnect. An MQTT disconnect counts as an outage for every room: occupancy is forgotten and pending switch-offs are cancelled.
+Circadia reads Zigbee2MQTT through [z2mify](https://github.com/mathisarends/z2mify), on a connection of its own with the client ID `circadia-zigbee`. If that connection drops, every room counts it as an outage: occupancy is forgotten and pending switch-offs are cancelled. When Circadia's other connection, `circadia-engine`, drops, requests and state updates pause, while the lights stay automated.
+
+Retained sensor readings and retained requests are ignored, so old messages can't switch your lights after a reconnect.
 
 ## What you can ask for
 

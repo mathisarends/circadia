@@ -14,6 +14,7 @@ dependencies = [
     "pydantic-settings>=2,<3",
     "pyyaml>=6,<7",
     "tzdata>=2025.2",
+    "z2mify>=0.2,<0.3",
 ]
 
 [project.scripts]
@@ -59,7 +60,9 @@ py-version = "3.13"
 [tool.pylint.format]
 max-line-length = 100
 [tool.pylint.messages_control]
-disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods"]
+# Async generators and `@asynccontextmanager` methods implement z2mify's transport contract,
+# which pylint reports as `invalid-overridden-method`.
+disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods", "invalid-overridden-method"]
 
 [tool.pylint.design]
 max-attributes = 13

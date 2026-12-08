@@ -16,6 +16,14 @@ import pytest
 from circadia.config import Config, load
 from circadia.runtime import serve
 
+# z2mify knows a device's values from the exposes in its definition.
+OCCUPANCY = {"type": "binary", "name": "occupancy", "property": "occupancy", "access": 1}
+ILLUMINANCE = {"type": "numeric", "name": "illuminance", "property": "illuminance", "access": 1}
+MOTION = {
+    "type": "EndDevice",
+    "definition": {"exposes": [OCCUPANCY | {"value_on": True, "value_off": False}, ILLUMINANCE]},
+}
+
 
 @pytest.fixture
 def broker(tmp_path: Path) -> Iterator[int]:
@@ -66,7 +74,7 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
             ("hall/availability", {"state": "online"}),
-            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address}]),
+            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address, **MOTION}]),
             ("bridge/state", {"state": "online"}),
             ("hall", {"occupancy": True}),
         ]:
@@ -96,6 +104,14 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                         if observed[-1] is True:
                             assert state["vacancy_deadline"] is not None
                         if observed[-1] is False:
+                            break
+                intent_topic = "circadia/rooms/hallway/intent"
+                await device.publish(intent_topic, b"broken", qos=1)
+                await device.publish(intent_topic, b'{"action":"set_override"}', qos=1)
+                async for message in device.messages:
+                    if str(message.topic) == state_topic:
+                        state = json.loads(bytes(message.payload))
+                        if state["automatic_scenes_paused_until"] is not None:
                             break
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
                     await observer.subscribe(state_topic)
@@ -127,3 +143,4 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
     state = json.loads(bytes(retained.payload))
     assert state["occupied"] is False
     assert state["vacancy_deadline"] is None
+    assert state["override_until"] == state["automatic_scenes_paused_until"] is not None
