@@ -97,6 +97,14 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                             assert state["vacancy_deadline"] is not None
                         if observed[-1] is False:
                             break
+                intent_topic = "circadia/rooms/hallway/intent"
+                await device.publish(intent_topic, b"broken", qos=1)
+                await device.publish(intent_topic, b'{"action":"set_override"}', qos=1)
+                async for message in device.messages:
+                    if str(message.topic) == state_topic:
+                        state = json.loads(bytes(message.payload))
+                        if state["automatic_scenes_paused_until"] is not None:
+                            break
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
                     await observer.subscribe(state_topic)
                     retained = await anext(observer.messages)
@@ -127,3 +135,4 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
     state = json.loads(bytes(retained.payload))
     assert state["occupied"] is False
     assert state["vacancy_deadline"] is None
+    assert state["override_until"] == state["automatic_scenes_paused_until"] is not None

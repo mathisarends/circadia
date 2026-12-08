@@ -1,4 +1,4 @@
-"""Connect the engine to the MQTT broker: consume sensor traffic, publish room state."""
+"""Circadia's own side of the MQTT broker: room requests in, room state out."""
 
 import asyncio
 from collections.abc import AsyncGenerator
@@ -8,14 +8,13 @@ from datetime import UTC
 import aiomqtt
 
 from circadia.adapters.encoding import encode
-from circadia.adapters.room_api import state_payload
-from circadia.adapters.router import Router
+from circadia.adapters.room_api import RequestDecoder, state_payload
 from circadia.adapters.topics import MqttTopic
 from circadia.application import Clock, Engine, Journal, RoomInbox
 from circadia.config import Config, MqttSettings
-from circadia.domain import State, TickEvent, ZigbeeBridgeAvailabilityEvent, zigbee_ready
+from circadia.domain import State, zigbee_ready
 
-_IDLE_TICK_INTERVAL_SECONDS = 0.5
+_IDLE_CHECK_INTERVAL_SECONDS = 0.5
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _STABLE_SESSION_SECONDS = 30
@@ -24,11 +23,14 @@ _OFFLINE = "offline"
 
 
 class MqttGateway:
-    """Own the broker connection, in both directions.
+    """Own Circadia's broker connection, in both directions.
 
-    Inbound messages become events in the room inbox; the engine publishes room state back
+    Room requests become events in the room inbox; the engine publishes room state back
     through `publish`. While disconnected, state is dropped: every new session starts by
     republishing all rooms. A failed publish ends the session for the same reason.
+
+    Zigbee2MQTT traffic arrives through z2mify on a connection of its own, so an outage
+    here leaves the sensors trusted and the lights automated.
     """
 
     def __init__(self, config: Config, clock: Clock, log: Journal) -> None:
@@ -84,35 +86,33 @@ class MqttGateway:
         self._publish_error = None
         self._client = client
         try:
-            await client.subscribe(MqttTopic.ZIGBEE_FILTER, qos=1)
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
             for room, state in engine.states.items():
                 await self.publish(room, state)
             await _retain(client, MqttTopic.STATUS, _ONLINE)
-            # Discovery starts over each session: the broker redelivers the retained inventory.
-            await self._consume(client, Router(self._config), inbox)
+            await self._consume(client, RequestDecoder(self._config), inbox)
         finally:
             self._client = None
-            # Without the broker no sensor can be trusted, as if the Zigbee bridge were down.
-            inbox.put_all(ZigbeeBridgeAvailabilityEvent(online=False))
 
-    async def _consume(self, client: aiomqtt.Client, router: Router, inbox: RoomInbox) -> None:
-        items = _messages_then_ticks(client, idle_seconds=_IDLE_TICK_INTERVAL_SECONDS)
-        async with aclosing(items):
-            async for item in items:
+    async def _consume(
+        self, client: aiomqtt.Client, requests: RequestDecoder, inbox: RoomInbox
+    ) -> None:
+        messages = _messages_with_idle_checks(client, idle_seconds=_IDLE_CHECK_INTERVAL_SECONDS)
+        async with aclosing(messages):
+            async for message in messages:
                 if self._publish_error is not None:
                     raise self._publish_error
-                if isinstance(item, TickEvent):
-                    inbox.tick()
-                else:
-                    self._dispatch(item, router, inbox)
+                if message is not None:
+                    self._dispatch(message, requests, inbox)
 
-    def _dispatch(self, message: aiomqtt.Message, router: Router, inbox: RoomInbox) -> None:
+    def _dispatch(
+        self, message: aiomqtt.Message, requests: RequestDecoder, inbox: RoomInbox
+    ) -> None:
         topic = str(message.topic)
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
-            events = router.decode(topic, bytes(message.payload), message.retain)
+            events = requests.decode(topic, bytes(message.payload), message.retain)
         except (ValueError, OverflowError, RecursionError) as exc:
             self._log.record("invalid_payload", "", topic=topic, error=str(exc))
             return
@@ -131,12 +131,12 @@ def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
     )
 
 
-async def _messages_then_ticks(
+async def _messages_with_idle_checks(
     client: aiomqtt.Client, *, idle_seconds: float
-) -> AsyncGenerator[aiomqtt.Message | TickEvent]:
-    """Deliver queued MQTT messages before checking room deadlines.
+) -> AsyncGenerator[aiomqtt.Message | None]:
+    """Deliver MQTT messages, and `None` every `idle_seconds` while none arrive.
 
-    Emit a tick when the queue drains and every `idle_seconds` while it stays empty.
+    A failed publish of room state can then end the session without waiting for a request.
     """
     messages = client.messages
     # One read stays pending across idle timeouts: cancelling a read could drop a message
@@ -145,11 +145,11 @@ async def _messages_then_ticks(
     try:
         while True:
             done, _ = await asyncio.wait({pending}, timeout=idle_seconds)
-            if done:
-                yield pending.result()
-                pending = asyncio.create_task(anext(messages))
-            if len(messages) == 0 and not pending.done():
-                yield TickEvent()
+            if not done:
+                yield None
+                continue
+            yield pending.result()
+            pending = asyncio.create_task(anext(messages))
     finally:
         pending.cancel()
         await asyncio.gather(pending, return_exceptions=True)

@@ -131,7 +131,8 @@ async def test_failed_publish_reconnects_and_republishes_without_stopping_the_ro
             broker.published.clear()
             assert await broker.statuses.get() == "online"
         assert broker.sessions == 2
-        assert not engine.states["hallway"].zigbee_bridge_online
+        # Zigbee2MQTT arrives on z2mify's own connection, so the sensors stay trusted.
+        assert engine.states["hallway"].zigbee_bridge_online
         assert {topic for topic, _ in broker.published} >= {
             f"circadia/rooms/{room}/state" for room in CONFIG.rooms
         }

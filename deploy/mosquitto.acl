@@ -1,5 +1,7 @@
 user circadia
 topic read zigbee2mqtt/#
+# z2mify sends itself a message to learn when the retained messages have arrived.
+topic readwrite z2mify/sync/circadia-zigbee
 topic read circadia/rooms/+/intent
 topic write circadia/rooms/+/state
 topic write circadia/status
