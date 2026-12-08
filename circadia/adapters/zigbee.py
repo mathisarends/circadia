@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
 
@@ -11,12 +12,19 @@ from z2mify import (
     Z2M,
     AnyEvent,
     AvailabilityChanged,
+    Battery,
+    BinarySensor,
     BridgeStateChanged,
     ConnectionLost,
     ConnectionRestored,
     Decoder,
     Device,
+    DeviceAdded,
     DeviceRemoved,
+    Illuminance,
+    NumericSensor,
+    Occupancy,
+    Presence,
     StateReported,
     Z2MError,
 )
@@ -65,6 +73,8 @@ class ZigbeeSensors:
         match event:
             case StateReported():
                 self._report(event)
+            case DeviceAdded(device=device):
+                self._check_capabilities(device)
             case AvailabilityChanged(device=device, available=available):
                 self._set_availability(device, online=available is True)
             case DeviceRemoved(device=device):
@@ -88,14 +98,25 @@ class ZigbeeSensors:
         if found is None or report.retained:
             return
         room, sensor = found
-        if not any(key in report.payload for key in _keys(sensor)):
+        keys = _Keys.of(sensor, report.device)
+        if not any(key in report.payload for key in keys.present()):
             return
         try:
-            event = _sensor_report(report.device.ieee, sensor, report.payload)
+            event = _sensor_report(report.device.ieee, keys, report.payload)
         except ValueError as exc:
             self._journal.record("invalid_payload", room, sensor=report.device.ieee, error=str(exc))
             return
         self._deliver(room, event)
+
+    def _check_capabilities(self, device: Device) -> None:
+        found = self._sensors.get(device.ieee)
+        if found is None:
+            return
+        room, sensor = found
+        if _Keys.of(sensor, device).activity is None:
+            self._journal.record(
+                "sensor_without_capability", room, sensor=device.ieee, role=sensor.role
+            )
 
     def _set_availability(self, device: Device, *, online: bool) -> None:
         found = self._sensors.get(device.ieee)
@@ -236,23 +257,50 @@ async def _next(messages: AsyncIterator[Message]) -> Message | None:
     return await anext(messages, None)
 
 
-def _keys(sensor: Sensor) -> tuple[str, str, str]:
-    return sensor.field, sensor.lux_field, sensor.battery_field
+@dataclass(frozen=True)
+class _Keys:
+    """The payload keys of a sensor's readings; `None` where the device has no such reading."""
+
+    activity: str | None
+    lux: str | None
+    battery: str | None
+
+    @classmethod
+    def of(cls, sensor: Sensor, device: Device) -> "_Keys":
+        activity: type[BinarySensor] = Occupancy if sensor.role == "motion" else Presence
+        return cls(
+            activity=_key(sensor.field, device, activity),
+            lux=_key(sensor.lux_field, device, Illuminance),
+            battery=_key(sensor.battery_field, device, Battery),
+        )
+
+    def present(self) -> tuple[str, ...]:
+        return tuple(key for key in (self.activity, self.lux, self.battery) if key is not None)
+
+
+def _key(
+    configured: str | None, device: Device, kind: type[BinarySensor | NumericSensor]
+) -> str | None:
+    if configured is not None:
+        return configured
+    if not device.has(kind):
+        return None
+    return device.get(kind).key
 
 
 def _sensor_report(
-    address: str, sensor: Sensor, payload: Mapping[str, JsonValue]
+    address: str, keys: _Keys, payload: Mapping[str, JsonValue]
 ) -> SensorReportEvent:
     return SensorReportEvent(
         sensor=address,
-        active=_activity(payload, sensor.field),
-        lux=_number(payload, sensor.lux_field),
-        battery=_number(payload, sensor.battery_field, max_value=100),
+        active=_activity(payload, keys.activity),
+        lux=_number(payload, keys.lux),
+        battery=_number(payload, keys.battery, max_value=100),
     )
 
 
-def _activity(payload: Mapping[str, JsonValue], key: str) -> bool | None:
-    if key not in payload:
+def _activity(payload: Mapping[str, JsonValue], key: str | None) -> bool | None:
+    if key is None or key not in payload:
         return None
     active = payload[key]
     if not isinstance(active, bool):
@@ -261,9 +309,9 @@ def _activity(payload: Mapping[str, JsonValue], key: str) -> bool | None:
 
 
 def _number(
-    payload: Mapping[str, JsonValue], key: str, *, max_value: float = float("inf")
+    payload: Mapping[str, JsonValue], key: str | None, *, max_value: float = float("inf")
 ) -> float | None:
-    if key not in payload:
+    if key is None or key not in payload:
         return None
     value = payload[key]
     if (

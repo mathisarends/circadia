@@ -60,7 +60,7 @@ rooms:
     light: 00000000-0000-4000-8000-000000000001  # Hue light UUID
     timeout: 30                                  # seconds until lights-out
     sensors:
-      "0x0000000000000001": {role: motion, field: occupancy}
+      "0x0000000000000001": {role: motion}
 ```
 
 Validate it with `uv run circadia --config path/to/rooms.yaml check`. Room schedules, native Hue scenes and live reload are covered in the [configuration guide](docs/configuration.md).

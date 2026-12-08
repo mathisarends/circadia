@@ -23,14 +23,14 @@ rooms:
     light: 00000000-0000-4000-8000-000000000001  # Hue light UUID
     timeout: 30           # rooms can override any of the defaults
     sensors:
-      "0x0000000000000001": {role: motion, field: occupancy}
+      "0x0000000000000001": {role: motion}
 ```
 
 A few things to know:
 
 - Identify sensors by their IEEE address, in lowercase and in quotes. You can rename devices in Zigbee2MQTT without touching this file.
-- `role` is `motion` or `presence`. `field` is the boolean the device reports.
-- Light level and battery are read from `illuminance` and `battery`. If your device uses other names, set `lux_field` and `battery_field`.
+- `role` is `motion` or `presence`. Circadia reads the device's `occupancy` or `presence`, its light level and its battery where Zigbee2MQTT lists them in the device's exposes.
+- If a device reports them under other names, set `field`, `lux_field` or `battery_field`. A sensor whose device lacks the reading for its role is journaled as `sensor_without_capability`.
 - Each sensor and each light can only belong to one room.
 
 Check your file, then try it out. The global `--config` option goes before the command:
