@@ -1,4 +1,4 @@
-{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"kitchen_presence","ieee_address":"0x0000000000000004","type":"EndDevice","definition":{"exposes":[{"type":"binary","name":"presence","property":"presence","access":1,"value_on":true,"value_off":false},{"type":"numeric","name":"illuminance","property":"illuminance","access":1,"unit":"lx"}]}}],"retained":true}
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"kitchen_presence","ieee_address":"0x0000000000000004"}],"retained":true}
 {"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"},"retained":true}
 {"at":0,"topic":"zigbee2mqtt/kitchen_presence/availability","payload":{"state":"online"},"retained":true}
 {"at":1,"topic":"zigbee2mqtt/kitchen_presence","payload":{"presence":false}}

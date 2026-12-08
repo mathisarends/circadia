@@ -4,7 +4,7 @@
 
 | Topic | Message |
 | --- | --- |
-| `zigbee2mqtt/bridge/devices` | Device list with `ieee_address`, `friendly_name` and the exposes in `definition` |
+| `zigbee2mqtt/bridge/devices` | Device list with `ieee_address` and `friendly_name` |
 | `zigbee2mqtt/bridge/state` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>/availability` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>` | Live sensor data, such as `{"occupancy":true,"illuminance":24}` |

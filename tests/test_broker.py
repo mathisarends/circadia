@@ -16,14 +16,6 @@ import pytest
 from circadia.config import Config, load
 from circadia.runtime import serve
 
-# z2mify knows a device's values from the exposes in its definition.
-OCCUPANCY = {"type": "binary", "name": "occupancy", "property": "occupancy", "access": 1}
-ILLUMINANCE = {"type": "numeric", "name": "illuminance", "property": "illuminance", "access": 1}
-MOTION = {
-    "type": "EndDevice",
-    "definition": {"exposes": [OCCUPANCY | {"value_on": True, "value_off": False}, ILLUMINANCE]},
-}
-
 
 @pytest.fixture
 def broker(tmp_path: Path) -> Iterator[int]:
@@ -74,7 +66,7 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
             ("hall/availability", {"state": "online"}),
-            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address, **MOTION}]),
+            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address}]),
             ("bridge/state", {"state": "online"}),
             ("hall", {"occupancy": True}),
         ]:

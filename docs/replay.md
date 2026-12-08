@@ -1,8 +1,6 @@
 # Replaying recordings
 
-You can write your own recordings, too. Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass.
-
-Zigbee2MQTT messages go through z2mify as in the live service. z2mify only reports the values a device exposes, so each entry in `zigbee2mqtt/bridge/devices` needs a `definition` with its `exposes`. Recordings from Zigbee2MQTT include them, and the [examples](../examples) show the minimum.
+You can write your own recordings, too. Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass. Zigbee2MQTT messages go through z2mify's decoder, as in the live service.
 
 To try out disturbances, a line can carry one of these instead of a message:
 
