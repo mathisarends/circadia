@@ -103,16 +103,16 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
             await callbacks[0](
                 LightEvent.model_validate({"id": light, "dimming": {"brightness": brightness}})
             )
-        assert changes == [("hallway", ManualLightChangeEvent())]
+        assert changes == [("hallway", ManualLightChangeEvent(True))]
         await lights.apply("hallway", TurnOff())
         assert json.loads(writes[1])["on"] == {"on": False}
         off_update = LightEvent.model_validate({"id": light, "on": {"on": False}})
         await callbacks[0](off_update)
-        assert changes == [("hallway", ManualLightChangeEvent())]
+        assert changes == [("hallway", ManualLightChangeEvent(True))]
         clock.seconds = 4
         await callbacks[0](off_update)
         assert changes == [
-            ("hallway", ManualLightChangeEvent()),
+            ("hallway", ManualLightChangeEvent(True)),
             ("hallway", ManualLightChangeEvent(on=False)),
         ]
 

@@ -82,3 +82,4 @@ Start with a single room:
 5. Walk back in during the fade-out, then repeat after lights-out without a new lux reading. Both visits should light the room again.
 6. Use `circadia explain <room>` to check the selected scene, mode, last daylight sample and missing sensors. Check that the actual lights match what the service believes. Watch at least one slow transition for false manual changes.
 7. Test a seated person and a second person leaving. Record motion-to-light latency across multiple visits. Aim for 95% of responses within 300 ms, zero unexpected shutoffs, and two weeks without needing a switch. These are acceptance targets for a real installation.
+8. Use the Hue app or remote to turn off all lights during a visit. Check that `explain` reports `manual_off`. Move again and confirm that the lamps stay dark. Leave for longer than `vacant_after` and return to check that the current scene takes over.

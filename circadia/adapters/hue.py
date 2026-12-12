@@ -56,7 +56,10 @@ class HueLights:
             if echo is not None and echo.matches(event, self._clock.elapsed()):
                 return
             self._expected_updates.pop(event.id, None)
-            on = None if event.is_on is None else self._room_is_on(room)
+            on = self._room_is_on(room)
+            if on is False and event.is_on is None:
+                # Final brightness feedback after power-off is not a new choice.
+                return
             report(room, ManualLightChangeEvent(on))
 
         self._hue.on(ResourceType.LIGHT, changed)

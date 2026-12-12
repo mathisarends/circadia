@@ -56,6 +56,30 @@ The example recording uses the hallway sensor address from the bundled configura
 - Use numeric seconds or a string such as `200ms`, `8s`, `2m` or `1h`. A room's `vacant_after` is an alternative spelling of `timeout`. The vacancy countdown begins after the last motion in a motion-only room, or once all configured presence sensors have reported clear. A positive report cancels a pending switch-off.
 - `manual_override` defaults to `until_vacant`. A duration like `30m` also limits the choice while occupied. A separate `override_timeout` controls the MQTT pause and the minimum grace period for a light chosen in an empty room. Use `clear_override` to resume early.
 
+### Manual control
+
+A **phase** is a time of day. A **scene** describes the lights a room uses in
+that phase. A **transition** is the time the lamps take to reach the new state.
+For example, the evening phase can begin at sunset and select a warm living
+room scene. If you are already in the room, `phase_change: 15m` blends into
+that scene over 15 minutes. A new arrival uses the short `enter` transition.
+
+The default is `manual_override: until_vacant`. If you turn up a
+reading light in the Hue app, the whole room keeps your choice. If you switch
+the lights off using a Hue remote or an app, the room stays dark. While the
+override is in effect, motion, presence, a new phase and mode requests cannot
+replace that choice. A later manual adjustment or a requested scene takes
+precedence. Send `{"action":"clear_override"}` to the room's
+[MQTT intent topic](mqtt.md) to return to automatic lighting early.
+
+With `vacant_after: 5m`, all presence sensors must report clear and the room
+must remain empty for five minutes. Returning during those five minutes keeps
+the override. With motion detectors alone, the timer runs from the last
+motion. Once the visit ends, the next entry uses the current mode or phase
+and the daylight rule. A room-specific `manual_override: 30m` would also
+expire the choice after 30 minutes while occupied, including a manual off.
+Keep `until_vacant` for rooms where an off choice must last the whole visit.
+
 ### Daylight and failures
 
 A numeric `daylight` is the entry threshold in lux. For more control, use a mapping:
