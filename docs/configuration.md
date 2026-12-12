@@ -45,9 +45,48 @@ walkthrough needs neither credentials nor a running service.
 
 ```sh
 uv run circadia init --inventory examples/inventory.json --output local/demo.yaml
+uv run circadia --config local/demo.yaml calibrate wohnzimmer --lux 48 52 50 --apply
 uv run circadia --config local/demo.yaml simulate wohnzimmer --motion --at 20:30 --lux 50
-uv run circadia --config local/demo.yaml simulate wohnzimmer --motion --at 20:30 --lux 150
+uv run circadia --config local/demo.yaml simulate wohnzimmer --motion --at 20:30 --lux 60
 ```
+
+## Calibrate daylight
+
+Pick a moment when you'd want light on entry, usually at dusk. Leave the lamps
+off. With Circadia running, use a second terminal and the same room file.
+
+```sh
+uv run --env-file .env circadia --config local/rooms.yaml calibrate wohnzimmer
+uv run --env-file .env circadia --config local/rooms.yaml calibrate wohnzimmer --samples 3 --timeout 180 --apply
+```
+
+The first command previews a single reading. The second takes a new measurement
+and saves it. Choose a sample count and timeout in seconds that fit your sensor's
+reporting interval. Use `--json` on either command for structured output.
+The sensor must report while the lights are off. In simulated mode, make sure
+the physical lamps are also off. A newly started service may still have unknown
+light state. Let one visit and its fade-out finish, then wait for a fresh lux
+report. Check `explain` for the source, age and light state.
+
+The measurement uses distinct `ambient_at` timestamps from a single online sensor
+and the room's `max_age`. It ignores raw lux from illuminated visits and refuses
+to calibrate during a fade or with unknown lamp state. The default timeout is
+60 seconds. Alternatively, pass one or more measured values in lux with `--lux`
+to bypass MQTT. You are responsible for the source and age of offline readings.
+
+Circadia chooses the first integer above the median because the entry comparison
+is strict. It estimates hysteresis as the largest of 1 lx, 10% of the median and
+three median absolute deviations, rounded up. A zero median or deviation above
+25% of the median calls for a new measurement. These are starting heuristics.
+For 48, 52 and 50 lx, entry triggers below 51 lx. Once dark, the room counts as
+bright again at 57 lx. This does not turn off the lamps during an occupied visit.
+
+Only `--apply` edits the room file. It preserves inherited settings with a local
+override, validates the result and refuses to publish a change that would affect
+other settings. It checks for concurrent edits before replacing the file atomically.
+The service picks up the new rule on its next automatic decision. A Compose
+deployment with a single-file bind mount needs a container recreation to see the
+replacement. Keep a backup of your room file.
 
 ## Write a plan by hand
 

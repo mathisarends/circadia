@@ -74,6 +74,12 @@ uv run --env-file .env circadia --config local/rooms.yaml run --simulate-lights
 ```
 
 For a hardware-free preview, run `uv run circadia init --inventory examples/inventory.json`.
+When the daylight in a room reaches the point where you'd like the lights to come on,
+[calibrate that room](docs/configuration.md#calibrate-daylight) from a second terminal.
+
+```sh
+uv run --env-file .env circadia --config local/rooms.yaml calibrate wohnzimmer
+```
 
 ### Write a plan by hand
 

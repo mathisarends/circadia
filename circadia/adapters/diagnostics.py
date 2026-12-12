@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import Any, TypedDict
 
 import aiomqtt
@@ -20,6 +22,17 @@ _DISCOVERY_ID = "circadia-discover"
 
 
 async def read_room(room: str, settings: MqttSettings) -> dict[str, Any]:
+    try:
+        async with (
+            asyncio.timeout(_TIMEOUT_SECONDS),
+            aclosing(room_reports(room, settings)) as stream,
+        ):
+            return await anext(stream)
+    except TimeoutError as exc:
+        raise ValueError(f"No live status and state for {room}. Check MQTT access.") from exc
+
+
+async def room_reports(room: str, settings: MqttSettings) -> AsyncGenerator[dict[str, Any]]:
     topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.STATE_SUFFIX}"
     client = aiomqtt.Client(
         settings.host,
@@ -30,7 +43,7 @@ async def read_room(room: str, settings: MqttSettings) -> dict[str, Any]:
     status = None
     state = None
     try:
-        async with asyncio.timeout(_TIMEOUT_SECONDS), client:
+        async with client:
             await client.subscribe(MqttTopic.STATUS)
             await client.subscribe(topic)
             async for message in client.messages:
@@ -46,8 +59,9 @@ async def read_room(room: str, settings: MqttSettings) -> dict[str, Any]:
                 elif str(message.topic) == topic:
                     state = json.loads(payload)
                 if status == "online" and isinstance(state, dict):
-                    return state
-    except (TimeoutError, aiomqtt.MqttError) as exc:
+                    yield state
+                    state = None
+    except aiomqtt.MqttError as exc:
         raise ValueError(f"No live status and state for {room}. Check MQTT access.") from exc
     raise ValueError("Broker disconnected before the room state arrived")
 
