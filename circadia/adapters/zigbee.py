@@ -69,6 +69,7 @@ class ZigbeeSensors:
         self._zigbee = zigbee
         self.resyncing = False
         self._pending: deque[StateReported] = deque(maxlen=_REPLAY_BUFFER_SIZE)
+        self._activity_at: dict[str, datetime] = {}
 
     def handle(self, event: AnyEvent) -> None:
         match event:
@@ -122,6 +123,8 @@ class ZigbeeSensors:
                 return None
 
         active = None if sensor.role == "daylight" else read(lambda: _activity(report, sensor))
+        if active is not None and not self._accept_activity(report, sensor):
+            active = None
         lux = read(lambda: _number(report, Illuminance, sensor.lux_field))
         battery = read(lambda: _number(report, Battery, sensor.battery_field))
         if active is not None or lux is not None or battery is not None:
@@ -140,6 +143,23 @@ class ZigbeeSensors:
             if report.device.available is None and self._zigbee.bridge_online:
                 self._set_availability(report.device, online=True)
             self._deliver(room, SensorReportEvent(report.device.ieee, active, lux, battery, age))
+
+    def _accept_activity(self, report: StateReported, sensor: Sensor) -> bool:
+        # A partial lux or battery update must never advance the activity timestamp.
+        stamp = (
+            report.value_updated_at(_activity_kind(sensor))
+            if sensor.field is None
+            else report.device_state.updated_at.get(sensor.field)
+        )
+        if stamp is None:
+            return True
+        address = report.device.ieee
+        at = min(stamp, report.at)
+        if at < self._activity_at.get(address, at):
+            return False
+        if self._zigbee.bridge_online and report.device.available is not False:
+            self._activity_at[address] = at
+        return True
 
     def _check_capabilities(self, device: Device) -> None:
         found = self._sensors.get(device.ieee)

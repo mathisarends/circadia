@@ -12,5 +12,6 @@ homeassistant:
   enabled: false
 advanced:
   network_key: GENERATE
+  last_seen: ISO_8601
   cache_state: false
   cache_state_send_on_startup: false
