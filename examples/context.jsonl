@@ -1,0 +1,14 @@
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"sofa","ieee_address":"0x0000000000000001","definition":{"exposes":[{"type":"binary","name":"presence","property":"presence","access":1,"value_on":true,"value_off":false}]}},{"friendly_name":"window","ieee_address":"0x0000000000000002","definition":{"exposes":[{"type":"numeric","name":"illuminance","property":"illuminance","access":1}]}}]}
+{"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"}}
+{"at":0,"topic":"zigbee2mqtt/window","payload":{"illuminance":40}}
+{"at":1,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
+{"at":2,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"tv","state":"playing"},"retained":true}
+{"at":5,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"tv","state":"playing"}}
+{"at":12,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"tv","state":"paused"}}
+{"at":13,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"tv","state":"playing"}}
+{"at":15,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"tv","state":"paused"}}
+{"at":25,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"tv","state":"playing"}}
+{"at":56}
+{"at":60,"topic":"circadia/rooms/studio/intent","payload":{"action":"context","source":"bedtime","state":"asleep"}}
+{"at":65,"topic":"zigbee2mqtt/sofa","payload":{"presence":false}}
+{"at":100,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}

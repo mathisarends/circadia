@@ -46,6 +46,21 @@ a power interruption. The journal's `state.context.zones.applied` tracks
 successful scene writes. The live [MQTT state](mqtt.md) combines those rules
 with manual choices in `lamp_rules`.
 
+## External modes
+
+Use the [studio plan](../config/adaptive.yaml) for this recording.
+
+```sh
+uv run circadia --config config/adaptive.yaml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00
+```
+
+In [the TV recording](../examples/context.jsonl) a retained signal at 2 s
+is ignored. Playback starts at 5 s and selects cinema at 8 s. A one-second
+pause is too short to change the scene. The next pause releases cinema at
+18 s. The player goes silent after 25 s and its last signal expires at 55 s.
+Bedtime takes over at 60 s. Confirmed vacancy clears it at 95 s, so the next
+arrival gets evening light.
+
 ## Try both kinds of switch
 
 ```sh

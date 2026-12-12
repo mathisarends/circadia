@@ -147,6 +147,48 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.broker
+def test_context_source_and_expiry_reach_explain(
+    broker: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MQTT_HOST", "127.0.0.1")
+    monkeypatch.setenv("MQTT_PORT", str(broker))
+    monkeypatch.setenv("MQTT_USERNAME", "test")
+    monkeypatch.setenv("MQTT_PASSWORD", "test")
+    config = load(Path("config/adaptive.yaml"))
+
+    async def probe() -> dict[str, object]:
+        async with aiomqtt.Client("127.0.0.1", broker) as device:
+            await device.subscribe("circadia/status")
+            service = asyncio.create_task(serve(config, simulate_lights=True))
+            try:
+                async for message in device.messages:
+                    if message.payload == b"online":
+                        break
+                await device.subscribe("circadia/rooms/studio/state")
+                await device.publish(
+                    "circadia/rooms/studio/intent",
+                    b'{"action":"context","source":"computer","state":"active"}',
+                    qos=1,
+                )
+                async for message in device.messages:
+                    if (
+                        str(message.topic).endswith("/state")
+                        and json.loads(bytes(message.payload))["mode"]
+                    ):
+                        break
+                return await explain(config, "studio")
+            finally:
+                service.cancel()
+                with suppress(asyncio.CancelledError):
+                    await service
+
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        report = runner.run(asyncio.wait_for(probe(), 15))
+    assert report["mode"] == "work" and report["mode_source"] == "computer"
+    assert report["mode_expires_at"] and report["light_on"] is None
+
+
+@pytest.mark.broker
 def test_diagnostics_read_the_broker_without_light_writes(
     broker: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:

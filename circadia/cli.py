@@ -274,6 +274,8 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         "unreachable_lights",
         "reconcile_at",
         "mode",
+        "mode_source",
+        "mode_expires_at",
         "daylight_source",
         "ambient_at",
         "vacancy_deadline",

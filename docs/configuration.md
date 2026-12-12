@@ -146,6 +146,32 @@ The example recording uses the hallway sensor address from the bundled configura
 - Use numeric seconds or a string such as `200ms`, `8s`, `2m` or `1h`. A room's `vacant_after` is an alternative spelling of `timeout`. The vacancy countdown begins after the last motion in a motion-only room, or once all configured presence sensors have reported clear. A positive report cancels a pending switch-off.
 - `manual_override` defaults to `until_vacant`. A duration like `30m` also limits the choice while occupied. A separate `override_timeout` controls the MQTT pause and the minimum grace period for a light chosen in an empty room. Use `clear_override` to resume early.
 
+### External modes
+
+The [studio plan](../config/adaptive.yaml) maps states from a player, a
+computer and a bedtime routine to room modes. Send a [context intent](mqtt.md)
+on each change and repeat the active state before its `ttl` expires.
+
+```yaml
+modes: {movie: cinema, work: day, sleep: night}
+contexts:
+  tv: {states: {playing: movie, paused: null, stopped: null}, priority: 20, debounce: 3s, ttl: 30s}
+  computer: {states: {active: work, locked: null}, priority: 10, ttl: 2m}
+  bedtime: {states: {asleep: sleep, awake: null}, priority: 30, ttl: 8h}
+```
+
+A state must last through `debounce` (default zero) before it takes effect.
+Repeated reports renew the TTL without restarting the debounce period.
+A null mapping releases the source after the same delay. The highest active
+priority wins, with the alphabetically first source breaking ties. A lower
+priority source can resume while its signal is still valid. The TTL starts
+at receipt and must exceed the debounce period.
+
+An explicit mode supersedes external signals. Manual room or lamp choices
+still take precedence. External modes never supply occupancy. Confirmed
+vacancy, restart or changing the context bindings clears external signals.
+Use `explain` to see the winning source and deadline.
+
 ### Room zones
 
 Use zones if different lamps in one room should follow different detectors.

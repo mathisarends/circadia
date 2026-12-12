@@ -31,8 +31,23 @@ Circadia queues up to 256 live reports while z2mify replays a session. If the re
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
 | `{"action":"mode","mode":"movie"}` | Select a configured mode for this room. It takes effect when the room is occupied, subject to manual choices |
 | `{"action":"mode","mode":null}` | Return to the room schedule |
+| `{"action":"context","source":"tv","state":"playing"}` | Report a named external state to the room. The configured mapping selects or releases a temporary mode |
 
-For the [ambient example](../config/ambient.yaml), send mode changes to `circadia/rooms/wohnzimmer/intent`. A mode lasts until another mode request, removal from the plan or service restart. Have the external source send its current mode on service startup.
+For the [ambient example](../config/ambient.yaml), send mode changes to `circadia/rooms/wohnzimmer/intent`. An explicit mode lasts until another mode request, removal from the plan or service restart. It clears pending context signals and ignores new ones until released.
+
+For [temporary modes](configuration.md#external-modes) send non-retained JSON to
+`circadia/rooms/studio/intent`. A client or integration translates device events
+into these messages and periodically repeats the current state before its TTL ends.
+
+| Source | Select | Release |
+| --- | --- | --- |
+| Player | `{"action":"context","source":"tv","state":"playing"}` | `{"action":"context","source":"tv","state":"paused"}` |
+| Workstation | `{"action":"context","source":"computer","state":"active"}` | `{"action":"context","source":"computer","state":"locked"}` |
+| Bedtime | `{"action":"context","source":"bedtime","state":"asleep"}` | `{"action":"context","source":"bedtime","state":"awake"}` |
+
+Unknown sources and states are rejected. After a restart or reconnect, send
+a fresh signal. Old retained requests are ignored. A disconnected producer
+can no longer renew its mode. A connection loss alone does not clear a mode early.
 
 Scenes must exist in the configuration. A scene request requires the Zigbee bridge and all of the room's activity sensors to be online. Writes to Hue also require a connected Hue event stream.
 
@@ -55,6 +70,7 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | `manual_lights` | Individual holds by Hue light UUID, including reported `properties`, UTC `until` (or null) and `release`. A lamp hold alone leaves the room-wide `manual_override` false. The reason is `manual_lights` during normal occupancy. |
 | `lamp_rules` | The winning `rule` and `scene` by light UUID. Examples include `schedule`, `sofa.lesen`, `mode.movie` and `manual`. A null scene means there is no confirmed scene for that lamp. Check `unreachable_lights` separately. |
 | `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment. |
+| `mode_source` / `mode_expires_at` | Winning external source and UTC deadline including a pending release. Explicit modes show `intent` and no deadline. |
 | `unreachable_lights` | Hue light UUIDs whose devices have reported a connectivity loss. `explain` shows their configured aliases where available. Power reports can be stale during the outage. |
 | `reconcile_at` | Earliest time to recheck the room after the last lamp returns. May stay pending until occupancy is known. |
 | `ambient_lux` / `ambient_at` / `ambient_sensor` | Last daylight sample from before the lamps came on, its time and source. Compare with `lux`, the latest raw reading. |

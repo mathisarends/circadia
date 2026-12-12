@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=./circadia.schema.json
+timezone: Europe/Berlin
+phases: {day: "06:00", evening: "18:00", night: "23:00"}
+devices:
+  sofa: {ieee: "0x0000000000000001"}
+  window: {ieee: "0x0000000000000002"}
+lights:
+  reading: 00000000-0000-4000-8000-000000000001
+  strip: 00000000-0000-4000-8000-000000000002
+  pendant: 00000000-0000-4000-8000-000000000003
+  desk: 00000000-0000-4000-8000-000000000004
+rooms:
+  studio:
+    presence: [sofa]
+    lights: [reading, strip, pendant, desk]
+    vacant_after: 30s
+    transitions: {enter: 500ms, phase_change: 10s, leave: 3s}
+    daylight: {sensor: window, below_lux: 150, max_age: 45s}
+    modes: {movie: cinema, work: day, sleep: night}
+    contexts:
+      tv: {states: {playing: movie, paused: null, stopped: null}, priority: 20, debounce: 3s, ttl: 30s}
+      computer: {states: {active: work, locked: null}, priority: 10, ttl: 2m}
+      bedtime: {states: {asleep: sleep, awake: null}, priority: 30, ttl: 8h}
+scenes:
+  day: {brightness: 85, kelvin: 4000}
+  evening:
+    reading: {brightness: 35, kelvin: 2600}
+    strip: {brightness: 15, color: "#FF914D"}
+    pendant: {power: false}
+    desk: {brightness: 20}
+  night: {brightness: 5, kelvin: 2200}
+  cinema: {brightness: 12, kelvin: 2400}
