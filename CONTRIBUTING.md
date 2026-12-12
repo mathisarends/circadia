@@ -23,7 +23,11 @@ uv sync --locked
 | [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
 | [runtime.py](circadia/runtime.py), [replay.py](circadia/replay.py) | Live service and offline replay |
 
-The Zigbee adapter follows the configured sensors through z2mify, on a connection of its own, and queues their events in the inbox of their room. Each state message becomes one report, so its light level counts together with its movement. Retained readings are skipped. The MQTT adapter queues requests the same way. The deadline checks travel with the Zigbee messages: every half second, once the connection has been quiet for 50 ms, idle rooms check their deadlines. A movement that has arrived therefore counts before a deadline, and a room with pending events skips the check. To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
+The Zigbee adapter follows the configured sensors through z2mify on a connection of its own. Live operation and replay use `StateReported.reading()` for the values in each message and `contains()` to distinguish invalid readings from missing ones. A repeated movement restarts the countdown. A message with only a light level leaves the countdown alone. Retained readings are skipped.
+
+The synchronous Zigbee handler queues each report in the inbox of its room. Every half second the service awaits `z2m.sync()` before calling `inbox.tick()`. Reports preceding the broker echo are then queued, even under continuous traffic. Rooms with pending work skip that check. The MQTT adapter queues requests in the same inboxes.
+
+To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
 
 ## Checks
 

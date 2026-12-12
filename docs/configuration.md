@@ -29,8 +29,8 @@ rooms:
 A few things to know:
 
 - Identify sensors by their IEEE address, in lowercase and in quotes. You can rename devices in Zigbee2MQTT without touching this file.
-- `role` is `motion` or `presence`. Circadia reads the device's `occupancy` or `presence`, its light level and its battery where Zigbee2MQTT lists them in the device's exposes.
-- If a device reports them under other names, set `field`, `lux_field` or `battery_field`. A sensor whose device lacks the reading for its role is journaled as `sensor_without_capability`.
+- `role` is `motion` or `presence`. Circadia reads the device's `occupancy` or `presence`, light level and battery using the properties Zigbee2MQTT exposes. This includes declared binary values such as `"ON"` and `"OFF"`.
+- To select a specific payload key, set `field`, `lux_field` or `battery_field`. For example, `field: occupancy_left` selects that endpoint's motion reading. An unlisted activity key must carry a JSON boolean. Without a configured key or a matching activity reading, Circadia logs `sensor_without_capability`.
 - Each sensor and each light can only belong to one room.
 
 Check your file, then try it out. The global `--config` option goes before the command:

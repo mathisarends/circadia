@@ -9,11 +9,13 @@
 | `zigbee2mqtt/<name>/availability` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>` | Live sensor data, such as `{"occupancy":true,"illuminance":24}` |
 | `circadia/rooms/<room>/intent` | A request from you or another client, sent without retain |
-| `z2mify/sync/circadia-zigbee` | z2mify's message to itself, to learn when the retained messages have arrived |
+| `z2mify/sync/circadia-zigbee` | Broker echoes used on connection and before room deadline checks |
 
 Circadia reads Zigbee2MQTT through [z2mify](https://github.com/mathisarends/z2mify), on a connection of its own with the client ID `circadia-zigbee`. If that connection drops, every room counts it as an outage: occupancy is forgotten and pending switch-offs are cancelled. After the reconnect, the sensors count again once the broker has replayed its retained messages, so a bridge or sensor that went offline in the meantime stays offline. When Circadia's other connection, `circadia-engine`, drops, requests and state updates pause, while the lights stay automated.
 
 Retained sensor readings and retained requests are ignored, so old messages can't switch your lights after a reconnect.
+
+Grant Circadia read and write access to `z2mify/sync/circadia-zigbee`. About twice a second, z2mify sends a unique, non-retained message on this topic. When the broker echoes it, Circadia has queued the preceding sensor reports and idle rooms can check their deadlines. If the echo takes longer than five seconds, Circadia logs `zigbee_sync_timeout`, skips the check and tries again. A retained message or an echo from an earlier connection cannot release a check.
 
 ## What you can ask for
 

@@ -61,7 +61,8 @@ def broker(tmp_path: Path) -> Iterator[int]:
 
 
 # Zigbee2MQTT describes each device's readings; circadia finds the motion key there.
-PIR = {"definition": {"exposes": [binary("occupancy"), numeric("illuminance")]}}
+MOTION = {**binary("occupancy", value_on="ON", value_off="OFF"), "property": "moving"}
+PIR = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
 
 
 async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
@@ -73,7 +74,7 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
             ("hall/availability", {"state": "online"}),
             ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address, **PIR}]),
             ("bridge/state", {"state": "online"}),
-            ("hall", {"occupancy": True}),
+            ("hall", {"moving": "ON"}),
         ]:
             await device.publish(f"zigbee2mqtt/{suffix}", json.dumps(payload), qos=1, retain=True)
         service = asyncio.create_task(serve(config, simulate_lights=True))
@@ -88,9 +89,7 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                             assert state["bridge"] and state["online"] == [address]
                             break
                 await device.publish("zigbee2mqtt/hall", b"broken", qos=1)
-                await device.publish(
-                    "zigbee2mqtt/hall", b'{"occupancy":true,"illuminance":2}', qos=1
-                )
+                await device.publish("zigbee2mqtt/hall", b'{"moving":"ON","illuminance":2}', qos=1)
                 observed: list[bool | None] = []
                 async for message in device.messages:
                     if str(message.topic) == state_topic:

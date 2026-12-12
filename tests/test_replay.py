@@ -4,9 +4,40 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from z2mify.testing import binary, numeric
 
 from circadia.config import load
 from circadia.replay import replay
+
+
+def test_repeated_motion_extends_the_deadline_but_a_lux_update_does_not(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = load(Path("config/circadia.yaml"))
+    motion = binary("occupancy", value_on="ON", value_off="OFF")
+    device = {
+        "friendly_name": "pir",
+        "ieee_address": next(iter(config.rooms["hallway"].sensors)),
+        "definition": {"exposes": [{**motion, "property": "moving"}, numeric("illuminance")]},
+    }
+    trace = [
+        {"at": 0, "topic": "zigbee2mqtt/bridge/devices", "payload": [device]},
+        {"at": 0, "topic": "zigbee2mqtt/bridge/state", "payload": "online"},
+        {"at": 0, "topic": "zigbee2mqtt/pir/availability", "payload": "online"},
+        {"at": 1, "topic": "zigbee2mqtt/pir", "payload": {"moving": "ON", "illuminance": 2}},
+        {"at": 12, "topic": "zigbee2mqtt/pir", "payload": {"moving": "ON"}},
+        {"at": 20, "topic": "zigbee2mqtt/pir", "payload": {"illuminance": 3}},
+        {"at": 60},
+    ]
+    path = tmp_path / "trace.jsonl"
+    path.write_text("\n".join(json.dumps(frame) for frame in trace))
+    asyncio.run(replay(config, path, datetime(2026, 1, 1, 12, tzinfo=UTC)))
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [
+        (record["elapsed"], record["event"]["active"], record["state"]["vacancy_deadline"])
+        for record in records
+        if record.get("event_type") == "SensorReportEvent"
+    ] == [(1, True, 31), (12, True, 42), (20, None, 42)]
 
 
 def test_motion_at_exact_deadline_precedes_timer(
