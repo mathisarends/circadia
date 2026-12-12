@@ -1,9 +1,13 @@
 """Follow the configured Zigbee sensors through z2mify and report to their rooms."""
 
 import asyncio
+import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
+from json import JSONDecodeError
 from math import isfinite
 
 from z2mify import (
@@ -46,6 +50,7 @@ _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _TICK_INTERVAL_SECONDS = 0.5
 _REPLAY_BUFFER_SIZE = 256
+_DIAGNOSTICS = ContextVar[logging.Handler | None]("zigbee_diagnostics", default=None)
 
 
 class ZigbeeSensors:
@@ -185,8 +190,8 @@ class ZigbeeSensors:
             self._deliver(room, ZigbeeBridgeAvailabilityEvent(online))
         if not online:
             return
-        # The rooms forgot their sensors while the bridge was away; z2mify only
-        # reports availability when it changes.
+        # A bridge-only reconnect need not republish availability (z2mify#25).
+        # Restore the last published status, never cached movement or presence.
         for device in self._zigbee.devices:
             if device.available is True:
                 self._set_availability(device, online=True)
@@ -219,14 +224,52 @@ async def follow_zigbee(
         sensors = ZigbeeSensors(config, deliver, journal, z2m)
         z2m.on(None, sensors.handle)
         try:
-            async with z2m:
-                await _check_deadlines(z2m, sensors, tick, journal)
+            with payload_diagnostics(journal):
+                async with z2m:
+                    await _check_deadlines(z2m, sensors, tick, journal)
         except Z2MError as error:
             journal.record("zigbee_disconnected", "", error=str(error))
             # The bridge may have reported itself online before the attempt failed.
             sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
         await asyncio.sleep(retry_seconds)
         retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
+
+
+@contextmanager
+def payload_diagnostics(journal: Journal) -> Generator[None]:
+    """Include messages rejected before z2mify emits a device event, also in replay."""
+    logger = logging.getLogger("z2mify")
+    handler = _RejectedPayloads(journal)
+    token = _DIAGNOSTICS.set(handler)
+    logger.addHandler(handler)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        _DIAGNOSTICS.reset(token)
+        handler.close()
+
+
+class _RejectedPayloads(logging.Handler):
+    def __init__(self, journal: Journal) -> None:
+        super().__init__(logging.WARNING)
+        self._journal = journal
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # z2mify#26 exposes skipped messages through logging. Limit the process-wide
+        # handler to this decoder's task tree and keep raw device data out of JSON.
+        if _DIAGNOSTICS.get() is not self:
+            return
+        match record.name, record.msg, record.args:
+            case "z2mify.decoder", "Skipping malformed payload on %s: %s", (topic, error):
+                reason = error.msg if isinstance(error, JSONDecodeError) else type(error).__name__
+            case "z2mify.registry", "Skipping malformed device entry: %s", _:
+                topic, reason = "zigbee2mqtt/bridge/devices", "Malformed device entry"
+            case "z2mify.registry", "Skipping malformed group entry: %s", _:
+                topic, reason = "zigbee2mqtt/bridge/groups", "Malformed group entry"
+            case _:
+                return
+        self._journal.record("invalid_payload", "", topic=topic, error=reason)
 
 
 async def _check_deadlines(

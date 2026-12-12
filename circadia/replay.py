@@ -14,7 +14,7 @@ from circadia.adapters.encoding import CommandPayload, command_payload, encode
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.room_api import RequestDecoder
 from circadia.adapters.topics import MqttTopic
-from circadia.adapters.zigbee import ZigbeeSensors
+from circadia.adapters.zigbee import ZigbeeSensors, payload_diagnostics
 from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
 from circadia.domain import (
@@ -129,9 +129,12 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
     log = JsonLog(clock)
     lights = RecordingLights()
     world = _TraceWorld(config, clock, log)
-    with assemble(
-        config=config, clock=clock, lights=lights, publisher=NoPublisher(), journal=log
-    ) as container:
+    with (
+        assemble(
+            config=config, clock=clock, lights=lights, publisher=NoPublisher(), journal=log
+        ) as container,
+        payload_diagnostics(log),
+    ):
         engine = container.get(Engine)
         trace = await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
         for location, frame in read_trace(path, trace):
