@@ -17,6 +17,7 @@ from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.zigbee import follow_zigbee, mqtt_transport
 from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueSettings, MqttSettings, parse_config
+from circadia.learning import start_learning
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
 
@@ -63,13 +64,21 @@ async def explain(config: Config, room: str) -> dict[str, object]:
 
 
 async def serve(
-    config: Config, simulate_lights: bool = False, *, config_path: Path | None = None
+    config: Config,
+    simulate_lights: bool = False,
+    *,
+    config_path: Path | None = None,
+    learn: list[str] | None = None,
+    history_dir: Path = Path("local/learning"),
 ) -> None:
+    if learn and simulate_lights:
+        raise ValueError("Simulated lights cannot supply live calibration observations")
+    if learn and set(learn) - config.rooms.keys():
+        raise ValueError("Unknown room for --learn")
     clock = SystemClock(ZoneInfo(config.timezone))
     log = JsonLog(clock)
-    scenes = dict(config.scenes)
     # Hue and the MQTT router share the catalog for this running service.
-    live = config.model_copy(update={"scenes": scenes, "rooms": dict(config.rooms)})
+    live = config.model_copy(update={"scenes": dict(config.scenes), "rooms": dict(config.rooms)})
     gateway = MqttGateway(live, clock, log)
     source = nullcontext(DryRunLights()) if simulate_lights else connect_hue(live, clock)
     async with source as lights:
@@ -78,6 +87,8 @@ async def serve(
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
+            if learn:
+                await start_learning(engine, config, learn, history_dir, log)
             inbox = RoomInbox(engine)
             await lights.start(inbox.put)
             zigbee = follow_zigbee(config, mqtt_transport(settings), inbox.put, inbox.tick, log)
