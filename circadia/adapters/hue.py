@@ -23,11 +23,12 @@ from hueify.models import (
 )
 from pydantic import ValidationError
 
-from circadia.adapters.feedback import ExpectedUpdate, has_light_change
+from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, LightUnavailable
 from circadia.config import Config, HueScene, HueSettings, Lamp, Scene, Unlit
 from circadia.domain import (
+    ApplyScene,
     LightAvailabilityEvent,
     LightCommand,
     ManualLightChangeEvent,
@@ -54,7 +55,8 @@ class HueLights:
 
         async def changed(event: LightEvent) -> None:
             room = self._rooms_by_light.get(event.id)
-            if room is None or not has_light_change(event):
+            properties = changed_properties(event)
+            if room is None or not properties:
                 return
             if self._reachability.restarting(event.id):
                 return
@@ -67,10 +69,10 @@ class HueLights:
             if on is False and event.is_on is None:
                 # Final brightness feedback after power-off is not a new choice.
                 return
-            report(room, ManualLightChangeEvent(on))
+            report(room, ManualLightChangeEvent(on, str(event.id), properties))
 
         self._hue.on(ResourceType.LIGHT, changed)
-        self._reachability.watch(report)
+        self._reachability.watch(report, self._expected_updates)
         await self._hue.start_stream()
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
@@ -83,57 +85,74 @@ class HueLights:
         seconds = command.transition_seconds
         try:
             if isinstance(command, TurnOff):
-                await self._apply_lamps(dict.fromkeys(available), seconds)
+                await self._apply_lamps(dict.fromkeys(available, _update(None, seconds)), seconds)
             elif isinstance(command, RestoreManual):
-                restored = {}
-                for light in available:
-                    if str(light) in command.lights:
-                        desired = self._reachability.restore(light, seconds)
-                        if desired is not None:
-                            restored[light] = desired
-                await self._apply_lamps(restored, seconds)
+                await self._apply_lamps(self._restore(available, command.lights, seconds), seconds)
             else:
-                scene = self._config.scenes.get(command.scene)
-                if scene is None:
-                    raise LightUnavailable(f"Scene {command.scene} is no longer configured")
-                if isinstance(scene, HueScene):
-                    await self._apply_hue_scene(scene.hue_scene_id, lights, seconds)
-                elif isinstance(scene, dict):
-                    if not self._config.supports_scene(room, command.scene):
-                        raise LightUnavailable(f"Scene {command.scene} must target this room")
-                    targets = {
-                        self._config.lights[key]: value
-                        for key, value in scene.items()
-                        if self._config.lights[key] in available
-                    }
-                    await self._apply_lamps(targets, seconds)
-                else:
-                    await self._apply_lamps(dict.fromkeys(available, scene), seconds)
+                await self._apply_scene(room, command, available)
         except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
         return self._reachability.room_is_on(room)
 
-    async def _apply_hue_scene(
-        self, scene_id: UUID, lights: tuple[UUID, ...], seconds: float
+    def _restore(
+        self, available: tuple[UUID, ...], lights: frozenset[str], seconds: float
+    ) -> dict[UUID, LightUpdate]:
+        targets = {}
+        for light in available:
+            if str(light) in lights:
+                desired = self._reachability.restore(light, seconds)
+                if desired is not None:
+                    targets[light] = desired
+        return targets
+
+    async def _apply_scene(
+        self, room: str, command: ApplyScene, available: tuple[UUID, ...]
     ) -> None:
+        scene = self._config.scenes.get(command.scene)
+        if scene is None:
+            raise LightUnavailable(f"Scene {command.scene} is no longer configured")
+        seconds = command.transition_seconds
+        eligible = {key for key in available if str(key) not in command.protected}
+        targets = self._restore(available, command.restore, seconds)
+        if isinstance(scene, HueScene):
+            actions = await self._native_actions(scene.hue_scene_id, room)
+            if actions.keys() <= eligible and not targets:
+                recall = self._hue.scenes.activate(scene.hue_scene_id, transition=seconds)
+                await self._write(actions, recall, seconds)
+                return
+            # A native recall cannot exclude protected lights. Send only the
+            # eligible scene actions, with the same fade and echo tracking.
+            for key, action in actions.items():
+                if key in eligible:
+                    action.dynamics = DynamicsState(duration=round(seconds * 1000))
+                    targets[key] = action
+        elif isinstance(scene, dict):
+            if not self._config.supports_scene(room, command.scene):
+                raise LightUnavailable(f"Scene {command.scene} must target this room")
+            for name, value in scene.items():
+                key = self._config.lights[name]
+                if key in eligible:
+                    targets[key] = _update(value, seconds)
+        else:
+            targets.update(dict.fromkeys(eligible, _update(scene, seconds)))
+        await self._apply_lamps(targets, seconds)
+
+    async def _native_actions(self, scene_id: UUID, room: str) -> dict[UUID, LightUpdate]:
         scene = await self._hue.scenes.get_one(scene_id)
         targets = {entry.target.rid: entry.action for entry in scene.actions}
         if (
             not targets
-            or not targets.keys() <= set(lights)
+            or not targets.keys() <= set(self._config.lights_for(room))
             or any(entry.target.rtype != ResourceType.LIGHT for entry in scene.actions)
         ):
             raise LightUnavailable(f"Hue scene {scene_id} must target lights assigned to this room")
-        await self._write(targets, self._hue.scenes.activate(scene_id, transition=seconds), seconds)
+        return targets
 
-    async def _apply_lamps(
-        self, targets: Mapping[UUID, Lamp | Unlit | Scene | LightUpdate | None], seconds: float
-    ) -> None:
+    async def _apply_lamps(self, targets: Mapping[UUID, LightUpdate], seconds: float) -> None:
         # Wait for the whole batch even on partial failure so a late lamp cannot
         # overwrite the next command in the room queue.
         writes = []
-        for light, spec in targets.items():
-            desired = spec if isinstance(spec, LightUpdate) else _update(spec, seconds)
+        for light, desired in targets.items():
             writes.append(
                 self._write({light: desired}, self._hue.lights.apply(light, desired), seconds)
             )

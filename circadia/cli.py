@@ -251,6 +251,7 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         "occupied": "The room is occupied. Follow the schedule.",
         "mode": "The active mode chooses the scene.",
         "manual": "Keep the manual choice.",
+        "manual_lights": "Keep the adjusted lamps. Other lamps follow the room plan.",
         "manual_off": "Keep the lights off until vacancy, override expiry or explicit resume.",
         "paused": "Automatic scene changes are paused.",
         "bridge_offline": "The Zigbee bridge is unavailable. Leave the lamps alone.",
@@ -283,6 +284,14 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         if value:
             label = key.replace("_", " ").capitalize()
             print(f"{label:<24}{', '.join(value) if isinstance(value, list) else value}")
+    holds = report.get("manual_lights")
+    if isinstance(holds, dict):
+        for lamp, hold in holds.items():
+            expiry = f" ({hold['until']})" if hold.get("until") else ""
+            print(
+                f"Manual lamp             {lamp} · {', '.join(hold['properties'])}"
+                f" · until {hold['release']}{expiry}"
+            )
     lux = report.get("ambient_lux", report.get("lux"))
     reading = f"{lux} lx" if lux is not None else "unknown"
     print(f"Daylight                {reading} (threshold {report['threshold_lux']} lx)")

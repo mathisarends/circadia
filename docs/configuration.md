@@ -154,13 +154,20 @@ For example, the evening phase can begin at sunset and select a warm living
 room scene. If you are already in the room, `phase_change: 15m` blends into
 that scene over 15 minutes. A new arrival uses the short `enter` transition.
 
-The default is `manual_override: until_vacant`. If you turn up a
-reading light in the Hue app, the whole room keeps your choice. If you switch
-the lights off using a Hue remote or an app, the room stays dark. While the
-override is in effect, motion, presence, a new phase and mode requests cannot
-replace that choice. A later manual adjustment or a requested scene takes
-precedence. Send `{"action":"clear_override"}` to the room's
-[MQTT intent topic](mqtt.md) to return to automatic lighting early.
+The default is `manual_override: until_vacant`. Turn up the reading lamp in
+Hue and only that lamp keeps your choice. The other lamps follow phase and
+mode changes. A timed override counts separately from each lamp's last change.
+For a native Hue scene that would touch a protected lamp, Circadia sends the
+eligible light actions individually. Bridge-only scene effects may differ.
+
+Hue can report a group change as several individual updates. Circadia protects
+each reported lamp, without guessing whether they came from one gesture. A
+confirmed all-off, an unscoped adjustment, a single-lamp room or an explicit
+MQTT scene or off request applies to the whole room. These choices replace
+individual holds and take priority over automatic changes. Adjusting a lamp
+during a deliberate room choice keeps room control manual. Send
+`{"action":"clear_override"}` to the [room intent topic](mqtt.md) to release
+all choices early. Use `explain` to inspect the lamps and release conditions.
 
 With `vacant_after: 5m`, all presence sensors must report clear and the room
 must remain empty for five minutes. Returning during those five minutes keeps

@@ -41,6 +41,7 @@ class Policy:
     manual_seconds: float | None = None
     modes: tuple[tuple[str, str], ...] = ()
     calendar: Callable[[date], Schedule] | None = None
+    lights: tuple[str, ...] = ()
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)
@@ -99,9 +100,11 @@ class SensorAvailabilityEvent:
 
 @dataclass(frozen=True)
 class ManualLightChangeEvent:
-    """A Hue change that may report only brightness or color."""
+    """Room power after the change, plus its source when Hue identifies a lamp."""
 
     on: bool | None = None
+    light: str | None = None
+    properties: frozenset[str] = frozenset()
     kind: Literal[EventKind.MANUAL_LIGHT_CHANGE] = field(
         default=EventKind.MANUAL_LIGHT_CHANGE, init=False
     )
@@ -173,6 +176,8 @@ type Event = (
 class ApplyScene:
     scene: str
     transition_seconds: float = 0
+    protected: frozenset[str] = frozenset()
+    restore: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -212,6 +217,13 @@ class Recovery:
 
 
 @dataclass(frozen=True)
+class LampHold:
+    light: str
+    properties: frozenset[str]
+    until: float | None
+
+
+@dataclass(frozen=True)
 class Context:
     lux: float | None = None
     ambient: AmbientReading | None = None
@@ -221,6 +233,7 @@ class Context:
     leaving: bool = False
     unreachable_lights: frozenset[str] = frozenset()
     recovery: Recovery | None = None
+    holds: tuple[LampHold, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -272,6 +285,23 @@ def decide(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
     """Return observations and an optional write. Commit light state only on success."""
+    holds = state.context.holds
+    if holds:
+        active = tuple(h for h in holds if h.until is None or now < h.until)
+        if active != holds:
+            state = replace(state.with_context(holds=active), schedule_scene_at_last_write=None)
+    state, command = _room_decision(policy, state, event, now, local)
+    if isinstance(command, ApplyScene) and state.context.holds:
+        protected = frozenset(h.light for h in state.context.holds)
+        recovery = state.context.recovery
+        restore = protected & recovery.lights if recovery else frozenset()
+        command = replace(command, protected=protected, restore=restore)
+    return state, command
+
+
+def _room_decision(
+    policy: Policy, state: State, event: Event, now: float, local: time | datetime
+) -> Decision:
     if state.context.fading_until is not None and now >= state.context.fading_until:
         state = state.with_context(fading_until=None)
     if state.context.manual_until is not None and now >= state.context.manual_until:
@@ -292,8 +322,8 @@ def decide(
             return _update_zigbee_availability(policy, state, event), None
         case LightAvailabilityEvent():
             return _light_availability(state, event, now), None
-        case ManualLightChangeEvent(on=on):
-            return _manual_change(policy, state, on, now), None
+        case ManualLightChangeEvent():
+            return _adjust_light(policy, state, event, now, scheduled_scene), None
         case OffRequestedEvent():
             choice = _manual_change(policy, state, False, now)
             return replace(choice, light_on=state.light_on), TurnOff()
@@ -305,7 +335,9 @@ def decide(
         case SceneRequestedEvent(scene=requested):
             if requested and zigbee_ready(policy, state):
                 return replace(
-                    state.with_context(manual_until=_manual_until(policy, now), recovery=None),
+                    state.with_context(
+                        manual_until=_manual_until(policy, now), recovery=None, holds=()
+                    ),
                     schedule_scene_at_last_write=scheduled_scene,
                     scene_override=SceneRequest(requested, now + _SCENE_REQUEST_LIFETIME_SECONDS),
                     vacancy_deadline=_deadline_after_choice(state),
@@ -339,12 +371,12 @@ def reason(policy: Policy, state: State, now: float) -> str:
         return "fading_out"
     if state.scene_override is not None:
         return "paused"
-    if state.occupied is None:
-        return "unknown_presence"
     if not state.occupied:
-        return "vacant"
+        return "unknown_presence" if state.occupied is None else "vacant"
     if state.context.leaving:
         return "vacancy_countdown"
+    if state.context.holds:
+        return "manual_lights"
     if not state.light_on and not _needs_light(policy, state, now):
         return "daylight"
     return "mode" if state.context.mode else "occupied"
@@ -377,15 +409,43 @@ def with_transition(
     if isinstance(command, RestoreManual):
         return RestoreManual(command.lights, fades.enter_seconds)
     if state.context.recovery is not None or state.applied_scene is None:
-        return ApplyScene(command.scene, fades.enter_seconds)
+        return replace(command, transition_seconds=fades.enter_seconds)
     if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
-        return ApplyScene(command.scene, fades.phase_seconds)
-    return ApplyScene(command.scene, fades.enter_seconds)
+        return replace(command, transition_seconds=fades.phase_seconds)
+    return replace(command, transition_seconds=fades.enter_seconds)
 
 
 def _manual_until(policy: Policy, now: float) -> float | None:
     seconds = policy.manual_seconds
     return None if seconds is None else now + seconds
+
+
+def _adjust_light(
+    policy: Policy, state: State, event: ManualLightChangeEvent, now: float, scene: str
+) -> State:
+    # A confirmed whole-room off, a one-lamp room and unscoped reports retain
+    # room semantics. Editing a deliberate room choice does not release it.
+    light = event.light
+    if event.on is False or light is None or len(policy.lights) < 2 or state.manual_override:
+        return _manual_change(policy, state, event.on, now)
+    if light not in policy.lights:
+        return state
+    holds = {hold.light: hold for hold in state.context.holds}
+    properties = event.properties
+    if light in holds:
+        properties |= holds[light].properties
+    holds[light] = LampHold(light, properties, _manual_until(policy, now))
+    # One lamp switched on in daylight should not turn its neighbours on too.
+    last = state.schedule_scene_at_last_write
+    if state.occupied and state.light_on is not True and state.applied_scene is None:
+        last = scene
+    return replace(
+        state.with_context(holds=tuple(holds.values()), fading_until=None),
+        light_on=event.on if event.on is not None else state.light_on,
+        schedule_scene_at_last_write=last,
+        vacancy_deadline=_deadline_after_choice(state),
+        turn_off_retry_at=None,
+    )
 
 
 def _manual_change(policy: Policy, state: State, on: bool | None, now: float) -> State:
@@ -399,6 +459,7 @@ def _manual_change(policy: Policy, state: State, on: bool | None, now: float) ->
             fading_until=None,
             ambient=None,
             recovery=None,
+            holds=(),
         ),
         light_on=on if on is not None else state.light_on,
         applied_scene=None,
@@ -413,13 +474,12 @@ def _manual_change(policy: Policy, state: State, on: bool | None, now: float) ->
 
 
 def _resume(state: State) -> State:
+    manual = state.manual_override or bool(state.context.holds)
     return replace(
-        state.with_context(manual_until=None),
+        state.with_context(manual_until=None, holds=()),
         scene_override=None,
-        applied_scene=None if state.manual_override else state.applied_scene,
-        schedule_scene_at_last_write=None
-        if state.manual_override
-        else state.schedule_scene_at_last_write,
+        applied_scene=None if manual else state.applied_scene,
+        schedule_scene_at_last_write=None if manual else state.schedule_scene_at_last_write,
         turn_off_retry_at=None if state.scene_override == "manual_off" else state.turn_off_retry_at,
         automatic_scene_retry_at=None if state.manual_override else state.automatic_scene_retry_at,
     )
@@ -584,7 +644,9 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
         return _reconcile(policy, state, now, scene, state.context.recovery)
     if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
         return state, None
-    if state.schedule_scene_at_last_write == scene and state.applied_scene is not None:
+    if state.schedule_scene_at_last_write == scene and (
+        state.applied_scene is not None or state.context.holds
+    ):
         return state, None
     if state.light_on or _needs_light(policy, state, now):
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
@@ -608,6 +670,8 @@ def _reconcile(
         return state.with_context(recovery=None), None
     if state.occupied is None or state.context.leaving:
         return state, None
+    if state.occupied and recovery.lights.issubset(h.light for h in state.context.holds):
+        return state, RestoreManual(recovery.lights)
     if state.occupied and (state.light_on or _needs_light(policy, state, now)):
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     return state, TurnOff()
@@ -623,7 +687,9 @@ def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
         return state
-    if not _can_clear(policy, state) or (not state.light_on and not state.manual_override):
+    if not _can_clear(policy, state) or (
+        not state.light_on and not state.manual_override and not state.context.holds
+    ):
         return state
     if any(state.readings.get(sensor) is not False for sensor in policy.presence):
         return state
@@ -635,7 +701,7 @@ def _vacancy_delay_seconds(policy: Policy, state: State) -> float:
     if (
         state.occupied
         or state.scene_override == "manual_off"
-        or not _automatic_scenes_paused(state)
+        or not (_automatic_scenes_paused(state) or state.context.holds)
     ):
         return policy.vacancy_timeout_seconds
     return max(policy.vacancy_timeout_seconds, policy.scene_pause_seconds)
@@ -654,7 +720,7 @@ def _turn_off_vacant_room(state: State) -> Decision:
         or state.context.recovery is not None
     )
     state = replace(
-        state.with_context(manual_until=None, leaving=False),
+        state.with_context(manual_until=None, leaving=False, holds=()),
         scene_override=None,
         turn_off_retry_at=None,
         automatic_scene_retry_at=None,

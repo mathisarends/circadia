@@ -13,12 +13,18 @@ class CommandPayload(TypedDict):
     scene: str | None
     transition_seconds: NotRequired[float]
     lights: NotRequired[list[str]]
+    protected: NotRequired[list[str]]
+    restore: NotRequired[list[str]]
 
 
 def command_payload(command: LightCommand) -> CommandPayload:
     payload: CommandPayload = {"action": "turn_off", "scene": None}
     if isinstance(command, ApplyScene):
         payload.update(action="apply_scene", scene=command.scene)
+        if command.protected:
+            payload["protected"] = sorted(command.protected)
+        if command.restore:
+            payload["restore"] = sorted(command.restore)
     if isinstance(command, RestoreManual):
         payload.update(action="restore_manual", lights=sorted(command.lights))
     if command.transition_seconds:

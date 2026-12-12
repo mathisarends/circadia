@@ -21,7 +21,7 @@ flowchart LR
 | Someone stays | Keeps the light on while a presence sensor detects them. With motion sensors only, each movement restarts the countdown. |
 | The schedule changes | Switches a lit, occupied room to the next scene. |
 | The room is empty | Turns the light off after a timeout. |
-| You change a light yourself | Keeps your choice until the visit ends, including in a motion-only room. An optional duration limits the override. |
+| You change one lamp in Hue | Keeps that lamp as you set it while the other lamps follow the plan. Vacancy or an optional duration releases it. |
 | You switch off the room in Hue | Keeps it dark during the visit. The next visit follows the current plan. |
 | A lamp loses power and Hue reports it back online | Rechecks the room after the lamps settle. A manual choice still has priority. |
 | A sensor goes offline | Another online detector can still light the room. A missing presence sensor blocks automatic lights-out. |
