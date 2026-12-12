@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from circadia.config import Config, load
+from circadia.config import Config, Location, load
+from circadia.onboarding import draft
 from circadia.replay import Visit, plan, replay, simulate
 from circadia.runtime import discover, explain, serve
 
@@ -25,10 +26,12 @@ def main() -> None:
     check = commands.add_parser("check", help="validate the configuration")
     listing = commands.add_parser("discover", help="list Zigbee sensors and optional Hue resources")
     listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
+    setup = commands.add_parser("init", help="draft a room plan from Zigbee and Hue")
+    _setup_options(setup)
     preview = commands.add_parser("plan", help="show the effective local schedule for a room")
     why = commands.add_parser("explain", help="read the current decision from MQTT")
     visit = commands.add_parser("simulate", help="simulate an arrival offline")
-    for command in (listing, check, preview, why, visit):
+    for command in (listing, check, preview, why, visit, setup):
         command.add_argument("--json", action="store_true", help="emit structured JSON")
     for command in (preview, why, visit):
         command.add_argument("room")
@@ -62,6 +65,8 @@ def main() -> None:
             print(json.dumps(Config.model_json_schema(), indent=2))
         elif args.command == "discover":
             _print(_run(discover(include_hue=args.hue)), args.json)
+        elif args.command == "init":
+            _init(args)
         else:
             _execute(load(args.config), args)
     except (ValueError, OSError, KeyError, yaml.YAMLError) as exc:
@@ -71,6 +76,79 @@ def main() -> None:
         parser.exit(2, f"circadia: {exc}\n")
     except KeyboardInterrupt:
         pass
+
+
+def _setup_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
+    parser.add_argument("--timezone", default="Europe/Berlin", help="IANA zone (Europe/Berlin)")
+    parser.add_argument(
+        "--location",
+        nargs=2,
+        type=float,
+        metavar=("LAT", "LON"),
+        help="start evening at local sunset instead of 18:30",
+    )
+    parser.add_argument(
+        "--assign",
+        action="append",
+        default=[],
+        metavar="IEEE=ROOM",
+        help="map one sensor to a Hue room alias (repeatable)",
+    )
+    parser.add_argument("--interactive", action="store_true", help="review sensor assignments")
+    parser.add_argument("--output", type=Path, help="create a new file instead of printing YAML")
+
+
+def _init(args: argparse.Namespace) -> None:
+    if args.output and args.output.exists():
+        raise ValueError(f"{args.output} already exists. Choose a new --output path.")
+    if args.inventory:
+        inventory = json.loads(args.inventory.read_text(encoding="utf-8-sig"))
+    else:
+        inventory = _run(discover(include_hue=True))
+    location = None
+    if args.location:
+        location = Location(latitude=args.location[0], longitude=args.location[1])
+    result = draft(
+        inventory,
+        args.timezone,
+        args.assign,
+        location=location,
+        choose=_choose_room if args.interactive else None,
+    )
+    if args.output:
+        args.output.parent.mkdir(exist_ok=True, parents=True)
+        with args.output.open("x", encoding="utf-8") as handle:
+            handle.write(result.yaml)
+    if args.json:
+        print(json.dumps({"rooms": result.rooms, "warnings": result.warnings, "yaml": result.yaml}))
+        return
+    for warning in result.warnings:
+        print(warning, file=sys.stderr)
+    if args.output:
+        print(f"Created {args.output} for {', '.join(result.rooms)}")
+    else:
+        print(result.yaml, end="")
+
+
+def _choose_room(label: str, rooms: tuple[str, ...], default: str | None) -> str | None:
+    options = ", ".join(f"{number} {name}" for number, name in enumerate(rooms, 1))
+    print(f"{label} -> {options}", file=sys.stderr)
+    while True:
+        print(f"Room [{default or 'skip'}], '-' to skip: ", file=sys.stderr, end="", flush=True)
+        answer = sys.stdin.readline()
+        if not answer:
+            raise ValueError("Setup cancelled. No plan written.")
+        name = answer.strip()
+        if not name:
+            return default
+        if name == "-":
+            return None
+        if name.isdecimal() and 1 <= int(name) <= len(rooms):
+            return rooms[int(name) - 1]
+        if name in rooms:
+            return name
+        print("Enter a listed number or room alias.", file=sys.stderr)
 
 
 def _execute(config: Config, args: argparse.Namespace) -> None:

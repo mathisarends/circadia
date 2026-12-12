@@ -2,12 +2,13 @@
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, TypedDict
 
 import aiomqtt
 import httpx2
 from hueify import Hueify
 from hueify.errors import HueifyError
+from hueify.models import ResourceType
 from z2mify import Z2M, Z2MError
 
 from circadia.adapters.topics import MqttTopic
@@ -70,15 +71,53 @@ async def inventory(settings: MqttSettings, hue: HueSettings | None) -> dict[str
             async with Hueify(
                 bridge_ip=hue.bridge_ip, app_key=hue.app_key.get_secret_value()
             ) as bridge:
-                lights = await bridge.lights.list()
-                scenes = await bridge.scenes.list()
-                result["lights"] = [
-                    {"name": lgt.metadata.name, "id": str(lgt.id)} for lgt in lights.data
-                ]
-                result["scenes"] = [
-                    {"name": scene.metadata.name, "hue_scene_id": str(scene.id)}
-                    for scene in scenes.data
-                ]
+                result.update(await _hue_inventory(bridge))
         return result
     except (Z2MError, HueifyError, httpx2.HTTPError) as exc:
         raise ValueError(f"Device discovery failed ({type(exc).__name__})") from exc
+
+
+class _HueInventory(TypedDict):
+    rooms: list[dict[str, Any]]
+    lights: list[dict[str, Any]]
+    scenes: list[dict[str, Any]]
+
+
+async def _hue_inventory(bridge: Hueify) -> _HueInventory:
+    lights = await bridge.lights.list()
+    scenes = await bridge.scenes.list()
+    rooms = await bridge.rooms.list()
+    if lights.errors or scenes.errors or rooms.errors:
+        raise ValueError("Incomplete Hue inventory. Check the bridge and application key.")
+    members: list[dict[str, Any]] = []
+    for room in rooms.data:
+        children = {child.rid for child in room.children}
+        ids = [
+            str(light.id)
+            for light in lights.data
+            if light.owner.rid in children or light.id in children
+        ]
+        members.append({"id": str(room.id), "name": room.name, "lights": ids})
+    return {
+        "rooms": members,
+        "lights": [
+            {
+                "name": light.name,
+                "id": str(light.id),
+                "dimmable": light.dimming is not None,
+                "temperature": light.color_temperature is not None,
+            }
+            for light in lights.data
+        ],
+        "scenes": [
+            {
+                "name": scene.name,
+                "hue_scene_id": str(scene.id),
+                "room": str(scene.group.rid),
+                "lights": [str(entry.target.rid) for entry in scene.actions]
+                if all(entry.target.rtype == ResourceType.LIGHT for entry in scene.actions)
+                else [],
+            }
+            for scene in scenes.data
+        ],
+    }

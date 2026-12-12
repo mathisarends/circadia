@@ -11,10 +11,12 @@ from contextlib import suppress
 from pathlib import Path
 
 import aiomqtt
+import httpx2
 import pytest
 from z2mify.testing import binary, numeric
 
-from circadia.config import Config, load
+from circadia.config import Config, load, parse_config
+from circadia.onboarding import draft
 from circadia.runtime import discover, explain, serve
 
 
@@ -183,3 +185,70 @@ def test_diagnostics_read_the_broker_without_light_writes(
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         observed = runner.run(asyncio.wait_for(probe(), 15))
     assert observed["active"] == ["eingang"] and observed["scene"] == "hell"
+
+
+@pytest.mark.broker
+def test_hue_inventory_to_plan(
+    broker: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for key, value in {
+        "MQTT_HOST": "127.0.0.1",
+        "MQTT_PORT": str(broker),
+        "MQTT_USERNAME": "test",
+        "MQTT_PASSWORD": "test",
+        "HUE_BRIDGE_IP": "127.0.0.1",
+        "HUE_APP_KEY": "test-application-key-for-fixture",
+    }.items():
+        monkeypatch.setenv(key, value)
+    address = "0x0000000000000001"
+    room = "00000000-0000-4000-8000-000000000010"
+    light = "00000000-0000-4000-8000-000000000011"
+    owner = {"rtype": "device", "rid": "00000000-0000-4000-8000-000000000012"}
+    scene = "00000000-0000-4000-8000-000000000013"
+    resources = {
+        "room": {
+            "id": room,
+            "metadata": {"name": "Flur", "archetype": "hallway"},
+            "children": [owner],
+        },
+        "light": {
+            "id": light,
+            "owner": owner,
+            "metadata": {"name": "Decke"},
+            "on": {"on": False},
+            "dimming": {"brightness": 50},
+        },
+        "scene": {
+            "id": scene,
+            "metadata": {"name": "Warm"},
+            "group": {"rtype": "room", "rid": room},
+            "actions": [
+                {"target": {"rtype": "light", "rid": light}, "action": {"on": {"on": True}}}
+            ],
+        },
+    }
+
+    async def send(
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
+        assert request.method == "GET"
+        resource = resources[request.url.path.split("/")[-1]]
+        return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
+
+    monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+    path = tmp_path / "rooms.yaml"
+
+    async def exercise_setup() -> None:
+        async with aiomqtt.Client("127.0.0.1", broker) as device:
+            data = [{"friendly_name": "Flur/PIR", "ieee_address": address, **PIR}]
+            await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
+            await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
+            plan = draft(await discover(include_hue=True), "UTC", [])
+            config = parse_config(plan.yaml)
+            assert tuple(map(str, config.lights_for("flur"))) == (light,)
+            assert config.model_dump(mode="json")["scenes"]["flur_warm"]["hue_scene_id"] == scene
+            await asyncio.to_thread(path.write_text, plan.yaml, encoding="utf-8")
+
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(asyncio.wait_for(exercise_setup(), 15))
+    assert load(path).policies()["flur"].daylight == 100

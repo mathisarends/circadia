@@ -11,7 +11,7 @@ chmod 600 .env
 cp config/circadia.yaml local/rooms.yaml
 ```
 
-Put your own devices in `local/rooms.yaml` and set `CIRCADIA_CONFIG=./local/rooms.yaml` in `.env`. If you only want to look around first, you can leave both as they are.
+Put your own devices in `local/rooms.yaml` and set `CIRCADIA_CONFIG=./local/rooms.yaml` in `.env`. If you already have MQTT, Zigbee2MQTT and Hue running, you can skip copying the example YAML and [generate the plan](configuration.md#generate-your-first-plan) instead. If you only want to look around first, you can leave both as they are.
 
 ## 2. Create the MQTT users
 
@@ -72,6 +72,11 @@ For each sensor model, record its inventory entry, availability and telemetry wh
 > After pairing, back up all of `local/zigbee2mqtt` somewhere safe. It contains your network key and the device database.
 
 ## 6. Take it for a walk
+
+After pairing, you can import the inventory from the host with
+`uv run --env-file .env circadia init --interactive --output local/discovered.yaml`.
+Review the draft, set `CIRCADIA_CONFIG=./local/discovered.yaml` in `.env` and
+recreate the engine with the same Compose files.
 
 Start with a single room:
 
