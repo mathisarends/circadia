@@ -5,7 +5,6 @@ from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 from math import isfinite
-from time import monotonic
 
 from z2mify import (
     Z2M,
@@ -46,7 +45,6 @@ _CLIENT_ID = "circadia-zigbee"
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _TICK_INTERVAL_SECONDS = 0.5
-_REPLAY_TIMEOUT_SECONDS = 10
 _REPLAY_BUFFER_SIZE = 256
 
 
@@ -70,16 +68,7 @@ class ZigbeeSensors:
         self._journal = journal
         self._zigbee = zigbee
         self.resyncing = False
-        self._replay_started: float | None = None
         self._pending: deque[StateReported] = deque(maxlen=_REPLAY_BUFFER_SIZE)
-
-    def check_replay(self) -> None:
-        # z2mify 0.5.0 has no timeout for a lost replay marker.
-        if (
-            self._replay_started is not None
-            and monotonic() - self._replay_started >= _REPLAY_TIMEOUT_SECONDS
-        ):
-            raise ConnectionFailed("Timed out waiting for retained replay")
 
     def handle(self, event: AnyEvent) -> None:
         match event:
@@ -96,17 +85,14 @@ class ZigbeeSensors:
             case ConnectionLost(reason=reason):
                 self._journal.record("zigbee_disconnected", "", error=reason)
                 # Without the broker no sensor can be trusted, as if the bridge were down.
-                self._replay_started = None
                 self._pending.clear()
                 self.resyncing = True
                 self._set_bridge(online=False)
             case ConnectionRestored():
-                self._replay_started = monotonic()
                 self._journal.record("zigbee_reconnected", "")
             case Resynced():
                 # Until the broker has replayed the retained messages, the bridge state and
                 # availability may be those from before the outage.
-                self._replay_started = None
                 self.resyncing = False
                 if self._zigbee.bridge_online:
                     self._set_bridge(online=True)
@@ -141,9 +127,14 @@ class ZigbeeSensors:
         if active is not None or lux is not None or battery is not None:
             age = 0.0
             if lux is not None:
-                key = sensor.lux_field or report.device.get(Illuminance).key
-                at = report.device_state.updated_at.get(key, report.at)
-                age = max(0.0, (report.at - at).total_seconds())
+                # An explicit field can select a property without a declared capability.
+                at = (
+                    report.value_updated_at(Illuminance)
+                    if sensor.lux_field is None
+                    else report.device_state.updated_at.get(sensor.lux_field)
+                )
+                if at is not None:
+                    age = max(0.0, (report.at - at).total_seconds())
             # Availability is optional in Zigbee2MQTT. A live reading is evidence
             # for this device only, and never overrides an explicit offline state.
             if report.device.available is None and self._zigbee.bridge_online:
@@ -224,7 +215,6 @@ async def _check_deadlines(
     while True:
         await asyncio.sleep(_TICK_INTERVAL_SECONDS)
         if sensors.resyncing:
-            sensors.check_replay()
             continue
         try:
             # The synchronous handler queues all reports preceding this session's echo.
@@ -249,25 +239,17 @@ def _activity(report: StateReported, sensor: Sensor) -> bool | None:
     if key is None:
         if not report.contains(kind):
             return None
-        capability = report.device.get(kind)
-        key = capability.key
+        key = report.device.get(kind).key
         active = report.reading(kind)
     elif key in report.payload:
         active = report.payload[key]
         # A configured key can select one of several exposed endpoints.
-        capability = None
-        for endpoint, candidate in report.device.all(kind).items():
-            if candidate.key == key:
-                capability = candidate
+        for endpoint, capability in report.device.all(kind).items():
+            if capability.key == key:
                 active = report.reading(kind, endpoint)
                 break
     else:
         return None
-    # Older z2mify versions compare JSON booleans and numbers as Python values.
-    if isinstance(active, bool) and capability is not None:
-        declared = capability.value_on if active else capability.value_off
-        if isinstance(report.payload[key], bool) != isinstance(declared, bool):
-            raise ValueError(f"Invalid activity field {key}")
     if not isinstance(active, bool):
         raise ValueError(f"Invalid activity field {key}")
     return active

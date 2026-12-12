@@ -72,6 +72,8 @@ With this rule, a reading below 100 lx counts as dark. Once dark, the sensor mus
 
 Readings while the lamps are lit or fading out remain visible as raw telemetry. They never block a later entrance. If the daylight reading is missing or too old, the room favors providing light. Increasing daylight alone never turns off an occupied room. Fresh activity and lux can be delivered separately. Invalid fields are logged independently.
 
+Circadia uses the timestamp of the light reading from z2mify 0.6. Enable Zigbee2MQTT's `last_seen` to account for delayed reports. Without it, the age starts when the message arrives. A motion-only message leaves the previous lux timestamp unchanged.
+
 Use the supplied Zigbee2MQTT settings with `advanced.cache_state: false` and `cache_state_send_on_startup: false`. A full cached payload can repeat old movement as if it were new. Retained sensor reports are ignored. When availability is disabled a live reading provides evidence that its sender is online. An explicit offline state wins. An unavailable presence detector can keep lights on until fresh vacancy reports arrive.
 
 ### Inspect and edit

@@ -17,7 +17,7 @@ Retained sensor readings and retained requests are ignored, so old messages can'
 
 Grant Circadia read and write access to `z2mify/sync/circadia-zigbee`. About twice a second, z2mify sends a unique, non-retained message on this topic. When the broker echoes it, Circadia has queued the preceding sensor reports and idle rooms can check their deadlines. If the echo takes longer than five seconds, Circadia logs `zigbee_sync_timeout`, skips the check and tries again. A retained message or an echo from an earlier connection cannot release a check.
 
-A missing replay echo triggers a new session. While replay is in progress, up to 256 live reports are queued for the new session. A further disconnect discards that queue. Circadia includes a ten-second fallback timeout for z2mify 0.5.0.
+On reconnect, z2mify 0.6 starts a new session if the broker fails to echo the replay marker within five seconds. While replay is in progress, Circadia queues up to 256 live reports for the new session. A further disconnect discards that queue.
 
 `circadia discover` uses its own client ID and needs read/write access to `z2mify/sync/circadia-discover`. `circadia explain` needs read access to `circadia/status` and the room state. Update existing broker policies from [the supplied ACL](../deploy/mosquitto.acl) when enabling these commands.
 

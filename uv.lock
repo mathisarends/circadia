@@ -55,7 +55,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "tzdata", specifier = ">=2025.2" },
-    { name = "z2mify", specifier = ">=0.5,<0.6" },
+    { name = "z2mify", specifier = ">=0.6,<0.7" },
 ]
 
 [package.metadata.requires-dev]
@@ -884,13 +884,13 @@ wheels = [
 
 [[package]]
 name = "z2mify"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiomqtt" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/43/27/f0944cf791bc8f412a80a0b4576eea7e703bd4ac73ae1883cc3bd4e7f611/z2mify-0.5.0.tar.gz", hash = "sha256:2ab1a1d9b108ed28a66a4ba3e058ccbcbfb2c0a180e4d7ab935a2b72048dd967", size = 165936, upload-time = "2026-12-12T17:42:15.641Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5c/60/031f633689175aa97aed97acc1e896db0f52e201788e7a2bca4f7e894919/z2mify-0.6.0.tar.gz", hash = "sha256:6927a099681b46b66ab1cbb056398db45b13188affd36799c68803377d6bda9b", size = 167251, upload-time = "2026-12-12T18:42:56.18Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ee/48/9dab9745fb0a59cd33cf470422844503808066010b75c2cb3bb5a851aab4/z2mify-0.5.0-py3-none-any.whl", hash = "sha256:666837c4eb84a3dfcf0e6106f5cb96b9a3ac582f505ef143e49d3eb696d82db0", size = 49979, upload-time = "2026-12-12T17:42:14.254Z" },
+    { url = "https://files.pythonhosted.org/packages/50/08/7110d74643092bfc03f4d2347d757a3f1038e2a5fadd2dde798bbd8a3c93/z2mify-0.6.0-py3-none-any.whl", hash = "sha256:3f17f3aeb1c943cac7ed52b7e120faa8ba8c633f58e76675238c60fcb0c6fe13", size = 50621, upload-time = "2026-12-12T18:42:54.99Z" },
 ]
