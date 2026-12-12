@@ -97,15 +97,29 @@ async def test_mqtt_off_can_be_reversed_by_a_new_manual_choice_or_explicit_resum
     assert lamps.commands[-1] == (ROOM, ApplyScene("abendrot", 0.2))
 
 
-async def test_mqtt_off_failure_retries_without_ending_the_visit() -> None:
+@pytest.mark.parametrize("outage", [None, "sensor", "bridge"])
+async def test_mqtt_off_failure_retries_without_ending_the_visit(outage: str | None) -> None:
     engine, clock, lamps = await occupied()
     lamps.available = False
     await engine.handle(ROOM, OffRequestedEvent())
+    if outage == "sensor":
+        await engine.handle(ROOM, SensorAvailabilityEvent(SOFA, False))
+        await engine.handle(ROOM, SensorAvailabilityEvent(SOFA, True))
+    elif outage == "bridge":
+        await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(False))
+        await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(True))
+        for sensor in HOME.sensors_for(ROOM):
+            await engine.handle(ROOM, SensorAvailabilityEvent(sensor, True))
     await engine.handle(ROOM, SensorReportEvent(DOOR, True))
-    clock.seconds = 5
     lamps.available = True
+    clock.seconds = 4
     await engine.handle(ROOM, TickEvent())
-    assert lamps.commands[-1] == (ROOM, TurnOff())
+    assert lamps.commands == [(ROOM, ApplyScene("abendrot", 0.2))]
+    clock.seconds = 5
+    await engine.handle(ROOM, TickEvent())
+    clock.seconds = 6
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands == [(ROOM, ApplyScene("abendrot", 0.2)), (ROOM, TurnOff())]
     assert engine.states[ROOM].manual_override and engine.states[ROOM].occupied
     await engine.handle(ROOM, ResumeAutomaticScenesEvent())
     await engine.handle(ROOM, TickEvent())

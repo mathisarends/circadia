@@ -476,7 +476,8 @@ def _forget_occupancy(state: State) -> State:
         context=replace(state.context, ambient=None, leaving=False, lux=None),
         readings={},
         vacancy_deadline=None,
-        turn_off_retry_at=None,
+        # A sensor outage invalidates automatic vacancy decisions, but a user request still stands.
+        turn_off_retry_at=state.turn_off_retry_at if state.scene_override == "manual_off" else None,
         occupied=None,
     )
 
