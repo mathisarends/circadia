@@ -10,6 +10,18 @@ from circadia.config import load
 from circadia.replay import replay
 
 
+async def test_skipped_zigbee_entries_include_topic_without_payload(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "invalid.jsonl"
+    path.write_text('{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"bad":"secret"}]}')
+    await replay(load(Path("config/circadia.yaml")), path, datetime(2026, 1, 1, tzinfo=UTC))
+    lines = capsys.readouterr().out.splitlines()
+    record = json.loads(lines[0])
+    assert record["kind"] == "invalid_payload" and record["topic"] == "zigbee2mqtt/bridge/devices"
+    assert "secret" not in lines[0] and json.loads(lines[-1])["commands"] == []
+
+
 def test_repeated_motion_extends_the_deadline_but_a_lux_update_does_not(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

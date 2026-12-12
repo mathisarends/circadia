@@ -459,6 +459,20 @@ async def test_invalid_readings_are_skipped(fake: FakeZ2M, payload: bytes, noted
     assert rooms.notes == ([("invalid_payload", "hallway")] if noted else [])
 
 
+async def test_live_decoder_failures_are_journaled_once_per_session(fake: FakeZ2M) -> None:
+    rooms = Rooms()
+    for _ in range(2):
+        rooms.deliveries.clear()
+        async with following(fake, rooms):
+            await rooms.until(lambda: bool(rooms.deliveries))
+            fake.publish("zigbee2mqtt/pir", b"not json")
+            await fake.report("pir", {"occupancy": True})
+            await rooms.until(lambda: bool(rooms.reports()))
+            assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True))]
+    assert rooms.notes == [("invalid_payload", "")] * 2
+    assert rooms.errors == ["Expecting value"] * 2
+
+
 @pytest.mark.parametrize("invalid", [{"illuminance": False}, {"battery": None}])
 async def test_invalid_optional_field_preserves_movement(
     fake: FakeZ2M, invalid: dict[str, object]
