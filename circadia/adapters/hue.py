@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from uuid import UUID
 
 import httpx2
@@ -24,6 +23,7 @@ from hueify.models import (
 )
 from pydantic import ValidationError
 
+from circadia.adapters.feedback import ExpectedUpdate, has_light_change
 from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, LightUnavailable
 from circadia.config import Config, HueScene, HueSettings, Lamp, Scene, Unlit
@@ -35,9 +35,6 @@ from circadia.domain import (
     TurnOff,
 )
 
-_ECHO_WINDOW_SECONDS = 3
-_COLOR_TOLERANCE = 0.002
-
 
 class HueLights:
     def __init__(self, hue: Hueify, config: Config, clock: Clock) -> None:
@@ -47,7 +44,7 @@ class HueLights:
         self._rooms_by_light: dict[UUID, str] = {}
         for name in config.rooms:
             self._rooms_by_light.update(dict.fromkeys(config.lights_for(name), name))
-        self._expected_updates: dict[UUID, _ExpectedLightUpdate] = {}
+        self._expected_updates: dict[UUID, ExpectedUpdate] = {}
         self._reachability = Reachability(hue, clock, self._rooms_by_light)
 
     async def start(
@@ -57,14 +54,14 @@ class HueLights:
 
         async def changed(event: LightEvent) -> None:
             room = self._rooms_by_light.get(event.id)
-            if room is None or not _has_light_change(event):
+            if room is None or not has_light_change(event):
                 return
             if self._reachability.restarting(event.id):
                 return
-            self._reachability.remember(event.id, event)
             echo = self._expected_updates.get(event.id)
             if echo is not None and echo.matches(event, self._clock.elapsed()):
                 return
+            self._reachability.remember(event.id, event)
             self._expected_updates.pop(event.id, None)
             on = self._reachability.room_is_on(room)
             if on is False and event.is_on is None:
@@ -151,9 +148,10 @@ class HueLights:
         write: Awaitable[HueApiResponse[ResourceIdentifier]],
         seconds: float,
     ) -> None:
-        until = self._clock.elapsed() + seconds + _ECHO_WINDOW_SECONDS
+        sent = self._clock.elapsed()
         updates = {
-            light: _ExpectedLightUpdate(desired, until) for light, desired in targets.items()
+            light: ExpectedUpdate(desired, self._reachability.restore(light, 0), sent, seconds)
+            for light, desired in targets.items()
         }
         self._expected_updates.update(updates)
         try:
@@ -183,38 +181,6 @@ async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]
         yield HueLights(bridge, config, clock)
 
 
-@dataclass(frozen=True)
-class _ExpectedLightUpdate:
-    desired: LightUpdate
-    until: float
-
-    def matches(self, event: LightEvent, now: float) -> bool:
-        if now > self.until:
-            return False
-        if event.is_on is not None and event.is_on != self.desired.is_on:
-            return False
-        if event.brightness is not None and (
-            self.desired.brightness is None or abs(event.brightness - self.desired.brightness) > 0.6
-        ):
-            return False
-        if event.mirek is not None and (
-            self.desired.mirek is None or abs(event.mirek - self.desired.mirek) > 1
-        ):
-            return False
-        if event.xy is not None and (
-            self.desired.xy is None
-            or abs(event.xy.x - self.desired.xy.x) > _COLOR_TOLERANCE
-            or abs(event.xy.y - self.desired.xy.y) > _COLOR_TOLERANCE
-        ):
-            return False
-        return all(
-            value is None or value == expected
-            for value, expected in zip(
-                _extra_light_state(event), _extra_light_state(self.desired), strict=True
-            )
-        )
-
-
 def _update(scene: Scene | Lamp | Unlit | None, seconds: float) -> LightUpdate:
     dynamics = DynamicsState(duration=round(seconds * 1000))
     if scene is None or isinstance(scene, Unlit):
@@ -227,20 +193,3 @@ def _update(scene: Scene | Lamp | Unlit | None, seconds: float) -> LightUpdate:
     if isinstance(scene, Lamp) and scene.color:
         desired.color = ColorState(xy=rgb_to_xy(hex_to_rgb(scene.color)))
     return desired
-
-
-def _has_light_change(update: LightEvent) -> bool:
-    return any(
-        value is not None
-        for value in (
-            update.is_on,
-            update.brightness,
-            update.mirek,
-            update.xy,
-            *_extra_light_state(update),
-        )
-    )
-
-
-def _extra_light_state(update: LightUpdate | LightEvent) -> tuple[object, ...]:
-    return (update.gradient, update.effects, update.timed_effects)

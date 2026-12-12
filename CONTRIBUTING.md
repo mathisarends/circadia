@@ -27,7 +27,7 @@ The Zigbee adapter follows the configured sensors through z2mify on a connection
 
 The synchronous Zigbee handler queues each report in the inbox of its room. Every half second the service awaits `z2m.sync()` before calling `inbox.tick()`. Reports preceding the broker echo are then queued, even under continuous traffic. Rooms with pending work skip that check. The MQTT adapter queues requests in the same inboxes.
 
-To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent through the configured transition plus three seconds. Verify real bridge feedback before relying on long fades.
+The Hue adapter checks intermediate brightness, white temperature and color against the expected fade progress. The target remains eligible for acknowledgement for another three seconds. Verify real bridge feedback before relying on long fades.
 
 ## Editor schema
 
