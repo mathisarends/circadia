@@ -12,7 +12,7 @@ architecture:
       public: ['.']
   layers:
     domain:
-      modules: [circadia.domain]
+      modules: [circadia.domain, circadia.lighting]
       third_party: {default: deny}
     application:
       modules: [circadia.application]

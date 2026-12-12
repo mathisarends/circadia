@@ -7,11 +7,31 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal
 
+from circadia.lighting import ZoneChoice, ZonePlan, ZoneState
+
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 LIGHT_RECOVERY_SECONDS = 1
 
 
 type Schedule = tuple[tuple[time, str], ...]
+
+
+def scheduled_at(
+    local: time | datetime, fixed: Schedule, calendar: Callable[[date], Schedule] | None
+) -> str | None:
+    """Resolve a phase or scene, carrying yesterday's last solar event across midnight."""
+    schedule = fixed
+    if isinstance(local, datetime):
+        if calendar:
+            day = local.date()
+            schedule = calendar(day)
+            if not schedule or local.time() < schedule[0][0]:
+                previous = calendar(day - timedelta(days=1))
+                return previous[-1][1] if previous else None
+        local = local.time()
+    if not schedule:
+        return None
+    return next((name for start, name in reversed(schedule) if start <= local), schedule[-1][1])
 
 
 @dataclass(frozen=True)
@@ -42,19 +62,16 @@ class Policy:
     modes: tuple[tuple[str, str], ...] = ()
     calendar: Callable[[date], Schedule] | None = None
     lights: tuple[str, ...] = ()
+    zones: ZonePlan = ZonePlan()
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)
 
     def scene_at(self, local: time | datetime) -> str:
-        if isinstance(local, datetime):
-            schedule = self.schedule_on(local.date())
-            if local.time() < schedule[0][0]:
-                return self.schedule_on(local.date() - timedelta(days=1))[-1][1]
-            local = local.time()
-        else:
-            schedule = self.schedule
-        return next((name for start, name in reversed(schedule) if start <= local), schedule[-1][1])
+        scene = scheduled_at(local, self.schedule, self.calendar)
+        if scene is None:
+            raise ValueError("A room schedule needs a fixed start")
+        return scene
 
 
 class EventKind(StrEnum):
@@ -178,6 +195,8 @@ class ApplyScene:
     transition_seconds: float = 0
     protected: frozenset[str] = frozenset()
     restore: frozenset[str] = frozenset()
+    zones: tuple[ZoneChoice, ...] = ()
+    only: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -234,6 +253,7 @@ class Context:
     unreachable_lights: frozenset[str] = frozenset()
     recovery: Recovery | None = None
     holds: tuple[LampHold, ...] = ()
+    zones: ZoneState = ZoneState()
 
 
 @dataclass(frozen=True)
@@ -291,12 +311,62 @@ def decide(
         if active != holds:
             state = replace(state.with_context(holds=active), schedule_scene_at_last_write=None)
     state, command = _room_decision(policy, state, event, now, local)
+    if policy.zones.rules or state.context.zones != ZoneState():
+        state = _observe_zones(policy, state, event, now)
+        if isinstance(event, (SensorReportEvent, TickEvent, ModeEvent)):
+            command = _zone_command(policy, state, command, now, local)
     if isinstance(command, ApplyScene) and state.context.holds:
         protected = frozenset(h.light for h in state.context.holds)
         recovery = state.context.recovery
         restore = protected & recovery.lights if recovery else frozenset()
         command = replace(command, protected=protected, restore=restore)
     return state, command
+
+
+def _observe_zones(policy: Policy, state: State, event: Event, now: float) -> State:
+    if state.occupied is None:
+        return state.with_context(zones=ZoneState(applied=state.context.zones.applied))
+    if not state.occupied:
+        return state.with_context(zones=ZoneState())
+    motion = None
+    if (
+        isinstance(event, SensorReportEvent)
+        and event.active
+        and event.sensor in state.online_sensors
+        and event.sensor not in policy.presence
+    ):
+        motion = (event.sensor, now + policy.vacancy_timeout_seconds)
+    zones = state.context.zones.observe(
+        policy.zones.rules,
+        state.readings,
+        policy.presence,
+        now,
+        motion=motion,
+    )
+    return state.with_context(zones=zones)
+
+
+def _zone_command(
+    policy: Policy, state: State, command: LightCommand | None, now: float, local: time | datetime
+) -> LightCommand | None:
+    if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
+        return command
+    zones = state.context.zones
+    choices = () if state.context.mode else zones.select(policy.zones, now, local)
+    if isinstance(command, ApplyScene):
+        return replace(command, zones=choices)
+    if (
+        command is not None
+        or state.applied_scene is None
+        or state.context.recovery
+        or state.automatic_scene_retry_at is not None
+        or state.applied_scene != active_scene(policy, state, local)
+    ):
+        return command
+    changed = zones.changed_lights(choices)
+    if changed.issubset(hold.light for hold in state.context.holds):
+        return None
+    return ApplyScene(state.applied_scene, zones=choices, only=changed)
 
 
 def _room_decision(
@@ -408,7 +478,7 @@ def with_transition(
         return TurnOff(fades.leave_seconds)
     if isinstance(command, RestoreManual):
         return RestoreManual(command.lights, fades.enter_seconds)
-    if state.context.recovery is not None or state.applied_scene is None:
+    if state.context.recovery is not None or state.applied_scene is None or command.only:
         return replace(command, transition_seconds=fades.enter_seconds)
     if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
         return replace(command, transition_seconds=fades.phase_seconds)

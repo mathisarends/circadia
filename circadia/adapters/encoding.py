@@ -15,6 +15,8 @@ class CommandPayload(TypedDict):
     lights: NotRequired[list[str]]
     protected: NotRequired[list[str]]
     restore: NotRequired[list[str]]
+    zones: NotRequired[dict[str, dict[str, str]]]
+    only: NotRequired[list[str]]
 
 
 def command_payload(command: LightCommand) -> CommandPayload:
@@ -25,6 +27,13 @@ def command_payload(command: LightCommand) -> CommandPayload:
             payload["protected"] = sorted(command.protected)
         if command.restore:
             payload["restore"] = sorted(command.restore)
+        if command.zones:
+            payload["zones"] = {
+                choice.light: {"rule": choice.rule, "scene": choice.scene}
+                for choice in command.zones
+            }
+        if command.only:
+            payload["only"] = sorted(command.only)
     if isinstance(command, RestoreManual):
         payload.update(action="restore_manual", lights=sorted(command.lights))
     if command.transition_seconds:

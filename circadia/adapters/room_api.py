@@ -28,6 +28,11 @@ class _ManualLamp(TypedDict):
     release: str
 
 
+class _LampRule(TypedDict):
+    rule: str
+    scene: str | None
+
+
 class StatePayload(TypedDict):
     observed_at: str
     occupied: bool | None
@@ -49,6 +54,7 @@ class StatePayload(TypedDict):
     mode: str | None
     manual_until: str | None
     manual_lights: dict[str, _ManualLamp]
+    lamp_rules: dict[str, _LampRule]
     fading_until: str | None
     ambient_lux: float | None
     ambient_at: str | None
@@ -109,6 +115,7 @@ def state_payload(
     ambient = state.context.ambient
     return {
         "reason": reason(policy, state, elapsed),
+        "lamp_rules": _lamp_rules(policy, state, elapsed),
         "mode": state.context.mode,
         "manual_until": wall_time(state.context.manual_until),
         "manual_lights": {
@@ -148,6 +155,27 @@ def state_payload(
         "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,
         "override_until": paused_until,
     }
+
+
+def _lamp_rules(policy: Policy, state: State, elapsed: float) -> dict[str, _LampRule]:
+    scene = state.applied_scene
+    if scene is None and state.context.holds and not state.manual_override:
+        baseline = "no_scene"
+    elif state.manual_override or scene is None:
+        baseline = reason(policy, state, elapsed)
+    elif state.context.mode and dict(policy.modes).get(state.context.mode) == scene:
+        baseline = f"mode.{state.context.mode}"
+    else:
+        baseline = "schedule"
+    result: dict[str, _LampRule] = {
+        key: {"rule": baseline, "scene": scene} for key in policy.lights
+    }
+    if scene is not None and not state.manual_override:
+        for choice in state.context.zones.applied:
+            result[choice.light] = {"rule": choice.rule, "scene": choice.scene}
+    for hold in state.context.holds:
+        result[hold.light] = {"rule": "manual", "scene": None}
+    return result
 
 
 class _IntentAction(StrEnum):

@@ -146,6 +146,60 @@ The example recording uses the hallway sensor address from the bundled configura
 - Use numeric seconds or a string such as `200ms`, `8s`, `2m` or `1h`. A room's `vacant_after` is an alternative spelling of `timeout`. The vacancy countdown begins after the last motion in a motion-only room, or once all configured presence sensors have reported clear. A positive report cancels a pending switch-off.
 - `manual_override` defaults to `until_vacant`. A duration like `30m` also limits the choice while occupied. A separate `override_timeout` controls the MQTT pause and the minimum grace period for a light chosen in an empty room. Use `clear_override` to resume early.
 
+### Room zones
+
+Use zones if different lamps in one room should follow different detectors.
+Keep the detectors and lights assigned to the room. Add this section under
+`rooms.wohnzimmer` in the [complete example](../config/zones.yaml).
+
+```yaml
+zones:
+  sofa:
+    sensors: [sofa]
+    lights: [stehlampe, decke]
+    rules:
+      lesen: {after: 10s, phases: [evening], priority: 10, scene: leselicht}
+  tisch:
+    sensors: [esstisch]
+    lights: [pendel, decke]
+    rules:
+      essen: {priority: 20, scene: tischlicht}
+```
+
+The room's normal occupancy and daylight checks still govern entry. Any
+active detector in a zone starts its timer. Repeated reports preserve the
+start time while the zone remains occupied. A motion detector counts until
+it reports clear or the room's vacancy interval passes since its last motion.
+For someone sitting still, use a presence sensor. The last person leaving
+starts the usual room countdown without flashing back to the baseline.
+
+Each named rule selects a scene after continuous occupancy for `after`
+(default zero). Omit `phases` for all times. Phase filters follow the
+shared named phases, including solar times, even when a room overrides its
+schedule. A zone can use a shared brightness and Kelvin preset or a recipe
+covering its lights. Extra lights in that room's recipe stay untouched by
+the rule. Native Hue scenes are supported at room level. They must include
+the zone lights so each lamp can return to its baseline. Circadia verifies
+these targets against Hue when it reads the scene.
+
+For each lamp, Circadia uses the first applicable choice below.
+
+1. A manual room choice or an individual lamp adjustment.
+2. The selected room mode.
+3. The active zone rule with the highest integer `priority` (default zero).
+4. The room's scheduled scene.
+
+In the example, `tisch.essen` wins the shared ceiling lamp until the table
+clears. Then `sofa.lesen` takes it back if someone is still reading. Zone
+changes use the short `enter` transition and update only affected lamps.
+Use `explain` to see which rule controls each lamp.
+
+Run `circadia --config config/zones.yaml check` before using a new plan.
+The editor schema describes the fields and priority rule. The command also
+checks room membership, scene coverage and references. Rules sharing a
+lamp and overlapping phases must have different priorities, even with
+different dwell times. A longer stay can satisfy both timers.
+
 ### Manual control and wall switches
 
 A **phase** is a time of day. A **scene** describes the lights a room uses in

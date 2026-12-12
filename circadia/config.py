@@ -1,6 +1,6 @@
 import re
-from collections.abc import Hashable
-from datetime import date, time
+from collections.abc import Callable, Hashable
+from datetime import date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -22,7 +22,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from circadia.domain import Daylight, Policy, Schedule, Transitions
+from circadia.domain import Daylight, Policy, Schedule, Transitions, scheduled_at
+from circadia.lighting import ZonePlan, ZoneRule
 
 _DEFAULT_TIMEOUT_SECONDS = 120
 _DEFAULT_OVERRIDE_TIMEOUT_SECONDS = 1800
@@ -153,6 +154,25 @@ class HueScene(Model):
 type Lighting = Scene | HueScene | Annotated[dict[Name, Lamp | Unlit], Field(min_length=1)]
 
 
+class LightingRule(Model):
+    scene: Name = Field(description="Shared preset or lamp recipe covering the zone lights.")
+    after: Duration = Field(default=0, description="Continuous occupancy before the rule applies.")
+    phases: frozenset[Name] = Field(
+        default_factory=frozenset, description="Empty matches any phase."
+    )
+    priority: int = Field(
+        default=0,
+        strict=True,
+        description="Highest wins per lamp. Overlapping rules must have different priorities.",
+    )
+
+
+class Zone(Model):
+    sensors: tuple[Name, ...] = Field(min_length=1, description="Any of these room detectors.")
+    lights: tuple[Name, ...] = Field(min_length=1, description="Named lights in this room.")
+    rules: dict[Name, LightingRule] = Field(min_length=1)
+
+
 class _WithSchedule(Model):
     schedule: Annotated[dict[WallTime, Name], Field(min_length=1)] | None = None
 
@@ -187,6 +207,7 @@ class Room(_WithSchedule):
     transitions: Fades | None = None
     scenes: Annotated[dict[Name, Name], Field(default_factory=dict)]
     modes: Annotated[dict[Name, Name], Field(default_factory=dict)]
+    zones: dict[Name, Zone] = Field(default_factory=dict)
     replace_schedule: bool = False
 
     @model_validator(mode="after")
@@ -327,6 +348,60 @@ class Config(_WithSchedule):
                 raise ValueError(
                     f"rooms.{name} needs an existing scene targeting this room: {scene}"
                 )
+        self._zone_rules(name, room)
+
+    def _zone_rules(self, name: str, room: Room) -> tuple[ZoneRule, ...]:
+        if not room.zones:
+            return ()
+        sensors = self.sensors_for(name)
+        lamps = set(self.lights_for(name))
+        rules: list[ZoneRule] = []
+        for key, zone in room.zones.items():
+            path = f"rooms.{name}.zones.{key}"
+            addresses = frozenset(self._device(name, alias).ieee for alias in zone.sensors)
+            if len(addresses) != len(zone.sensors) or any(
+                address not in sensors or sensors[address].role == "daylight"
+                for address in addresses
+            ):
+                raise ValueError(
+                    f"{path} requires distinct motion or presence sensors in this room"
+                )
+            targets = {self.lights.get(alias) for alias in zone.lights}
+            if len(targets) != len(zone.lights) or not targets <= lamps:
+                raise ValueError(f"{path} requires distinct named lights in this room")
+            lights = tuple(str(self.lights[alias]) for alias in zone.lights)
+            for label, spec in zone.rules.items():
+                rule = ZoneRule(
+                    f"{key}.{label}",
+                    addresses,
+                    lights,
+                    spec.scene,
+                    spec.priority,
+                    spec.after,
+                    spec.phases,
+                )
+                self._validate_rule(name, rule, rules)
+                rules.append(rule)
+        return tuple(sorted(rules, key=lambda rule: rule.priority, reverse=True))
+
+    def _validate_rule(self, room: str, rule: ZoneRule, previous: list[ZoneRule]) -> None:
+        path = f"rooms.{room}.zones.{rule.name}"
+        if rule.phases - self.phases.keys():
+            raise ValueError(f"{path} references unknown phases")
+        scene = self.scenes.get(rule.scene)
+        if isinstance(scene, dict):
+            ids = {str(self.lights[key]) for key in scene}
+            if (
+                len(ids) != len(scene)
+                or not ids.issubset(map(str, self.lights_for(room)))
+                or not ids.issuperset(rule.lights)
+            ):
+                raise ValueError(f"{path} needs a recipe covering its zone lights in this room")
+        elif not isinstance(scene, Scene):
+            raise ValueError(f"{path} needs a preset or lamp recipe, got {rule.scene}")
+        for other in previous:
+            if rule.conflicts(other):
+                raise ValueError(f"{path} and {other.name} share lights at the same priority")
 
     def _plan(self, room: Room) -> dict[PhaseStart, str]:
         plan: dict[PhaseStart, str] = {}
@@ -352,21 +427,13 @@ class Config(_WithSchedule):
         fades = self.defaults.transitions
         if room.transitions is not None:
             fades = fades.model_copy(update=room.transitions.model_dump(exclude_unset=True))
-        fixed = tuple(
-            sorted((start, scene) for start, scene in plan.items() if isinstance(start, time))
-        )
-        calendar = None
-        if len(fixed) != len(plan):
-            location = self.location
-            assert location is not None
-
-            @lru_cache(maxsize=3)
-            def daily(day: date) -> Schedule:
-                return _solar_schedule(day, self.timezone, location, plan)
-
-            calendar = daily
+        fixed, calendar = self._calendar(plan)
         return Policy(
             lights=tuple(map(str, self.lights_for(name))),
+            zones=ZonePlan(
+                self._zone_rules(name, room),
+                self._phase_clock() if room.zones and self.phases else None,
+            ),
             sensors=frozenset(
                 address for address, sensor in assigned.items() if sensor.role != "daylight"
             ),
@@ -383,6 +450,32 @@ class Config(_WithSchedule):
             manual_seconds=None if manual == "until_vacant" else manual,
             transitions=Transitions(fades.enter, fades.leave, fades.phase_change),
         )
+
+    def _calendar(
+        self, plan: dict[PhaseStart, str]
+    ) -> tuple[Schedule, Callable[[date], Schedule] | None]:
+        fixed = tuple(sorted((t, value) for t, value in plan.items() if isinstance(t, time)))
+        if len(fixed) == len(plan):
+            return fixed, None
+        location = self.location
+        assert location is not None
+
+        @lru_cache(maxsize=3)
+        def daily(day: date) -> Schedule:
+            return _solar_schedule(day, self.timezone, location, plan)
+
+        return fixed, daily
+
+    def _phase_clock(self) -> Callable[[time | datetime], str | None]:
+        # A room may use the same scene in two phases or override its schedule.
+        # Evaluate the named phase independently of the baseline scene.
+        plan = {start: phase for phase, start in self.phases.items()}
+        fixed, calendar = self._calendar(plan)
+
+        def phase_at(local: time | datetime) -> str | None:
+            return scheduled_at(local, fixed, calendar)
+
+        return phase_at
 
 
 # SafeLoader supplies PyYAML's safe constructors through its inherited mixins.

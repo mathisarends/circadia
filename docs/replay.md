@@ -19,6 +19,33 @@ uv run circadia replay examples/disturbances.jsonl
 
 The output is one JSON event per line, with a summary of successful light commands at the end. The clock is virtual and the lights are simulated, so a replay can't show how Circadia tells your changes from its own.
 
+## Two people in one room
+
+```sh
+uv run circadia --config config/zones.yaml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
+```
+
+The [room plan](../config/zones.yaml) uses two presence sensors. Follow the
+[recording](../examples/zones.jsonl) in seconds from the start.
+
+| Second | What changes |
+| --- | --- |
+| 1 | Someone sits on the sofa. The evening scene lights the room. |
+| 6 | A second report from the sofa leaves the original dwell timer running. |
+| 11 | The reading rule takes the floor and ceiling lamps. |
+| 15 | Someone sits down at the table. The table rule wins the pendant and shared ceiling lamp. |
+| 20 | Someone adjusts the floor lamp. Circadia protects it. |
+| 25 | The table clears. The pendant turns off and the ceiling lamp returns to reading light. |
+| 40 | The sofa clears. The room countdown starts. |
+| 70 | The room switches off and the manual choice ends. |
+
+In a command, `scene` is the baseline. The `zones` mapping shows the selected
+zone recipes, `only` limits the write to changed lamps and `protected` excludes
+manual choices. A lamp listed in `restore` gets its own saved state back after
+a power interruption. The journal's `state.context.zones.applied` tracks
+successful scene writes. The live [MQTT state](mqtt.md) combines those rules
+with manual choices in `lamp_rules`.
+
 ## Try both kinds of switch
 
 ```sh

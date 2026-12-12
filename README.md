@@ -20,6 +20,7 @@ flowchart LR
 | Someone enters | Turns on the scheduled scene, unless the measured light level is at or above the daylight threshold. |
 | Someone stays | Keeps the light on while a presence sensor detects them. With motion sensors only, each movement restarts the countdown. |
 | The schedule changes | Switches a lit, occupied room to the next scene. |
+| Two people use different parts of a room | Optional zones select a scene per lamp. The room schedule covers unclaimed lamps. |
 | The room is empty | Turns the light off after a timeout. |
 | You change one lamp in Hue | Keeps that lamp as you set it while the other lamps follow the plan. Vacancy or an optional duration releases it. |
 | You switch off the room in Hue | Keeps it dark during the visit. The next visit follows the current plan. |
@@ -56,6 +57,15 @@ uv run circadia --config config/ambient.yaml simulate flur --motion --at 23:30 -
 ```
 
 The [switch replay](docs/replay.md#try-both-kinds-of-switch) demonstrates a manual Hue off, a wall switch cutting power and a second visit after the night phase begins.
+
+Try [two people sharing a ceiling lamp](docs/replay.md#two-people-in-one-room) with the
+[zone plan](config/zones.yaml). The sofa gets reading light after ten seconds.
+The dining table takes priority for the ceiling lamp while someone sits there.
+
+```sh
+uv run circadia --config config/zones.yaml check
+uv run circadia --config config/zones.yaml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
+```
 
 The room schedule **extends** the shared plan. When migrating a room that used to replace the whole schedule, add `replace_schedule: true` to that room. Manual changes in motion-only rooms now expire automatically.
 
