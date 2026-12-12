@@ -12,7 +12,7 @@ from circadia.adapters.clock import SystemClock
 from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
-from circadia.adapters.zigbee import TickingTransport, follow_zigbee, mqtt_transport
+from circadia.adapters.zigbee import follow_zigbee, mqtt_transport
 from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueScene, MqttSettings, Scene, parse_config
 from circadia.simulation import DryRunLights
@@ -39,9 +39,8 @@ async def serve(
             engine = container.get(Engine)
             inbox = RoomInbox(engine)
             await lights.start(inbox.put)
-            # Deadline checks travel with the Zigbee messages, behind the reports received.
-            transport = TickingTransport(mqtt_transport(settings), inbox.tick)
-            background = [inbox.run(), follow_zigbee(config, transport, inbox.put, log)]
+            zigbee = follow_zigbee(config, mqtt_transport(settings), inbox.put, inbox.tick, log)
+            background = [inbox.run(), zigbee]
             if config_path is not None:
                 background.append(_watch_plan(config_path, config, scenes, engine, log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
