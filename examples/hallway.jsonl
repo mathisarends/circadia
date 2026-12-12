@@ -1,4 +1,4 @@
-{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"hall_pir","ieee_address":"0x0000000000000001"}],"retained":true}
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"hall_pir","ieee_address":"0x0000000000000001","definition":{"exposes":[{"type":"binary","name":"occupancy","property":"occupancy","access":1,"value_on":true,"value_off":false},{"type":"numeric","name":"illuminance","property":"illuminance","access":1,"unit":"lx"},{"type":"numeric","name":"battery","property":"battery","access":1,"unit":"%"}]}}],"retained":true}
 {"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"},"retained":true}
 {"at":0,"topic":"zigbee2mqtt/hall_pir/availability","payload":{"state":"online"},"retained":true}
 {"at":1,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true,"illuminance":24,"battery":96}}

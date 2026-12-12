@@ -41,10 +41,12 @@ class Model(BaseModel):
 
 
 class Sensor(Model):
+    """A Zigbee sensor; its payload keys come from the device's exposes unless set here."""
+
     role: Literal["motion", "presence"]
-    field: str = Field(min_length=1)
-    lux_field: str = "illuminance"
-    battery_field: str = "battery"
+    field: str | None = Field(default=None, min_length=1)
+    lux_field: str | None = Field(default=None, min_length=1)
+    battery_field: str | None = Field(default=None, min_length=1)
 
 
 class Defaults(Model):

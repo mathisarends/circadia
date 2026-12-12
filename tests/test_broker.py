@@ -12,6 +12,7 @@ from pathlib import Path
 
 import aiomqtt
 import pytest
+from z2mify.testing import binary, numeric
 
 from circadia.config import Config, load
 from circadia.runtime import serve
@@ -59,6 +60,11 @@ def broker(tmp_path: Path) -> Iterator[int]:
                 process.kill()
 
 
+# Zigbee2MQTT describes each device's readings; circadia finds the motion key there.
+MOTION = {**binary("occupancy", value_on="ON", value_off="OFF"), "property": "moving"}
+PIR = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
+
+
 async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
     address = next(iter(config.rooms["hallway"].sensors))
     state_topic = "circadia/rooms/hallway/state"
@@ -66,9 +72,9 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
             ("hall/availability", {"state": "online"}),
-            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address}]),
+            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address, **PIR}]),
             ("bridge/state", {"state": "online"}),
-            ("hall", {"occupancy": True}),
+            ("hall", {"moving": "ON"}),
         ]:
             await device.publish(f"zigbee2mqtt/{suffix}", json.dumps(payload), qos=1, retain=True)
         service = asyncio.create_task(serve(config, simulate_lights=True))
@@ -83,9 +89,7 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                             assert state["bridge"] and state["online"] == [address]
                             break
                 await device.publish("zigbee2mqtt/hall", b"broken", qos=1)
-                await device.publish(
-                    "zigbee2mqtt/hall", b'{"occupancy":true,"illuminance":2}', qos=1
-                )
+                await device.publish("zigbee2mqtt/hall", b'{"moving":"ON","illuminance":2}', qos=1)
                 observed: list[bool | None] = []
                 async for message in device.messages:
                     if str(message.topic) == state_topic:
@@ -96,6 +100,14 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                         if observed[-1] is True:
                             assert state["vacancy_deadline"] is not None
                         if observed[-1] is False:
+                            break
+                intent_topic = "circadia/rooms/hallway/intent"
+                await device.publish(intent_topic, b"broken", qos=1)
+                await device.publish(intent_topic, b'{"action":"set_override"}', qos=1)
+                async for message in device.messages:
+                    if str(message.topic) == state_topic:
+                        state = json.loads(bytes(message.payload))
+                        if state["automatic_scenes_paused_until"] is not None:
                             break
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
                     await observer.subscribe(state_topic)
@@ -127,3 +139,4 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
     state = json.loads(bytes(retained.payload))
     assert state["occupied"] is False
     assert state["vacancy_deadline"] is None
+    assert state["override_until"] == state["automatic_scenes_paused_until"] is not None

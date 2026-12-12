@@ -2,7 +2,7 @@
 
 **Presence-aware lighting that follows the time of day.**
 
-Circadia is a small Python service for your home network. It reads Zigbee motion and presence sensors through [Zigbee2MQTT](https://www.zigbee2mqtt.io/) and controls Philips Hue lights. When you enter a room that isn't bright enough, it turns on the scene scheduled for that time of day. When you leave, it turns the lights off.
+Circadia is a small Python service for your home network. It reads Zigbee motion and presence sensors through [Zigbee2MQTT](https://www.zigbee2mqtt.io/), with [z2mify](https://github.com/mathisarends/z2mify), and controls Philips Hue lights. When you enter a room that isn't bright enough, it turns on the scene scheduled for that time of day. When you leave, it turns the lights off.
 
 ## How it works
 
@@ -60,7 +60,7 @@ rooms:
     light: 00000000-0000-4000-8000-000000000001  # Hue light UUID
     timeout: 30                                  # seconds until lights-out
     sensors:
-      "0x0000000000000001": {role: motion, field: occupancy}
+      "0x0000000000000001": {role: motion}
 ```
 
 Validate it with `uv run circadia --config path/to/rooms.yaml check`. Room schedules, native Hue scenes and live reload are covered in the [configuration guide](docs/configuration.md).
