@@ -8,6 +8,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from contextlib import suppress
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import aiomqtt
@@ -15,6 +16,7 @@ import httpx2
 import pytest
 from z2mify.testing import binary, numeric
 
+from circadia.calibration import calibrate
 from circadia.config import Config, load, parse_config
 from circadia.onboarding import draft
 from circadia.runtime import discover, explain, serve
@@ -188,7 +190,7 @@ def test_diagnostics_read_the_broker_without_light_writes(
 
 
 @pytest.mark.broker
-def test_hue_inventory_to_plan(
+def test_hue_inventory_to_plan_and_live_calibration(
     broker: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     for key, value in {
@@ -248,7 +250,21 @@ def test_hue_inventory_to_plan(
             assert tuple(map(str, config.lights_for("flur"))) == (light,)
             assert config.model_dump(mode="json")["scenes"]["flur_warm"]["hue_scene_id"] == scene
             await asyncio.to_thread(path.write_text, plan.yaml, encoding="utf-8")
+            state = {
+                "light_on": False,
+                "ambient_sensor": address,
+                "online": [address],
+                "ambient_at": (datetime.now(UTC) - timedelta(seconds=1)).isoformat(),
+                "ambient_lux": 34,
+                "bridge": True,
+            }
+            await device.publish("circadia/rooms/flur/state", json.dumps(state), qos=1, retain=True)
+            await device.publish("circadia/status", "online", qos=1, retain=True)
+            result = await calibrate(
+                path, "flur", readings=None, samples=1, timeout_seconds=5, apply=True
+            )
+            assert result["applied"]
 
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         runner.run(asyncio.wait_for(exercise_setup(), 15))
-    assert load(path).policies()["flur"].daylight == 100
+    assert load(path).policies()["flur"].daylight == 35

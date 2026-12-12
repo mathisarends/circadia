@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from circadia.calibration import Calibration, calibrate
 from circadia.config import Config, Location, load
 from circadia.onboarding import draft
 from circadia.replay import Visit, plan, replay, simulate
@@ -28,10 +29,12 @@ def main() -> None:
     listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
     setup = commands.add_parser("init", help="draft a room plan from Zigbee and Hue")
     _setup_options(setup)
+    calibration = commands.add_parser("calibrate", help="measure daylight at the switch-on point")
+    _calibration_options(calibration)
     preview = commands.add_parser("plan", help="show the effective local schedule for a room")
     why = commands.add_parser("explain", help="read the current decision from MQTT")
     visit = commands.add_parser("simulate", help="simulate an arrival offline")
-    for command in (listing, check, preview, why, visit, setup):
+    for command in (listing, check, preview, why, visit, setup, calibration):
         command.add_argument("--json", action="store_true", help="emit structured JSON")
     for command in (preview, why, visit):
         command.add_argument("room")
@@ -67,6 +70,18 @@ def main() -> None:
             _print(_run(discover(include_hue=args.hue)), args.json)
         elif args.command == "init":
             _init(args)
+        elif args.command == "calibrate":
+            report = _run(
+                calibrate(
+                    args.config,
+                    args.room,
+                    readings=args.lux,
+                    samples=args.samples,
+                    timeout_seconds=args.timeout,
+                    apply=args.apply,
+                )
+            )
+            _print_calibration(report, args.json)
         else:
             _execute(load(args.config), args)
     except (ValueError, OSError, KeyError, yaml.YAMLError) as exc:
@@ -97,6 +112,31 @@ def _setup_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--interactive", action="store_true", help="review sensor assignments")
     parser.add_argument("--output", type=Path, help="create a new file instead of printing YAML")
+
+
+def _calibration_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("room")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--lux", nargs="+", type=float, help="use measured values offline")
+    source.add_argument("--samples", type=int, default=1, help="distinct live readings (default 1)")
+    parser.add_argument("--timeout", type=float, default=60, help="overall wait in seconds")
+    parser.add_argument("--apply", action="store_true", help="save the room's daylight rule")
+
+
+def _print_calibration(result: Calibration, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(result))
+        return
+    below = result["below_lux"]
+    bright = below + result["hysteresis_lux"]
+    print(f"{result['room']}  /  {result['samples']} sample(s), median {result['median_lux']:g} lx")
+    print(f"Previous threshold      {result['previous_below_lux']:g} lx")
+    print(f"Light on entry below    {below} lx")
+    print(f"Bright again at         {bright} lx")
+    if result["applied"]:
+        print("Saved the room's daylight rule.")
+    else:
+        print("Preview only. Add --apply to save the rule on the next measurement.")
 
 
 def _init(args: argparse.Namespace) -> None:

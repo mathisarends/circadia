@@ -76,7 +76,9 @@ For each sensor model, record its inventory entry, availability and telemetry wh
 After pairing, you can import the inventory from the host with
 `uv run --env-file .env circadia init --interactive --output local/discovered.yaml`.
 Review the draft, set `CIRCADIA_CONFIG=./local/discovered.yaml` in `.env` and
-recreate the engine with the same Compose files.
+recreate the engine with the same Compose files. At dusk,
+[calibrate daylight](configuration.md#calibrate-daylight) against that file.
+Recreate the engine after applying a calibration to refresh the single-file mount.
 
 Start with a single room:
 
