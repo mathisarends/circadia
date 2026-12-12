@@ -8,13 +8,14 @@ from circadia.domain import (
     ApplyScene,
     Event,
     LightCommand,
-    ModeEvent,
     Policy,
     State,
     TickEvent,
     TurnOff,
     decide,
     reason,
+    recheck_daylight,
+    with_transition,
 )
 
 type Delivery = tuple[str, Event]
@@ -95,11 +96,11 @@ class Engine:
             pending.clear()
             policy = self._policies[room]
             if room in self._changed_daylight:
-                state = _recheck_daylight(policy, state)
+                state = recheck_daylight(policy, state)
                 self._changed_daylight.remove(room)
             state, command = decide(policy, state, event, now, local)
             if command is not None:
-                command = _with_transition(command, policy, state, event)
+                command = with_transition(command, policy, state, event)
                 state = await self._write_light(room, state, command, now)
             if state != old:
                 self.states[room] = state
@@ -202,21 +203,3 @@ class RoomInbox:
                 await self._engine.handle(room, event)
             finally:
                 self._busy.discard(room)
-
-
-def _recheck_daylight(policy: Policy, state: State) -> State:
-    ambient = state.context.ambient
-    if ambient is None or policy.ambient.sensor not in (None, ambient.sensor):
-        return state.with_context(ambient=None, lux=None)
-    return state.with_context(ambient=replace(ambient, dark=ambient.lux < policy.daylight))
-
-
-def _with_transition(
-    command: LightCommand, policy: Policy, state: State, event: Event
-) -> LightCommand:
-    fades = policy.transitions
-    if isinstance(command, TurnOff):
-        return TurnOff(fades.leave_seconds)
-    if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
-        return ApplyScene(command.scene, fades.phase_seconds)
-    return ApplyScene(command.scene, fades.enter_seconds)

@@ -263,9 +263,15 @@ def decide(
             return _update_zigbee_availability(policy, state, event), None
         case ManualLightChangeEvent(on=on):
             return replace(
-                _manual_choice(policy, state, now).with_context(fading_until=None, ambient=None),
+                state,
                 light_on=on if on is not None else state.light_on,
                 applied_scene=None,
+                context=replace(
+                    state.context,
+                    manual_until=_manual_until(policy, now),
+                    fading_until=None,
+                    ambient=None,
+                ),
                 schedule_scene_at_last_write=None,
                 scene_override="manual",
                 vacancy_deadline=_deadline_after_choice(state),
@@ -284,7 +290,7 @@ def decide(
         case SceneRequestedEvent(scene=requested):
             if requested and zigbee_ready(policy, state):
                 return replace(
-                    _manual_choice(policy, state, now),
+                    state.with_context(manual_until=_manual_until(policy, now)),
                     schedule_scene_at_last_write=scheduled_scene,
                     scene_override=SceneRequest(requested, now + _SCENE_REQUEST_LIFETIME_SECONDS),
                     vacancy_deadline=_deadline_after_choice(state),
@@ -334,9 +340,27 @@ def zigbee_ready(policy: Policy, state: State) -> bool:
     return state.zigbee_bridge_online and policy.sensors <= state.online_sensors
 
 
-def _manual_choice(policy: Policy, state: State, now: float) -> State:
+def recheck_daylight(policy: Policy, state: State) -> State:
+    ambient = state.context.ambient
+    if ambient is None or policy.ambient.sensor not in (None, ambient.sensor):
+        return state.with_context(ambient=None, lux=None)
+    return state.with_context(ambient=replace(ambient, dark=ambient.lux < policy.daylight))
+
+
+def with_transition(
+    command: LightCommand, policy: Policy, state: State, event: Event
+) -> LightCommand:
+    fades = policy.transitions
+    if isinstance(command, TurnOff):
+        return TurnOff(fades.leave_seconds)
+    if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
+        return ApplyScene(command.scene, fades.phase_seconds)
+    return ApplyScene(command.scene, fades.enter_seconds)
+
+
+def _manual_until(policy: Policy, now: float) -> float | None:
     seconds = policy.manual_seconds
-    return state.with_context(manual_until=None if seconds is None else now + seconds)
+    return None if seconds is None else now + seconds
 
 
 def _update_zigbee_availability(
@@ -478,11 +502,11 @@ def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
     It may have come on in a vacant room, or stayed on through an outage. Presence sensors
     must all report vacancy first.
     """
-    if state.occupied or not _can_clear(policy, state):
-        return state
-    if not state.light_on and not (state.manual_override and state.light_on is False):
+    if state.occupied or state.light_on is None:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
+        return state
+    if not _can_clear(policy, state) or (not state.light_on and not state.manual_override):
         return state
     if any(state.readings.get(sensor) is not False for sensor in policy.presence):
         return state

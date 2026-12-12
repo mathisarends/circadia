@@ -135,6 +135,16 @@ def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy
     assert step(state, SensorReportEvent("a", True), 1033, hour=20)[1] == ApplyScene("night")
 
 
+def test_motion_only_room_keeps_manual_light_until_explicit_resume() -> None:
+    policy = replace(POLICY, presence=frozenset())
+    state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))
+    for now in (1, 21, 41):
+        state, cmd = decide(policy, state, SensorReportEvent("pir", True), now, time(12))
+        assert state.manual_override and cmd is None
+    state, _ = decide(policy, state, ResumeAutomaticScenesEvent(), 42, time(12))
+    assert decide(policy, state, TickEvent(), 43, time(20))[1] == ApplyScene("night")
+
+
 @pytest.mark.parametrize("on", [True, False])
 def test_motion_only_manual_choice_ends_with_the_visit(on: bool) -> None:
     policy = replace(POLICY, presence=frozenset())
