@@ -284,14 +284,7 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         if value:
             label = key.replace("_", " ").capitalize()
             print(f"{label:<24}{', '.join(value) if isinstance(value, list) else value}")
-    holds = report.get("manual_lights")
-    if isinstance(holds, dict):
-        for lamp, hold in holds.items():
-            expiry = f" ({hold['until']})" if hold.get("until") else ""
-            print(
-                f"Manual lamp             {lamp} · {', '.join(hold['properties'])}"
-                f" · until {hold['release']}{expiry}"
-            )
+    _describe_lamps(report)
     lux = report.get("ambient_lux", report.get("lux"))
     reading = f"{lux} lx" if lux is not None else "unknown"
     print(f"Daylight                {reading} (threshold {report['threshold_lux']} lx)")
@@ -300,6 +293,22 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         print(f"Next scheduled scene    {upcoming['scene']} at {upcoming['at']}")
     reason = str(report["reason"])
     print(explanations.get(reason, reason))
+
+
+def _describe_lamps(report: Mapping[str, object]) -> None:
+    rules = report.get("lamp_rules")
+    if isinstance(rules, dict):
+        if rules:
+            print("Lamp                    Rule and scene")
+        for lamp, rule in rules.items():
+            scene = f" -> {rule['scene']}" if rule.get("scene") else ""
+            print(f"  {lamp:<22}{rule['rule']}{scene}")
+    holds = report.get("manual_lights")
+    if isinstance(holds, dict):
+        for lamp, hold in holds.items():
+            expiry = f" ({hold['until']})" if hold.get("until") else ""
+            changes = ", ".join(hold["properties"]) or "adjusted"
+            print(f"Manual lamp             {lamp} ({changes}) until {hold['release']}{expiry}")
 
 
 def _run[T](job: Coroutine[object, object, T]) -> T:

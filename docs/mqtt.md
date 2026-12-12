@@ -53,6 +53,7 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
 | `manual_override` / `manual_until` | A manual choice has priority. The optional time limit can expire before vacancy. |
 | `manual_lights` | Individual holds by Hue light UUID, including reported `properties`, UTC `until` (or null) and `release`. A lamp hold alone leaves the room-wide `manual_override` false. The reason is `manual_lights` during normal occupancy. |
+| `lamp_rules` | The winning `rule` and `scene` by light UUID. Examples include `schedule`, `sofa.lesen`, `mode.movie` and `manual`. A null scene means there is no confirmed scene for that lamp. Check `unreachable_lights` separately. |
 | `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment. |
 | `unreachable_lights` | Hue light UUIDs whose devices have reported a connectivity loss. `explain` shows their configured aliases where available. Power reports can be stale during the outage. |
 | `reconcile_at` | Earliest time to recheck the room after the last lamp returns. May stay pending until occupancy is known. |

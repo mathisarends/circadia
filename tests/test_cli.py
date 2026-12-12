@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from circadia.cli import main
+from circadia.config import MqttSettings, load
 
 
 def test_check_lists_the_rooms(
@@ -13,6 +14,46 @@ def test_check_lists_the_rooms(
     monkeypatch.setattr(sys, "argv", ["circadia", "check"])
     main()
     assert capsys.readouterr().out == "Valid configuration for hallway, study, kitchen\n"
+
+
+def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = load(Path("config/zones.yaml"))
+    floor = str(config.lights["stehlampe"])
+    ceiling = str(config.lights["decke"])
+
+    async def read(_room: str, _settings: MqttSettings) -> dict[str, object]:
+        return {
+            "reason": "manual_lights",
+            "scene": "evening",
+            "lamp_rules": {
+                floor: {"rule": "manual", "scene": None},
+                ceiling: {"rule": "tisch.essen", "scene": "tischlicht"},
+            },
+            "manual_lights": {
+                floor: {
+                    "release": "vacancy or clear_override",
+                    "properties": ["brightness"],
+                    "until": None,
+                }
+            },
+        }
+
+    monkeypatch.setenv("MQTT_USERNAME", "test")
+    monkeypatch.setenv("MQTT_PASSWORD", "test")
+    monkeypatch.setattr("circadia.runtime.read_room", read)
+    args = ["circadia", "--config", "config/zones.yaml", "explain", "wohnzimmer"]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    text = capsys.readouterr().out
+    assert "stehlampe (brightness) until vacancy or clear_override" in text
+    assert "decke" in text and "tisch.essen -> tischlicht" in text
+    monkeypatch.setattr(sys, "argv", [*args, "--json"])
+    main()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["lamp_rules"]["decke"]["rule"] == "tisch.essen"
+    assert payload["manual_lights"]["stehlampe"]["properties"] == ["brightness"]
 
 
 def test_replay_prints_a_summary(

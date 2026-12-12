@@ -113,7 +113,17 @@ class HueLights:
             raise LightUnavailable(f"Scene {command.scene} is no longer configured")
         seconds = command.transition_seconds
         eligible = {key for key in available if str(key) not in command.protected}
+        if command.only:
+            eligible = {key for key in eligible if str(key) in command.only}
         targets = self._restore(available, command.restore, seconds)
+        for choice in command.zones:
+            key = UUID(choice.light)
+            if key in eligible:
+                targets[key] = self._zone_target(choice.scene, key, seconds)
+                eligible.remove(key)
+        if not eligible:
+            await self._apply_lamps(targets, seconds)
+            return
         if isinstance(scene, HueScene):
             actions = await self._native_actions(scene.hue_scene_id, room)
             if actions.keys() <= eligible and not targets:
@@ -137,6 +147,16 @@ class HueLights:
             targets.update(dict.fromkeys(eligible, _update(scene, seconds)))
         await self._apply_lamps(targets, seconds)
 
+    def _zone_target(self, name: str, light: UUID, seconds: float) -> LightUpdate:
+        scene = self._config.scenes.get(name)
+        if isinstance(scene, Scene):
+            return _update(scene, seconds)
+        if isinstance(scene, dict):
+            for alias, spec in scene.items():
+                if self._config.lights[alias] == light:
+                    return _update(spec, seconds)
+        raise LightUnavailable(f"Zone scene {name} has no setting for light {light}")
+
     async def _native_actions(self, scene_id: UUID, room: str) -> dict[UUID, LightUpdate]:
         scene = await self._hue.scenes.get_one(scene_id)
         targets = {entry.target.rid: entry.action for entry in scene.actions}
@@ -146,6 +166,9 @@ class HueLights:
             or any(entry.target.rtype != ResourceType.LIGHT for entry in scene.actions)
         ):
             raise LightUnavailable(f"Hue scene {scene_id} must target lights assigned to this room")
+        for zone in self._config.rooms[room].zones.values():
+            if any(self._config.lights[name] not in targets for name in zone.lights):
+                raise LightUnavailable(f"Hue scene {scene_id} must cover the room's zone lights")
         return targets
 
     async def _apply_lamps(self, targets: Mapping[UUID, LightUpdate], seconds: float) -> None:

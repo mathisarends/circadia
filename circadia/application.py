@@ -90,7 +90,11 @@ class Engine:
             local = self._clock.local()
             pending = self._changed_scenes[room]
             state = old
-            if old.schedule_scene_at_last_write in pending or old.applied_scene in pending:
+            if (
+                old.schedule_scene_at_last_write in pending
+                or old.applied_scene in pending
+                or any(choice.scene in pending for choice in old.context.zones.applied)
+            ):
                 state = replace(old, schedule_scene_at_last_write=None)
             if old.requested_scene is not None and old.requested_scene.scene in pending:
                 state = replace(state, scene_override="manual")
@@ -150,7 +154,12 @@ class Engine:
         if isinstance(command, ApplyScene):
             return replace(
                 state,
-                context=replace(state.context, fading_until=None, recovery=None),
+                context=replace(
+                    state.context,
+                    fading_until=None,
+                    recovery=None,
+                    zones=replace(state.context.zones, applied=command.zones),
+                ),
                 light_on=True if power is None else power,
                 applied_scene=command.scene,
                 automatic_scene_retry_at=None,

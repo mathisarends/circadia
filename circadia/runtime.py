@@ -55,6 +55,9 @@ async def explain(config: Config, room: str) -> dict[str, object]:
         "manual_lights": {
             lights.get(key, key): detail for key, detail in state.get("manual_lights", {}).items()
         },
+        "lamp_rules": {
+            lights.get(key, key): detail for key, detail in state.get("lamp_rules", {}).items()
+        },
         "unreachable_lights": [lights.get(key, key) for key in state.get("unreachable_lights", [])],
     }
 
