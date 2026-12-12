@@ -159,6 +159,7 @@ class Engine:
             light_on=False,
             applied_scene=None,
             automatic_scene_retry_at=None,
+            turn_off_retry_at=None,
         )
 
 

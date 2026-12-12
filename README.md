@@ -22,6 +22,7 @@ flowchart LR
 | The schedule changes | Switches a lit, occupied room to the next scene. |
 | The room is empty | Turns the light off after a timeout. |
 | You change a light yourself | Keeps your choice until the visit ends, including in a motion-only room. An optional duration limits the override. |
+| You switch off the room in Hue | Keeps it dark during the visit. The next visit follows the current plan. |
 | A sensor goes offline | Another online detector can still light the room. A missing presence sensor blocks automatic lights-out. |
 | The Zigbee bridge goes offline | Cancels shutdown timers. After recovery the room needs fresh evidence of vacancy from its presence sensors. |
 | You light a room known to be empty | Allows at least the longer of the vacancy timeout and `override_timeout` for the manual choice. |

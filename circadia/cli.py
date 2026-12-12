@@ -133,6 +133,7 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         "occupied": "The room is occupied. Follow the schedule.",
         "mode": "The active mode chooses the scene.",
         "manual": "Keep the manual choice.",
+        "manual_off": "Keep the lights off until vacancy, override expiry or explicit resume.",
         "paused": "Automatic scene changes are paused.",
         "bridge_offline": "The Zigbee bridge is unavailable. Leave the lamps alone.",
         "vacant": "The room is empty.",

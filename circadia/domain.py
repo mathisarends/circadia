@@ -60,6 +60,7 @@ class EventKind(StrEnum):
     ZIGBEE_BRIDGE_AVAILABILITY = "zigbee_bridge_availability"
     SENSOR_AVAILABILITY = "sensor_availability"
     MANUAL_LIGHT_CHANGE = "manual_light_change"
+    OFF_REQUESTED = "off_requested"
     SCENE_REQUESTED = "scene_requested"
     PAUSE_AUTOMATIC_SCENES = "pause_automatic_scenes"
     RESUME_AUTOMATIC_SCENES = "resume_automatic_scenes"
@@ -105,6 +106,11 @@ class ManualLightChangeEvent:
 
 
 @dataclass(frozen=True)
+class OffRequestedEvent:
+    kind: Literal[EventKind.OFF_REQUESTED] = field(default=EventKind.OFF_REQUESTED, init=False)
+
+
+@dataclass(frozen=True)
 class SceneRequestedEvent:
     scene: str
     kind: Literal[EventKind.SCENE_REQUESTED] = field(default=EventKind.SCENE_REQUESTED, init=False)
@@ -142,6 +148,7 @@ type Event = (
     | ZigbeeBridgeAvailabilityEvent
     | SensorAvailabilityEvent
     | ManualLightChangeEvent
+    | OffRequestedEvent
     | SceneRequestedEvent
     | PauseAutomaticScenesEvent
     | ResumeAutomaticScenesEvent
@@ -204,7 +211,7 @@ class State:
     applied_scene: str | None = None
     schedule_scene_at_last_write: str | None = None
     vacancy_deadline: float | None = None
-    scene_override: float | SceneRequest | Literal["manual"] | None = None
+    scene_override: float | SceneRequest | Literal["manual", "manual_off"] | None = None
     turn_off_retry_at: float | None = None
     automatic_scene_retry_at: float | None = None
 
@@ -229,7 +236,7 @@ class State:
 
     @property
     def manual_override(self) -> bool:
-        return self.scene_override == "manual" or self.requested_scene is not None
+        return self.scene_override in ("manual", "manual_off") or self.requested_scene is not None
 
 
 type Decision = tuple[State, LightCommand | None]
@@ -242,11 +249,7 @@ def decide(
     if state.context.fading_until is not None and now >= state.context.fading_until:
         state = state.with_context(fading_until=None)
     if state.context.manual_until is not None and now >= state.context.manual_until:
-        state = replace(
-            state.with_context(manual_until=None),
-            scene_override=None,
-            schedule_scene_at_last_write=None,
-        )
+        state = _resume(state)
     if isinstance(event, ModeEvent):
         state = state.with_context(mode=event.mode)
         event = TickEvent()
@@ -262,31 +265,15 @@ def decide(
         case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
             return _update_zigbee_availability(policy, state, event), None
         case ManualLightChangeEvent(on=on):
-            return replace(
-                state,
-                light_on=on if on is not None else state.light_on,
-                applied_scene=None,
-                context=replace(
-                    state.context,
-                    manual_until=_manual_until(policy, now),
-                    fading_until=None,
-                    ambient=None,
-                ),
-                schedule_scene_at_last_write=None,
-                scene_override="manual",
-                vacancy_deadline=_deadline_after_choice(state),
-                turn_off_retry_at=None,
-            ), None
+            return _manual_change(policy, state, on, now), None
+        case OffRequestedEvent():
+            choice = _manual_change(policy, state, False, now)
+            return replace(choice, light_on=state.light_on), TurnOff()
         case PauseAutomaticScenesEvent():
             if not state.manual_override:
                 return replace(state, scene_override=now + policy.scene_pause_seconds), None
         case ResumeAutomaticScenesEvent():
-            scheduled = None if state.manual_override else state.schedule_scene_at_last_write
-            return replace(
-                state.with_context(manual_until=None),
-                scene_override=None,
-                schedule_scene_at_last_write=scheduled,
-            ), None
+            return _resume(state), None
         case SceneRequestedEvent(scene=requested):
             if requested and zigbee_ready(policy, state):
                 return replace(
@@ -319,7 +306,7 @@ def reason(policy: Policy, state: State, now: float) -> str:
     if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:
         return "light_retry"
     if state.manual_override:
-        return "manual"
+        return "manual_off" if state.scene_override == "manual_off" else "manual"
     if state.context.fading_until is not None:
         return "fading_out"
     if state.scene_override is not None:
@@ -352,7 +339,11 @@ def with_transition(
 ) -> LightCommand:
     fades = policy.transitions
     if isinstance(command, TurnOff):
+        if state.scene_override == "manual_off" or isinstance(event, OffRequestedEvent):
+            return TurnOff()
         return TurnOff(fades.leave_seconds)
+    if state.applied_scene is None:
+        return ApplyScene(command.scene, fades.enter_seconds)
     if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
         return ApplyScene(command.scene, fades.phase_seconds)
     return ApplyScene(command.scene, fades.enter_seconds)
@@ -361,6 +352,42 @@ def with_transition(
 def _manual_until(policy: Policy, now: float) -> float | None:
     seconds = policy.manual_seconds
     return None if seconds is None else now + seconds
+
+
+def _manual_change(policy: Policy, state: State, on: bool | None, now: float) -> State:
+    if on is None and state.scene_override == "manual_off":
+        # Hue may send final dimming or color values after the power update.
+        return state
+    off = on is False
+    choice = replace(
+        state.with_context(
+            manual_until=_manual_until(policy, now),
+            fading_until=None,
+            ambient=None,
+        ),
+        light_on=on if on is not None else state.light_on,
+        applied_scene=None,
+        schedule_scene_at_last_write=None,
+        scene_override="manual_off" if off else "manual",
+        vacancy_deadline=_deadline_after_choice(state),
+        turn_off_retry_at=None,
+        automatic_scene_retry_at=None,
+    )
+    # A timer for a light chosen in an already empty room is not a new visit.
+    return _resume(choice) if off and state.occupied is False else choice
+
+
+def _resume(state: State) -> State:
+    return replace(
+        state.with_context(manual_until=None),
+        scene_override=None,
+        applied_scene=None if state.manual_override else state.applied_scene,
+        schedule_scene_at_last_write=None
+        if state.manual_override
+        else state.schedule_scene_at_last_write,
+        turn_off_retry_at=None if state.scene_override == "manual_off" else state.turn_off_retry_at,
+        automatic_scene_retry_at=None if state.manual_override else state.automatic_scene_retry_at,
+    )
 
 
 def _update_zigbee_availability(
@@ -420,7 +447,9 @@ def _report(
             state.with_context(leaving=False),
             occupied=True,
             vacancy_deadline=vacancy_deadline,
-            turn_off_retry_at=None,
+            turn_off_retry_at=state.turn_off_retry_at
+            if state.scene_override == "manual_off"
+            else None,
         )
         if state.light_on or _automatic_scenes_paused(state):
             return state, None
@@ -479,6 +508,8 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
         state = replace(state, occupied=False, vacancy_deadline=None)
         return _turn_off_vacant_room(state)
     if state.turn_off_retry_at is not None and now >= state.turn_off_retry_at:
+        if state.scene_override == "manual_off":
+            return replace(state, turn_off_retry_at=None), TurnOff()
         return _turn_off_vacant_room(state)
     state = _start_missing_countdown(policy, state, now)
     if state.automatic_scene_retry_at is not None and now < state.automatic_scene_retry_at:
@@ -515,7 +546,11 @@ def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
 
 def _vacancy_delay_seconds(policy: Policy, state: State) -> float:
     """A light chosen for a room without a visit lasts at least as long as a pause."""
-    if state.occupied or not _automatic_scenes_paused(state):
+    if (
+        state.occupied
+        or state.scene_override == "manual_off"
+        or not _automatic_scenes_paused(state)
+    ):
         return policy.vacancy_timeout_seconds
     return max(policy.vacancy_timeout_seconds, policy.scene_pause_seconds)
 

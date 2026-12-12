@@ -26,6 +26,7 @@ Circadia queues up to 256 live reports while z2mify replays a session. If the re
 | Intent | Effect |
 | --- | --- |
 | `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight. A failed write is retried for up to a minute, unless a newer choice replaces it or the scene changes |
+| `{"action":"off"}` | Switch off the room and keep that choice for the visit under the default manual override policy |
 | `{"action":"set_override"}` | Pause automatic scene changes in the room for the configured duration |
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
 | `{"action":"mode","mode":"movie"}` | Select a configured mode for this room. It takes effect when the room is occupied, subject to manual choices |
@@ -48,10 +49,10 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | --- | --- |
 | `zigbee_ready` | The Zigbee bridge and all configured motion and presence sensors are online. A healthy sensor can still trigger entry when another is missing. Hue connectivity is checked separately when a light command is sent. |
 | `vacancy_deadline` | When the room is due to be marked vacant and the light switched off. |
-| `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity or loss of sensor availability cancels it. |
+| `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity cancels a vacancy switch-off. An explicit off request still takes priority. |
 | `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
 | `manual_override` / `manual_until` | A manual choice has priority. The optional time limit can expire before vacancy. |
-| `mode` / `reason` | Selected mode and the reason for the last room decision, such as `daylight`, `manual` or `vacancy_countdown`. |
+| `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment. |
 | `ambient_lux` / `ambient_at` / `ambient_sensor` | Last daylight sample from before the lamps came on, its time and source. Compare with `lux`, the latest raw reading. |
 | `active_sensors` | Sensors with a last positive reading during the current visit. |
 | `fading_until` | Estimated end of the fade-out. A returning visitor interrupts it. |

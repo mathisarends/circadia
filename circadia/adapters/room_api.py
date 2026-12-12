@@ -12,6 +12,7 @@ from circadia.application import Delivery
 from circadia.config import Config
 from circadia.domain import (
     ModeEvent,
+    OffRequestedEvent,
     PauseAutomaticScenesEvent,
     Policy,
     ResumeAutomaticScenesEvent,
@@ -76,6 +77,8 @@ class RequestDecoder:
             return [(room, SceneRequestedEvent(request.scene))]
         if request.scene is not None:
             raise ValueError("Unexpected scene")
+        if request.action is _IntentAction.OFF:
+            return [(room, OffRequestedEvent())]
         if request.action is _IntentAction.PAUSE_AUTOMATIC_SCENES:
             return [(room, PauseAutomaticScenesEvent())]
         return [(room, ResumeAutomaticScenesEvent())]
@@ -127,6 +130,7 @@ def state_payload(
 
 
 class _IntentAction(StrEnum):
+    OFF = "off"
     MODE = "mode"
     SCENE = "scene"
     PAUSE_AUTOMATIC_SCENES = "set_override"
