@@ -24,9 +24,16 @@ from hueify.models import (
 )
 from pydantic import ValidationError
 
+from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, LightUnavailable
 from circadia.config import Config, HueScene, HueSettings, Lamp, Scene, Unlit
-from circadia.domain import LightCommand, ManualLightChangeEvent, TurnOff
+from circadia.domain import (
+    LightAvailabilityEvent,
+    LightCommand,
+    ManualLightChangeEvent,
+    RestoreManual,
+    TurnOff,
+)
 
 _ECHO_WINDOW_SECONDS = 3
 _COLOR_TOLERANCE = 0.002
@@ -41,38 +48,53 @@ class HueLights:
         for name in config.rooms:
             self._rooms_by_light.update(dict.fromkeys(config.lights_for(name), name))
         self._expected_updates: dict[UUID, _ExpectedLightUpdate] = {}
-        self._light_on: dict[UUID, bool] = {}
+        self._reachability = Reachability(hue, clock, self._rooms_by_light)
 
-    async def start(self, report: Callable[[str, ManualLightChangeEvent], None]) -> None:
-        """Pass manual changes to `report` for as long as the bridge is connected."""
+    async def start(
+        self, report: Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
+    ) -> None:
+        """Observe external adjustments and light connectivity independently."""
 
         async def changed(event: LightEvent) -> None:
             room = self._rooms_by_light.get(event.id)
             if room is None or not _has_light_change(event):
                 return
-            if event.is_on is not None:
-                self._light_on[event.id] = event.is_on
+            if self._reachability.restarting(event.id):
+                return
+            self._reachability.remember(event.id, event)
             echo = self._expected_updates.get(event.id)
             if echo is not None and echo.matches(event, self._clock.elapsed()):
                 return
             self._expected_updates.pop(event.id, None)
-            on = self._room_is_on(room)
+            on = self._reachability.room_is_on(room)
             if on is False and event.is_on is None:
                 # Final brightness feedback after power-off is not a new choice.
                 return
             report(room, ManualLightChangeEvent(on))
 
         self._hue.on(ResourceType.LIGHT, changed)
+        self._reachability.watch(report)
         await self._hue.start_stream()
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
             raise LightUnavailable("Hue event stream disconnected")
         lights = self._config.lights_for(room)
+        available = tuple(light for light in lights if self._reachability.available(light))
+        if not available:
+            raise LightUnavailable("No reachable lights in the room")
         seconds = command.transition_seconds
         try:
             if isinstance(command, TurnOff):
-                await self._apply_lamps(dict.fromkeys(lights), seconds)
+                await self._apply_lamps(dict.fromkeys(available), seconds)
+            elif isinstance(command, RestoreManual):
+                restored = {}
+                for light in available:
+                    if str(light) in command.lights:
+                        desired = self._reachability.restore(light, seconds)
+                        if desired is not None:
+                            restored[light] = desired
+                await self._apply_lamps(restored, seconds)
             else:
                 scene = self._config.scenes.get(command.scene)
                 if scene is None:
@@ -82,19 +104,17 @@ class HueLights:
                 elif isinstance(scene, dict):
                     if not self._config.supports_scene(room, command.scene):
                         raise LightUnavailable(f"Scene {command.scene} must target this room")
-                    targets = {self._config.lights[key]: value for key, value in scene.items()}
+                    targets = {
+                        self._config.lights[key]: value
+                        for key, value in scene.items()
+                        if self._config.lights[key] in available
+                    }
                     await self._apply_lamps(targets, seconds)
                 else:
-                    await self._apply_lamps(dict.fromkeys(lights, scene), seconds)
+                    await self._apply_lamps(dict.fromkeys(available, scene), seconds)
         except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
-        return self._room_is_on(room)
-
-    def _room_is_on(self, room: str) -> bool | None:
-        states = {self._light_on.get(light) for light in self._config.lights_for(room)}
-        if True in states:
-            return True
-        return None if None in states else False
+        return self._reachability.room_is_on(room)
 
     async def _apply_hue_scene(
         self, scene_id: UUID, lights: tuple[UUID, ...], seconds: float
@@ -110,13 +130,13 @@ class HueLights:
         await self._write(targets, self._hue.scenes.activate(scene_id, transition=seconds), seconds)
 
     async def _apply_lamps(
-        self, targets: Mapping[UUID, Lamp | Unlit | Scene | None], seconds: float
+        self, targets: Mapping[UUID, Lamp | Unlit | Scene | LightUpdate | None], seconds: float
     ) -> None:
         # Wait for the whole batch even on partial failure so a late lamp cannot
         # overwrite the next command in the room queue.
         writes = []
         for light, spec in targets.items():
-            desired = _update(spec, seconds)
+            desired = spec if isinstance(spec, LightUpdate) else _update(spec, seconds)
             writes.append(
                 self._write({light: desired}, self._hue.lights.apply(light, desired), seconds)
             )
@@ -146,9 +166,10 @@ class HueLights:
                     del self._expected_updates[light]
             raise
         for light, expected in updates.items():
-            on = expected.desired.is_on
-            if on is not None and self._expected_updates.get(light) is expected:
-                self._light_on[light] = on
+            if self._expected_updates.get(light) is expected and self._reachability.available(
+                light
+            ):
+                self._reachability.remember(light, expected.desired)
 
 
 @asynccontextmanager

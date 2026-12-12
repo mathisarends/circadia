@@ -8,12 +8,19 @@ from zoneinfo import ZoneInfo
 import httpx2
 import pytest
 from hueify import Hueify
-from hueify.models import LightEvent, ResourceType
+from hueify.models import LightEvent, ResourceType, ZigbeeConnectivityEvent
+from hueify.sse import EventBus, StreamConnection
 
 from circadia.adapters.hue import HueLights, connect_hue
 from circadia.application import LightUnavailable
 from circadia.config import Config, load
-from circadia.domain import ApplyScene, ManualLightChangeEvent, TurnOff
+from circadia.domain import (
+    ApplyScene,
+    LightAvailabilityEvent,
+    ManualLightChangeEvent,
+    RestoreManual,
+    TurnOff,
+)
 from circadia.simulation import VirtualClock
 
 
@@ -23,6 +30,125 @@ def virtual_clock() -> VirtualClock:
 
 async def no_stream() -> None:
     """Leave the event stream of the bridge closed."""
+
+
+async def test_restoring_partial_manual_adjustments_targets_only_the_returned_lamp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load(Path("config/ambient.yaml"))
+    lamp = str(config.lights["stehlampe"])
+    events = EventBus()
+    writes: list[bytes] = []
+    reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
+
+    async def send(
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
+        assert request.method == "PUT" and request.url.path.endswith("/light/" + lamp)
+        writes.append(request.content)
+        return httpx2.Response(
+            200, json={"data": [{"rid": lamp, "rtype": "light"}], "errors": []}, request=request
+        )
+
+    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+        monkeypatch.setattr(type(hue.events), "connected", True)
+        monkeypatch.setattr(hue.events, "on", events.on)
+        monkeypatch.setattr(hue, "start_stream", no_stream)
+        lights = HueLights(hue, config, virtual_clock())
+        await lights.start(lambda _room, event: reports.append(event))
+        for update in [
+            {"on": {"on": True}, "color_temperature": {"mirek": 300}},
+            {"dimming": {"brightness": 88}},
+            {"color": {"xy": {"x": 0.41, "y": 0.39}}},
+        ]:
+            await events.dispatch(LightEvent.model_validate({"id": lamp, **update}))
+        restore = RestoreManual(frozenset({lamp}), 0.2)
+        assert await lights.apply("wohnzimmer", restore) is True
+        desired = {
+            "on": {"on": True},
+            "dimming": {"brightness": 88},
+            "color": {"xy": {"x": 0.41, "y": 0.39}},
+            "dynamics": {"duration": 200},
+        }
+        assert [json.loads(data) for data in writes] == [desired]
+        await events.dispatch(LightEvent.model_validate({"id": lamp, **desired}))
+        assert len(reports) == 3
+
+
+async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load(Path("config/ambient.yaml"))
+    room = "wohnzimmer"
+    lamp = str(config.lights["stehlampe"])
+    owner = {"rid": "00000000-0000-4000-8000-000000000050", "rtype": "device"}
+    link = "00000000-0000-4000-8000-000000000051"
+    clock = virtual_clock()
+    status = "connected"
+    reports: list[tuple[str, ManualLightChangeEvent | LightAvailabilityEvent]] = []
+    events = EventBus()
+    connection = StreamConnection()
+
+    async def send(
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
+        assert request.method == "GET"
+        if request.url.path.endswith("/light"):
+            result = []
+            for index, key in enumerate(config.lights_for(room)):
+                device = owner if str(key) == lamp else {"rid": str(key), "rtype": "device"}
+                result.append(
+                    {
+                        "id": str(key),
+                        "owner": device,
+                        "metadata": {"name": str(index)},
+                        "on": {"on": str(key) == lamp},
+                    }
+                )
+        else:
+            assert request.url.path.endswith("/zigbee_connectivity")
+            result = [{"id": link, "owner": owner, "status": status}]
+        return httpx2.Response(200, json={"data": result, "errors": []}, request=request)
+
+    def observe(name: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+        reports.append((name, event))
+
+    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+        monkeypatch.setattr(hue.events, "on", events.on)
+        monkeypatch.setattr(hue, "on_connection_change", connection.on_change)
+        monkeypatch.setattr(hue, "start_stream", connection.opened)
+        lights = HueLights(hue, config, clock)
+        await lights.start(observe)
+        assert reports == []
+        off = LightEvent.model_validate({"id": lamp, "on": {"on": False}})
+        await events.dispatch(off)
+        assert reports == [(room, ManualLightChangeEvent(False))]
+        reports.clear()
+        for value in ("connectivity_issue", "connectivity_issue", "connected", "connected"):
+            event = ZigbeeConnectivityEvent.model_validate({"id": link, "status": value})
+            await events.dispatch(event)
+            await events.dispatch(LightEvent.model_validate({"id": lamp, "on": {"on": True}}))
+        assert reports == [
+            (room, LightAvailabilityEvent(lamp, False)),
+            (room, LightAvailabilityEvent(lamp, True)),
+        ]
+        clock.seconds += 2
+        await events.dispatch(off)
+        assert reports[-1] == (room, ManualLightChangeEvent(False))
+        reports.clear()
+        await connection.closed()
+        await connection.opened()
+        assert reports == [(room, ManualLightChangeEvent(True))]
+        for value in ("connectivity_issue", "connected"):
+            status = value
+            await connection.closed()
+            await connection.opened()
+        assert reports[-2:] == [
+            (room, LightAvailabilityEvent(lamp, False)),
+            (room, LightAvailabilityEvent(lamp, True)),
+        ]
 
 
 async def test_per_lamp_scene_starts_together_and_uses_hue_milliseconds(
@@ -78,7 +204,8 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
             200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
         )
 
-    def manual(room: str, event: ManualLightChangeEvent) -> None:
+    def manual(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+        assert isinstance(event, ManualLightChangeEvent)
         changes.append((room, event))
 
     def subscribe(kind: ResourceType, callback: Callable[[LightEvent], Awaitable[None]]) -> None:
@@ -157,7 +284,8 @@ async def test_native_scene_recall_and_colored_light_feedback(
             resource = {"rid": scene_id, "rtype": "scene"}
         return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
 
-    def manual(room: str, event: ManualLightChangeEvent) -> None:
+    def manual(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+        assert isinstance(event, ManualLightChangeEvent)
         assert room == "hallway"
         feedback.append(event)
 
@@ -204,7 +332,8 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
         errors = [{"description": "device unreachable"}]
         return httpx2.Response(200, json={"data": [], "errors": errors}, request=request)
 
-    def manual(_room: str, event: ManualLightChangeEvent) -> None:
+    def manual(_room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+        assert isinstance(event, ManualLightChangeEvent)
         changes.append(event)
 
     def subscribe(_kind: ResourceType, callback: Callable[[LightEvent], Awaitable[None]]) -> None:

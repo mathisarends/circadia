@@ -56,7 +56,7 @@ The example recording uses the hallway sensor address from the bundled configura
 - Use numeric seconds or a string such as `200ms`, `8s`, `2m` or `1h`. A room's `vacant_after` is an alternative spelling of `timeout`. The vacancy countdown begins after the last motion in a motion-only room, or once all configured presence sensors have reported clear. A positive report cancels a pending switch-off.
 - `manual_override` defaults to `until_vacant`. A duration like `30m` also limits the choice while occupied. A separate `override_timeout` controls the MQTT pause and the minimum grace period for a light chosen in an empty room. Use `clear_override` to resume early.
 
-### Manual control
+### Manual control and wall switches
 
 A **phase** is a time of day. A **scene** describes the lights a room uses in
 that phase. A **transition** is the time the lamps take to reach the new state.
@@ -79,6 +79,23 @@ motion. Once the visit ends, the next entry uses the current mode or phase
 and the daylight rule. A room-specific `manual_override: 30m` would also
 expire the choice after 30 minutes while occupied, including a manual off.
 Keep `until_vacant` for rooms where an off choice must last the whole visit.
+
+A conventional wall switch can remove power. Circadia cannot reach an
+unpowered bulb. It tracks Zigbee connectivity through the Hue Bridge and
+checks the inventory when the Hue event stream reconnects. After a reported
+loss and return it waits one second for startup reports from the returning
+bulbs before checking the room on the next tick.
+
+- A normally automated occupied room gets the current scene when light is
+  needed. A confirmed empty room goes dark. Unknown occupancy alone cannot
+  trigger an automatic scene.
+- A manual off stays off. A requested scene can be recalled. For an app
+  adjustment, returning bulbs can recover their last known power, brightness
+  and white temperature or color. Dynamic effects are outside this snapshot.
+- A power cut shorter than Hue's detection interval may go unnoticed.
+  Radio dropouts can look like power cuts. The bridge and bulb firmware
+  determine the startup light before Circadia receives the recovery event.
+  Manual choices and lamp snapshots live in memory and reset on service restart.
 
 ### Daylight and failures
 

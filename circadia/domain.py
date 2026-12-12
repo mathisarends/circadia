@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Literal
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
+LIGHT_RECOVERY_SECONDS = 1
 
 
 type Schedule = tuple[tuple[time, str], ...]
@@ -60,6 +61,7 @@ class EventKind(StrEnum):
     ZIGBEE_BRIDGE_AVAILABILITY = "zigbee_bridge_availability"
     SENSOR_AVAILABILITY = "sensor_availability"
     MANUAL_LIGHT_CHANGE = "manual_light_change"
+    LIGHT_AVAILABILITY = "light_availability"
     OFF_REQUESTED = "off_requested"
     SCENE_REQUESTED = "scene_requested"
     PAUSE_AUTOMATIC_SCENES = "pause_automatic_scenes"
@@ -106,6 +108,15 @@ class ManualLightChangeEvent:
 
 
 @dataclass(frozen=True)
+class LightAvailabilityEvent:
+    light: str
+    online: bool
+    kind: Literal[EventKind.LIGHT_AVAILABILITY] = field(
+        default=EventKind.LIGHT_AVAILABILITY, init=False
+    )
+
+
+@dataclass(frozen=True)
 class OffRequestedEvent:
     kind: Literal[EventKind.OFF_REQUESTED] = field(default=EventKind.OFF_REQUESTED, init=False)
 
@@ -148,6 +159,7 @@ type Event = (
     | ZigbeeBridgeAvailabilityEvent
     | SensorAvailabilityEvent
     | ManualLightChangeEvent
+    | LightAvailabilityEvent
     | OffRequestedEvent
     | SceneRequestedEvent
     | PauseAutomaticScenesEvent
@@ -168,7 +180,13 @@ class TurnOff:
     transition_seconds: float = 0
 
 
-type LightCommand = ApplyScene | TurnOff
+@dataclass(frozen=True)
+class RestoreManual:
+    lights: frozenset[str]
+    transition_seconds: float = 0
+
+
+type LightCommand = ApplyScene | TurnOff | RestoreManual
 
 
 @dataclass(frozen=True)
@@ -188,6 +206,12 @@ class AmbientReading:
 
 
 @dataclass(frozen=True)
+class Recovery:
+    at: float
+    lights: frozenset[str]
+
+
+@dataclass(frozen=True)
 class Context:
     lux: float | None = None
     ambient: AmbientReading | None = None
@@ -195,6 +219,8 @@ class Context:
     manual_until: float | None = None
     fading_until: float | None = None
     leaving: bool = False
+    unreachable_lights: frozenset[str] = frozenset()
+    recovery: Recovery | None = None
 
 
 @dataclass(frozen=True)
@@ -264,6 +290,8 @@ def decide(
     match event:
         case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
             return _update_zigbee_availability(policy, state, event), None
+        case LightAvailabilityEvent():
+            return _light_availability(state, event, now), None
         case ManualLightChangeEvent(on=on):
             return _manual_change(policy, state, on, now), None
         case OffRequestedEvent():
@@ -277,7 +305,7 @@ def decide(
         case SceneRequestedEvent(scene=requested):
             if requested and zigbee_ready(policy, state):
                 return replace(
-                    state.with_context(manual_until=_manual_until(policy, now)),
+                    state.with_context(manual_until=_manual_until(policy, now), recovery=None),
                     schedule_scene_at_last_write=scheduled_scene,
                     scene_override=SceneRequest(requested, now + _SCENE_REQUEST_LIFETIME_SECONDS),
                     vacancy_deadline=_deadline_after_choice(state),
@@ -339,10 +367,16 @@ def with_transition(
 ) -> LightCommand:
     fades = policy.transitions
     if isinstance(command, TurnOff):
-        if state.scene_override == "manual_off" or isinstance(event, OffRequestedEvent):
+        if (
+            state.context.recovery
+            or state.scene_override == "manual_off"
+            or isinstance(event, OffRequestedEvent)
+        ):
             return TurnOff()
         return TurnOff(fades.leave_seconds)
-    if state.applied_scene is None:
+    if isinstance(command, RestoreManual):
+        return RestoreManual(command.lights, fades.enter_seconds)
+    if state.context.recovery is not None or state.applied_scene is None:
         return ApplyScene(command.scene, fades.enter_seconds)
     if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
         return ApplyScene(command.scene, fades.phase_seconds)
@@ -364,6 +398,7 @@ def _manual_change(policy: Policy, state: State, on: bool | None, now: float) ->
             manual_until=_manual_until(policy, now),
             fading_until=None,
             ambient=None,
+            recovery=None,
         ),
         light_on=on if on is not None else state.light_on,
         applied_scene=None,
@@ -387,6 +422,28 @@ def _resume(state: State) -> State:
         else state.schedule_scene_at_last_write,
         turn_off_retry_at=None if state.scene_override == "manual_off" else state.turn_off_retry_at,
         automatic_scene_retry_at=None if state.manual_override else state.automatic_scene_retry_at,
+    )
+
+
+def _light_availability(state: State, event: LightAvailabilityEvent, now: float) -> State:
+    missing = state.context.unreachable_lights
+    recovery = state.context.recovery
+    returned = recovery.lights if recovery else frozenset()
+    if not event.online:
+        if recovery and event.light in returned:
+            remaining = returned - {event.light}
+            recovery = Recovery(recovery.at, remaining) if remaining else None
+        return state.with_context(unreachable_lights=missing | {event.light}, recovery=recovery)
+    if event.light not in missing:
+        return state
+    # Several bulbs may reboot together. Let Hue finish publishing their startup values.
+    return replace(
+        state.with_context(
+            unreachable_lights=missing - {event.light},
+            recovery=Recovery(now + LIGHT_RECOVERY_SECONDS, returned | {event.light}),
+        ),
+        automatic_scene_retry_at=None,
+        turn_off_retry_at=None,
     )
 
 
@@ -451,7 +508,7 @@ def _report(
             if state.scene_override == "manual_off"
             else None,
         )
-        if state.light_on or _automatic_scenes_paused(state):
+        if state.light_on or _automatic_scenes_paused(state) or state.context.recovery:
             return state, None
         if state.applied_scene == scene and state.schedule_scene_at_last_write == scene:
             return state, None
@@ -518,6 +575,8 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(
             state.requested_scene.scene
         )
+    if state.context.recovery is not None:
+        return _reconcile(policy, state, now, scene, state.context.recovery)
     if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
         return state, None
     if state.schedule_scene_at_last_write == scene and state.applied_scene is not None:
@@ -525,6 +584,28 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
     if state.light_on or _needs_light(policy, state, now):
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     return state, None
+
+
+def _reconcile(
+    policy: Policy, state: State, now: float, scene: str, recovery: Recovery
+) -> Decision:
+    if now < recovery.at:
+        return state, None
+    if state.scene_override == "manual_off":
+        return state, TurnOff()
+    if state.manual_override:
+        if state.applied_scene is not None:
+            # Keep the choice through a failed write, which clears the confirmed scene.
+            request = SceneRequest(state.applied_scene, now + _SCENE_REQUEST_LIFETIME_SECONDS)
+            return replace(state, scene_override=request), ApplyScene(request.scene)
+        return state, RestoreManual(recovery.lights)
+    if _automatic_scenes_paused(state):
+        return state.with_context(recovery=None), None
+    if state.occupied is None or state.context.leaving:
+        return state, None
+    if state.occupied and (state.light_on or _needs_light(policy, state, now)):
+        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
+    return state, TurnOff()
 
 
 def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
@@ -562,7 +643,11 @@ def _deadline_after_choice(state: State) -> float | None:
 
 def _turn_off_vacant_room(state: State) -> Decision:
     # A first negative report on startup says nothing about who chose the light.
-    write = state.light_on is True or state.turn_off_retry_at is not None
+    write = (
+        state.light_on is True
+        or state.turn_off_retry_at is not None
+        or state.context.recovery is not None
+    )
     state = replace(
         state.with_context(manual_until=None, leaving=False),
         scene_override=None,

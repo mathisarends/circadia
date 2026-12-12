@@ -90,6 +90,8 @@ def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> N
         ('{"at":5,"topic":"x"}', "both topic and payload"),
         ('{"at":5,"lights":"available","manual":{"room":"study"}}', "only one of"),
         ('{"at":5,"manual":{"room":"nope"}}', "Unknown room nope"),
+        ('{"at":5,"connectivity":{"light":"nope","online":false}}', "Unknown light nope"),
+        ('{"at":5,"connectivity":{"light":"lamp","online":"false"}}', "valid boolean"),
         (
             '{"at":5,"topic":"circadia/rooms/nope/intent","payload":{"action":"scene"}}',
             "Unknown room nope",
@@ -130,6 +132,54 @@ def test_disturbances_reach_the_engine(capsys: pytest.CaptureFixture[str]) -> No
         ["study", {"action": "apply_scene", "scene": "day"}],
         ["study", {"action": "turn_off", "scene": None}],
     ]
+
+
+async def test_switches_keep_the_first_visit_dark_and_restore_the_new_phase_on_return(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    await replay(
+        load(Path("config/ambient.yaml")),
+        Path("examples/switches.jsonl"),
+        datetime.fromisoformat("2026-12-12T22:58:00+01:00"),
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [
+        (row["at"][11:19], row["command"]["action"], row["command"]["scene"])
+        for row in records
+        if row.get("kind") == "command"
+    ] == [
+        ("21:58:01", "apply_scene", "abendrot"),
+        ("21:58:21", "turn_off", None),
+        ("22:03:30", "apply_scene", "orientierung"),
+        ("22:03:41", "apply_scene", "orientierung"),
+    ]
+    assert [row["elapsed"] for row in records if row.get("reason") == "vacant"] == [325]
+
+
+def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    trace = Path("examples/hallway.jsonl").read_text().splitlines()
+    lamp = "00000000-0000-4000-8000-000000000001"
+    trace[3:] = [
+        json.dumps({"at": 0, "connectivity": {"light": lamp, "online": False}}),
+        trace[3],
+        json.dumps({"at": 3, "connectivity": {"light": lamp, "online": True}}),
+        '{"at":3,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true}}',
+        '{"at":5}',
+    ]
+    path = tmp_path / "trace.jsonl"
+    path.write_text("\n".join(trace))
+    asyncio.run(
+        replay(load(Path("config/circadia.yaml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
+    )
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [
+        (row["at"][11:19], row["kind"])
+        for row in records
+        if row.get("kind") in ("command", "light_error")
+    ] == [("12:00:01", "command"), ("12:00:01", "light_error"), ("12:00:04", "command")]
+    assert records[-1]["commands"] == [["hallway", {"action": "apply_scene", "scene": "day"}]]
 
 
 @pytest.mark.parametrize(

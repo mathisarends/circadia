@@ -13,6 +13,12 @@ class _ManualChange(BaseModel):
     on: bool | None = None
 
 
+class _Connectivity(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    light: str
+    online: bool
+
+
 class TraceFrame(BaseModel):
     """A moment in the trace, with at most one thing that happens at it."""
 
@@ -22,15 +28,18 @@ class TraceFrame(BaseModel):
     payload: object = None
     retained: bool = False
     manual: _ManualChange | None = None
+    connectivity: _Connectivity | None = None
     lights: Literal["available", "unavailable"] | None = None
 
     @model_validator(mode="after")
     def check_content(self) -> Self:
         if (self.topic is None) != (self.payload is None):
             raise ValueError("Supply both topic and payload for a message")
-        contents = (self.topic, self.manual, self.lights)
+        contents = (self.topic, self.manual, self.connectivity, self.lights)
         if sum(content is not None for content in contents) > 1:
-            raise ValueError("Supply only one of a message, manual or lights per frame")
+            raise ValueError(
+                "Supply only one of a message, manual, connectivity or lights per frame"
+            )
         return self
 
 

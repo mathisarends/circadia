@@ -40,6 +40,7 @@ async def explain(config: Config, room: str) -> dict[str, object]:
             if change > local and scene != policy.scene_at(local):
                 upcoming.append({"at": change.isoformat(), "scene": scene})
     source = state.get("ambient_sensor")
+    lights = {str(identifier): alias for alias, identifier in config.lights.items()}
     return {
         "room": room,
         "active": active,
@@ -51,6 +52,7 @@ async def explain(config: Config, room: str) -> dict[str, object]:
         ),
         "threshold_lux": policy.daylight,
         **state,
+        "unreachable_lights": [lights.get(key, key) for key in state.get("unreachable_lights", [])],
     }
 
 

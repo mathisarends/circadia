@@ -5,19 +5,22 @@ from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
 
-from circadia.domain import ApplyScene, LightCommand, TurnOff
+from circadia.domain import ApplyScene, LightCommand, RestoreManual, TurnOff
 
 
 class CommandPayload(TypedDict):
     action: str
     scene: str | None
     transition_seconds: NotRequired[float]
+    lights: NotRequired[list[str]]
 
 
 def command_payload(command: LightCommand) -> CommandPayload:
     payload: CommandPayload = {"action": "turn_off", "scene": None}
     if isinstance(command, ApplyScene):
         payload.update(action="apply_scene", scene=command.scene)
+    if isinstance(command, RestoreManual):
+        payload.update(action="restore_manual", lights=sorted(command.lights))
     if command.transition_seconds:
         payload["transition_seconds"] = command.transition_seconds
     return payload
@@ -25,7 +28,7 @@ def command_payload(command: LightCommand) -> CommandPayload:
 
 def encode(obj: object) -> str:
     def normalize(value: object) -> object:
-        if isinstance(value, ApplyScene | TurnOff):
+        if isinstance(value, ApplyScene | RestoreManual | TurnOff):
             return command_payload(value)
         if isinstance(value, BaseModel):
             return value.model_dump(mode="json")

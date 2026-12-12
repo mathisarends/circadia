@@ -1,0 +1,140 @@
+"""Separate a Hue device losing power or radio coverage from a smart off command."""
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping
+from uuid import UUID
+
+import httpx2
+from hueify import Hueify
+from hueify.errors import HueifyError
+from hueify.models import (
+    ColorState,
+    ColorTemperatureState,
+    DimmingState,
+    DynamicsState,
+    Light,
+    LightEvent,
+    LightUpdate,
+    OnState,
+    ResourceType,
+    ZigbeeConnectivityEvent,
+)
+from hueify.sse import ConnectionStatus
+
+from circadia.application import Clock
+from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
+
+_LOG = logging.getLogger(__name__)
+type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
+
+
+class Reachability:
+    def __init__(self, hue: Hueify, clock: Clock, rooms: Mapping[UUID, str]) -> None:
+        self._hue = hue
+        self._clock = clock
+        self._rooms = rooms
+        self._last: dict[UUID, LightUpdate] = {}
+        self._devices: dict[UUID, set[UUID]] = {}
+        self._links: dict[UUID, UUID] = {}
+        self._offline: set[UUID] = set()
+        self._settling: dict[UUID, float] = {}
+
+    def restarting(self, light: UUID) -> bool:
+        return light in self._offline or self._clock.elapsed() < self._settling.get(light, 0)
+
+    def available(self, light: UUID) -> bool:
+        return light not in self._offline
+
+    def remember(self, light: UUID, update: Light | LightEvent | LightUpdate) -> None:
+        # Hue events are partial. Keep only the writable steady state, never startup effects.
+        saved = self._last.setdefault(light, LightUpdate())
+        if update.is_on is not None:
+            saved.on = OnState(on=update.is_on)
+        if update.brightness is not None:
+            saved.dimming = DimmingState(brightness=update.brightness)
+        if (
+            update.mirek is not None
+            and update.color_temperature
+            and update.color_temperature.mirek_valid is not False
+        ):
+            saved.color_temperature = ColorTemperatureState(mirek=update.mirek)
+            saved.color = None
+        elif update.xy is not None:
+            saved.color = ColorState(xy=update.xy)
+            saved.color_temperature = None
+
+    def restore(self, light: UUID, seconds: float) -> LightUpdate | None:
+        saved = self._last.get(light)
+        if saved is None or saved.is_on is None:
+            return None
+        desired = saved.model_copy() if saved.is_on else LightUpdate(on=OnState(on=False))
+        desired.dynamics = DynamicsState(duration=round(seconds * 1000))
+        return desired
+
+    def room_is_on(self, room: str) -> bool | None:
+        states = set()
+        for key, name in self._rooms.items():
+            if name == room and self.available(key):
+                last = self._last.get(key)
+                states.add(last.is_on if last else None)
+        if True in states:
+            return True
+        return None if not states or None in states else False
+
+    def watch(self, report: _Report) -> None:
+        async def changed(event: ZigbeeConnectivityEvent) -> None:
+            if event.owner is not None:
+                self._links[event.id] = event.owner.rid
+            self._update(event.id, event.status, report)
+
+        async def snapshot(connection: ConnectionStatus) -> None:
+            if not connection.connected:
+                return
+            try:
+                await self._refresh(report)
+            except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
+                _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
+
+        self._hue.events.on(ResourceType.ZIGBEE_CONNECTIVITY, changed)
+        self._hue.on_connection_change(snapshot)
+
+    async def _refresh(self, report: _Report) -> None:
+        # A Hue room contains light services. Connectivity belongs to their owning devices.
+        lights, links = await asyncio.gather(
+            self._hue.lights.list(), self._hue.zigbee_connectivity.list()
+        )
+        if lights.errors or links.errors:
+            raise ValueError("Incomplete Hue connectivity snapshot")
+        self._devices.clear()
+        for light in lights.data:
+            if light.id in self._rooms:
+                self._devices.setdefault(light.owner.rid, set()).add(light.id)
+        self._links = {link.id: link.owner.rid for link in links.data if link.owner is not None}
+        for link in links.data:
+            self._update(link.id, link.status, report)
+        changed: set[str] = set()
+        for light in lights.data:
+            if light.id not in self._rooms or self.restarting(light.id):
+                continue
+            previous = self._last.get(light.id)
+            if previous and previous.is_on is not None and previous.is_on != light.on.on:
+                changed.add(self._rooms[light.id])
+            self.remember(light.id, light)
+        for room in changed:
+            report(room, ManualLightChangeEvent(self.room_is_on(room)))
+
+    def _update(self, link: UUID, status: str | None, report: _Report) -> None:
+        device = self._links.get(link)
+        if device is None or status not in ("connected", "connectivity_issue", "disconnected"):
+            return
+        online = status == "connected"
+        for light in self._devices.get(device, set()):
+            if online == self.available(light):
+                continue
+            if online:
+                self._offline.remove(light)
+                self._settling[light] = self._clock.elapsed() + LIGHT_RECOVERY_SECONDS
+            else:
+                self._offline.add(light)
+            report(self._rooms[light], LightAvailabilityEvent(str(light), online))
