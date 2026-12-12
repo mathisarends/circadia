@@ -57,6 +57,7 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
         await engine.handle(room, ManualLightChangeEvent())
 
         data["rooms"][room]["schedule"] = {"00:00": "abendrot"}
+        data["rooms"][room]["replace_schedule"] = True
         path.write_text(yaml.safe_dump(data), encoding="utf-8")
         assert await asyncio.wait_for(reloads.get(), 4) == "config_reload_rejected"
 

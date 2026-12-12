@@ -1,23 +1,61 @@
+import re
 from collections.abc import Hashable
-from datetime import time
+from datetime import date, time
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from astral import Observer
+from astral.sun import sunrise, sunset
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    SecretStr,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from circadia.domain import Policy
+from circadia.domain import Daylight, Policy, Schedule, Transitions
 
 _DEFAULT_TIMEOUT_SECONDS = 120
 _DEFAULT_OVERRIDE_TIMEOUT_SECONDS = 1800
 
 type Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 type Address = Annotated[str, Field(pattern=r"^0x[0-9a-f]{16}$")]
-type Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
-type Lux = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+_DURATION = r"^([0-9]+(?:\.[0-9]+)?)(ms|s|m|h)$"
+_UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+
+type DurationString = Annotated[str, Field(pattern=_DURATION)]
+type Duration = Annotated[
+    float,
+    Field(strict=True, ge=0, allow_inf_nan=False),
+    BeforeValidator(_seconds, json_schema_input_type=float | DurationString),
+]
+type Seconds = Annotated[Duration, Field(gt=0)]
+type Lux = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+type Brightness = Annotated[float, Field(strict=True, gt=0, le=100)]
+type Kelvin = Annotated[int, Field(strict=True, ge=2000, le=6500)]
+type LightRef = UUID | Name
+type WallTime = Annotated[
+    time,
+    WithJsonSchema(
+        {"type": "string", "pattern": r"^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?$"}
+    ),
+]
+type PhaseStart = Literal["sunrise", "sunset"] | WallTime
+
+
+def _seconds(value: object) -> object:
+    if isinstance(value, str) and (match := re.fullmatch(_DURATION, value)):
+        return float(match[1]) * _UNITS[match[2]]
+    return value
 
 
 class MqttSettings(BaseSettings):
@@ -41,37 +79,90 @@ class Model(BaseModel):
 
 
 class Sensor(Model):
-    """A Zigbee sensor; its payload keys come from the device's exposes unless set here."""
-
-    role: Literal["motion", "presence"]
+    role: Literal["motion", "presence", "daylight"]
     field: str | None = Field(default=None, min_length=1)
     lux_field: str | None = Field(default=None, min_length=1)
     battery_field: str | None = Field(default=None, min_length=1)
 
 
+class Device(Model):
+    ieee: Address
+    field: str | None = Field(default=None, min_length=1)
+    lux_field: str | None = Field(default=None, min_length=1)
+    battery_field: str | None = Field(default=None, min_length=1)
+
+
+class Location(Model):
+    latitude: float = Field(ge=-90, le=90, strict=True)
+    longitude: float = Field(ge=-180, le=180, strict=True)
+
+
+class Fades(Model):
+    enter: Duration = 0
+    leave: Duration = 0
+    phase_change: Duration = 0
+
+
+class DaylightRule(Model):
+    sensor: Name | None = None
+    below_lux: Lux
+    max_age: Seconds = 300
+    hysteresis_lux: Lux = 10
+
+
 class Defaults(Model):
     timeout: Seconds = _DEFAULT_TIMEOUT_SECONDS
     override_timeout: Seconds = _DEFAULT_OVERRIDE_TIMEOUT_SECONDS
-    daylight: Lux = 150
+    manual_override: Literal["until_vacant"] | Seconds = "until_vacant"
+    daylight: Lux | DaylightRule = 150
+    transitions: Fades = Fades()
 
 
 class Scene(Model):
-    brightness: float = Field(gt=0, le=100)
-    kelvin: int = Field(ge=2000, le=6500)
+    brightness: Brightness
+    kelvin: Kelvin
+
+
+class Lamp(Model):
+    brightness: Brightness
+    kelvin: Kelvin | None = None
+    color: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$")] | None = None
+
+    @model_validator(mode="after")
+    def check_color(self) -> Self:
+        if self.kelvin is not None and self.color is not None:
+            raise ValueError("A lamp takes either kelvin or color")
+        return self
+
+
+class Unlit(Model):
+    power: Literal[False]
+
+    @field_validator("power", mode="before")
+    @classmethod
+    def check_off(cls, value: object) -> object:
+        if value is not False:
+            raise ValueError("An unlit lamp requires power: false")
+        return value
 
 
 class HueScene(Model):
     hue_scene_id: UUID
 
 
+type Lighting = Scene | HueScene | Annotated[dict[Name, Lamp | Unlit], Field(min_length=1)]
+
+
 class _WithSchedule(Model):
-    schedule: Annotated[dict[time, Name], Field(min_length=1)] | None = None
+    schedule: Annotated[dict[WallTime, Name], Field(min_length=1)] | None = None
 
     @field_validator("schedule", mode="before")
     @classmethod
     def check_schedule_keys(cls, value: object) -> object:
-        if isinstance(value, dict) and any(not isinstance(k, (str, time)) for k in value):
-            raise ValueError('Quote schedule times in YAML, for example "18:30"')
+        if isinstance(value, dict):
+            keys = [_wall_time(key) for key in value]
+            if len(set(keys)) != len(keys):
+                raise ValueError("Duplicate schedule time")
         return value
 
     @field_validator("schedule")
@@ -83,32 +174,52 @@ class _WithSchedule(Model):
 
 
 class Room(_WithSchedule):
-    sensors: Annotated[dict[Address, Sensor], Field(min_length=1)]
-    light: UUID | None = None
-    lights: Annotated[tuple[UUID, ...], Field(min_length=1)] | None = None
+    sensors: Annotated[dict[Address, Sensor], Field(default_factory=dict)]
+    motion: tuple[Name, ...] = ()
+    presence: tuple[Name, ...] = ()
+    light: LightRef | None = None
+    lights: Annotated[tuple[LightRef, ...], Field(min_length=1)] | None = None
     timeout: Seconds | None = None
+    vacant_after: Seconds | None = None
     override_timeout: Seconds | None = None
-    daylight: Lux | None = None
+    manual_override: Literal["until_vacant"] | Seconds | None = None
+    daylight: Lux | DaylightRule | None = None
+    transitions: Fades | None = None
+    scenes: Annotated[dict[Name, Name], Field(default_factory=dict)]
+    modes: Annotated[dict[Name, Name], Field(default_factory=dict)]
+    replace_schedule: bool = False
 
     @model_validator(mode="after")
-    def check_lights(self) -> Self:
+    def check_room(self) -> Self:
         if (self.light is None) == (self.lights is None):
             raise ValueError("Specify either light or lights for the room")
+        if self.timeout is not None and self.vacant_after is not None:
+            raise ValueError("Specify either timeout or vacant_after")
+        if self.replace_schedule and (not self.schedule or self.scenes):
+            raise ValueError("replace_schedule requires a schedule without phase overrides")
         return self
-
-    @property
-    def light_ids(self) -> tuple[UUID, ...]:
-        if self.light is not None:
-            return (self.light,)
-        assert self.lights is not None
-        return self.lights
 
 
 class Config(_WithSchedule):
     timezone: str
+    location: Location | None = None
     defaults: Defaults = Defaults()
     rooms: Annotated[dict[Name, Room], Field(min_length=1)]
-    scenes: Annotated[dict[Name, Scene | HueScene], Field(min_length=1)]
+    scenes: Annotated[dict[Name, Lighting], Field(min_length=1)]
+    devices: Annotated[dict[Name, Device], Field(default_factory=dict)]
+    lights: Annotated[dict[Name, UUID], Field(default_factory=dict)]
+    phases: Annotated[dict[Name, PhaseStart], Field(default_factory=dict)]
+
+    @field_validator("phases", mode="before")
+    @classmethod
+    def check_phases(cls, value: object) -> object:
+        if isinstance(value, dict):
+            starts = []
+            for start in value.values():
+                starts.append(start if start in ("sunrise", "sunset") else _wall_time(start))
+            if len(set(starts)) != len(starts):
+                raise ValueError("Duplicate phase start")
+        return value
 
     @model_validator(mode="after")
     def check_references(self) -> Self:
@@ -116,52 +227,160 @@ class Config(_WithSchedule):
             ZoneInfo(self.timezone)
         except (ValueError, ZoneInfoNotFoundError) as exc:
             raise ValueError(f"Unknown timezone {self.timezone}") from exc
-        self._check_scene_names("schedule", self.schedule)
+        solar = [start for start in self.phases.values() if isinstance(start, str)]
+        if solar and self.location is None:
+            raise ValueError("Solar phases require location.latitude and location.longitude")
+        if solar and len(solar) == len(self.phases) and not self.schedule:
+            raise ValueError("Include a fixed phase for days without sunrise or sunset")
+        if self.schedule:
+            self._check_scene_names("schedule", self.schedule)
+        for key, scene in self.scenes.items():
+            if isinstance(scene, dict) and not scene.keys() <= self.lights.keys():
+                raise ValueError(f"scenes.{key} contains unknown lights")
         sensors: set[str] = set()
         lights: set[UUID] = set()
         for name, room in self.rooms.items():
-            if room.schedule is None and self.schedule is None:
-                raise ValueError(f"rooms.{name} needs a schedule or a shared schedule")
-            self._check_scene_names(f"rooms.{name}.schedule", room.schedule)
-            if not sensors.isdisjoint(room.sensors):
-                raise ValueError("Each sensor and light must belong to a single room")
-            for light in room.light_ids:
+            self._check_room_plan(name, room)
+            assigned = self.sensors_for(name)
+            if not any(sensor.role != "daylight" for sensor in assigned.values()):
+                raise ValueError(f"rooms.{name} needs a motion or presence sensor")
+            if not sensors.isdisjoint(assigned):
+                raise ValueError("Each sensor must belong to a single room")
+            sensors.update(assigned)
+            for light in self.lights_for(name):
                 if light in lights:
-                    raise ValueError("Each sensor and light must belong to a single room")
+                    raise ValueError("Each light must belong to a single room")
                 lights.add(light)
-            sensors.update(room.sensors)
         return self
 
+    def sensors_for(self, name: str) -> dict[str, Sensor]:
+        room = self.rooms[name]
+        result = dict(room.sensors)
+        for role, aliases in (("motion", room.motion), ("presence", room.presence)):
+            for alias in aliases:
+                device = self._device(name, alias)
+                if device.ieee in result:
+                    raise ValueError(f"rooms.{name} repeats sensor {alias}")
+                result[device.ieee] = _sensor(device, role)
+        rule = room.daylight if room.daylight is not None else self.defaults.daylight
+        if isinstance(rule, DaylightRule) and rule.sensor:
+            device = self._device(name, rule.sensor)
+            result.setdefault(device.ieee, _sensor(device, "daylight"))
+        return result
+
+    def lights_for(self, name: str) -> tuple[UUID, ...]:
+        room = self.rooms[name]
+        refs = (room.light,) if room.light is not None else room.lights
+        assert refs is not None
+        result = []
+        for ref in refs:
+            if isinstance(ref, str) and ref in self.lights:
+                result.append(self.lights[ref])
+            else:
+                try:
+                    result.append(UUID(str(ref)))
+                except ValueError as exc:
+                    raise ValueError(f"rooms.{name} references unknown light {ref}") from exc
+        return tuple(result)
+
+    def supports_scene(self, room: str, scene: str) -> bool:
+        definition = self.scenes.get(scene)
+        if isinstance(definition, dict):
+            targets = [self.lights[key] for key in definition]
+            return sorted(targets) == sorted(self.lights_for(room))
+        return definition is not None
+
     def can_reload_plan_from(self, candidate: Self) -> bool:
-        """Whether the running service can adopt the candidate without rewiring rooms."""
-        return _setup(self) == _setup(candidate)
+        if self.timezone != candidate.timezone or self.lights != candidate.lights:
+            return False
+        if self.rooms.keys() != candidate.rooms.keys():
+            return False
+        return all(
+            self.sensors_for(room) == candidate.sensors_for(room)
+            and self.lights_for(room) == candidate.lights_for(room)
+            for room in self.rooms
+        )
 
     def policies(self) -> dict[str, Policy]:
-        return {name: self._policy(room) for name, room in self.rooms.items()}
+        return {name: self._policy(name, room) for name, room in self.rooms.items()}
 
-    def _check_scene_names(self, location: str, schedule: dict[time, str] | None) -> None:
-        if schedule is None:
-            return
+    def _device(self, name: str, alias: str) -> Device:
+        if alias not in self.devices:
+            raise ValueError(f"rooms.{name} references unknown sensor {alias}")
+        return self.devices[alias]
+
+    def _check_scene_names(self, location: str, schedule: dict[time, str]) -> None:
         unknown = set(schedule.values()) - self.scenes.keys()
         if unknown:
             raise ValueError(f"{location} references unknown scenes: {', '.join(sorted(unknown))}")
 
-    def _policy(self, room: Room) -> Policy:
-        schedule = room.schedule if room.schedule is not None else self.schedule
-        assert schedule is not None
+    def _check_room_plan(self, name: str, room: Room) -> None:
+        if room.schedule:
+            self._check_scene_names(f"rooms.{name}.schedule", room.schedule)
+        if room.scenes.keys() - self.phases.keys():
+            raise ValueError(f"rooms.{name}.scenes contains unknown phases")
+        plan = self._plan(room)
+        if not plan:
+            raise ValueError(f"rooms.{name} needs a schedule or a shared schedule")
+        for scene in (*plan.values(), *room.modes.values()):
+            if not self.supports_scene(name, scene):
+                raise ValueError(
+                    f"rooms.{name} needs an existing scene targeting this room: {scene}"
+                )
+
+    def _plan(self, room: Room) -> dict[PhaseStart, str]:
+        plan: dict[PhaseStart, str] = {}
+        if not room.replace_schedule:
+            for phase, start in self.phases.items():
+                plan[start] = room.scenes.get(phase, phase)
+            if self.schedule:
+                plan.update(self.schedule.items())
+        if room.schedule:
+            plan.update(room.schedule.items())
+        return plan
+
+    def _policy(self, name: str, room: Room) -> Policy:
+        plan = self._plan(room)
+        assigned = self.sensors_for(name)
+        manual = room.manual_override or self.defaults.manual_override
+        daylight = room.daylight if room.daylight is not None else self.defaults.daylight
+        ambient = Daylight()
+        if isinstance(daylight, DaylightRule):
+            source = self.devices[daylight.sensor].ieee if daylight.sensor else None
+            ambient = Daylight(source, daylight.max_age, daylight.hysteresis_lux)
+            daylight = daylight.below_lux
+        fades = self.defaults.transitions
+        if room.transitions is not None:
+            fades = fades.model_copy(update=room.transitions.model_dump(exclude_unset=True))
+        fixed = tuple(
+            sorted((start, scene) for start, scene in plan.items() if isinstance(start, time))
+        )
+        calendar = None
+        if len(fixed) != len(plan):
+            location = self.location
+            assert location is not None
+
+            @lru_cache(maxsize=3)
+            def daily(day: date) -> Schedule:
+                return _solar_schedule(day, self.timezone, location, plan)
+
+            calendar = daily
         return Policy(
-            sensors=frozenset(room.sensors),
+            sensors=frozenset(
+                address for address, sensor in assigned.items() if sensor.role != "daylight"
+            ),
             presence=frozenset(
-                address for address, sensor in room.sensors.items() if sensor.role == "presence"
+                address for address, sensor in assigned.items() if sensor.role == "presence"
             ),
-            vacancy_timeout_seconds=self.defaults.timeout if room.timeout is None else room.timeout,
-            scene_pause_seconds=(
-                self.defaults.override_timeout
-                if room.override_timeout is None
-                else room.override_timeout
-            ),
-            daylight=self.defaults.daylight if room.daylight is None else room.daylight,
-            schedule=tuple(sorted(schedule.items())),
+            vacancy_timeout_seconds=room.vacant_after or room.timeout or self.defaults.timeout,
+            scene_pause_seconds=room.override_timeout or self.defaults.override_timeout,
+            daylight=daylight,
+            schedule=fixed,
+            calendar=calendar,
+            ambient=ambient,
+            modes=tuple(room.modes.items()),
+            manual_seconds=None if manual == "until_vacant" else manual,
+            transitions=Transitions(fades.enter, fades.leave, fades.phase_change),
         )
 
 
@@ -187,7 +406,34 @@ def parse_config(source: str) -> Config:
     return Config.model_validate(yaml.load(source, Loader=ConfigLoader))
 
 
-def _setup(config: Config) -> dict[str, object]:
-    return config.model_dump(
-        exclude={"scenes": True, "schedule": True, "rooms": {"__all__": {"schedule"}}}
-    )
+def _wall_time(value: object) -> time:
+    if isinstance(value, time) and value.tzinfo is None:
+        return value
+    if isinstance(value, str):
+        result = time.fromisoformat(value)
+        if result.tzinfo is None:
+            return result
+    raise ValueError('Quote schedule times in YAML, for example "18:30", using local wall times')
+
+
+def _sensor(device: Device, role: str) -> Sensor:
+    return Sensor.model_validate({**device.model_dump(exclude={"ieee"}), "role": role})
+
+
+def _solar_schedule(
+    day: date, zone: str, location: Location, plan: dict[PhaseStart, str]
+) -> Schedule:
+    observer = Observer(location.latitude, location.longitude)
+    result = {}
+    for start, scene in plan.items():
+        if isinstance(start, time):
+            result[start] = scene
+            continue
+        event = sunrise if start == "sunrise" else sunset
+        try:
+            start_time = event(observer, date=day, tzinfo=ZoneInfo(zone)).time()
+            result[start_time.replace(microsecond=0)] = scene
+        except ValueError:
+            # At polar latitudes some days have no sunrise or sunset.
+            continue
+    return tuple(sorted(result.items()))

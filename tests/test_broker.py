@@ -15,7 +15,7 @@ import pytest
 from z2mify.testing import binary, numeric
 
 from circadia.config import Config, load
-from circadia.runtime import serve
+from circadia.runtime import discover, explain, serve
 
 
 @pytest.fixture
@@ -140,3 +140,46 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
     assert state["occupied"] is False
     assert state["vacancy_deadline"] is None
     assert state["override_until"] == state["automatic_scenes_paused_until"] is not None
+
+
+@pytest.mark.broker
+def test_diagnostics_read_the_broker_without_light_writes(
+    broker: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key, value in {
+        "HOST": "127.0.0.1",
+        "PORT": str(broker),
+        "USERNAME": "test",
+        "PASSWORD": "test",
+    }.items():
+        monkeypatch.setenv("MQTT_" + key, value)
+    config = load(Path("config/ambient.yaml"))
+    address = config.devices["eingang"].ieee
+
+    async def probe() -> dict[str, object]:
+        async with aiomqtt.Client("127.0.0.1", broker) as device:
+            data = [{"friendly_name": "door", "ieee_address": address, **PIR}]
+            await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
+            await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
+            result = await discover(include_hue=False)
+            assert result["devices"] == [
+                {
+                    "name": "door",
+                    "ieee": address,
+                    "available": None,
+                    "capabilities": ["occupancy", "illuminance"],
+                }
+            ]
+            topic = "circadia/rooms/wohnzimmer/state"
+            state = {"active_sensors": [address], "reason": "occupied", "scene": "hell"}
+            await device.publish(topic, json.dumps(state), qos=1, retain=True)
+            await device.publish("circadia/status", "online", qos=1, retain=True)
+            report = await explain(config, "wohnzimmer")
+            await device.publish("circadia/status", "offline", qos=1, retain=True)
+            with pytest.raises(ValueError, match="offline"):
+                await explain(config, "wohnzimmer")
+            return report
+
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        observed = runner.run(asyncio.wait_for(probe(), 15))
+    assert observed["active"] == ["eingang"] and observed["scene"] == "hell"

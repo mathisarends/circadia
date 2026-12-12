@@ -21,9 +21,10 @@ flowchart LR
 | Someone stays | Keeps the light on while a presence sensor detects them. With motion sensors only, each movement restarts the countdown. |
 | The schedule changes | Switches a lit, occupied room to the next scene. |
 | The room is empty | Turns the light off after a timeout. |
-| You change a light yourself | Keeps your choice. With presence sensors, automation resumes once the room has been empty for the timeout. With motion sensors only, it resumes when you send `clear_override` over MQTT. |
-| A sensor or the Zigbee bridge goes offline | Leaves the lights alone until the bridge and all of the room's sensors are back online. A light that is still on then gets a new countdown in a motion-only room. Presence sensors must first report that nobody is there. |
-| You light a room known to be empty | With presence sensors, turns it off after the room's timeout or `override_timeout`, whichever is longer. With motion sensors only, keeps it on until `clear_override`. |
+| You change a light yourself | Keeps your choice until the visit ends, including in a motion-only room. An optional duration limits the override. |
+| A sensor goes offline | Another online detector can still light the room. A missing presence sensor blocks automatic lights-out. |
+| The Zigbee bridge goes offline | Cancels shutdown timers. After recovery the room needs fresh evidence of vacancy from its presence sensors. |
+| You light a room known to be empty | Allows at least the longer of the vacancy timeout and `override_timeout` for the manual choice. |
 
 The rules live in one synchronous function, `decide` in [domain.py](circadia/domain.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
 
@@ -39,6 +40,20 @@ uv run circadia replay examples/hallway.jsonl
 ```
 
 This replays a hallway visit with simulated lights and a virtual clock. The light turns on when someone enters at 1 s, stays on when they move again at 12 s, and turns off 30 seconds later. Use `--start` to run it at another time of day, or [write your own recording](docs/replay.md).
+
+## Preview a day at home
+
+[The ambient example](config/ambient.yaml) uses named sensors, a different light recipe for each lamp, local sunset, and a movie mode. These commands work offline:
+
+```sh
+uv run circadia --config config/ambient.yaml check
+uv run circadia --config config/ambient.yaml plan wohnzimmer --date 2026-12-12
+uv run circadia --config config/ambient.yaml simulate wohnzimmer --motion --at 20:30 --lux 12
+uv run circadia --config config/ambient.yaml simulate wohnzimmer --presence --at 20:30 --mode movie --json
+uv run circadia --config config/ambient.yaml simulate flur --motion --at 23:30 --lux 4
+```
+
+The room schedule **extends** the shared plan. When migrating a room that used to replace the whole schedule, add `replace_schedule: true` to that room. Manual changes in motion-only rooms now expire automatically.
 
 ## Configure your rooms
 
@@ -63,7 +78,7 @@ rooms:
       "0x0000000000000001": {role: motion}
 ```
 
-Validate it with `uv run circadia --config path/to/rooms.yaml check`. Room schedules, native Hue scenes and live reload are covered in the [configuration guide](docs/configuration.md).
+Validate it with `uv run circadia --config path/to/rooms.yaml check`. Named devices, mode requests, room schedules, native Hue scenes and live reload are covered in the [configuration guide](docs/configuration.md).
 
 ## Run it
 
@@ -75,7 +90,7 @@ uv run --env-file .env circadia --config path/to/rooms.yaml run --simulate-light
 
 To control real lights, also set `HUE_BRIDGE_IP` and `HUE_APP_KEY` and drop `--simulate-lights`.
 
-For a full setup with Docker Compose, follow the [Raspberry Pi guide](docs/raspberry-pi.md). To read room states or send requests from another client, see the [MQTT reference](docs/mqtt.md).
+With the broker available, run `uv run --env-file .env circadia discover --hue` to list hardware and `uv run --env-file .env circadia --config path/to/rooms.yaml explain hallway` to inspect a running room. Both support `--json`. For a full setup with Docker Compose, follow the [Raspberry Pi guide](docs/raspberry-pi.md). To read room states or send requests from another client, see the [MQTT reference](docs/mqtt.md).
 
 > [!NOTE]
 > Manual-change detection and response times still need to be verified on physical lights.

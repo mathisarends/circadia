@@ -2,9 +2,10 @@ user circadia
 topic read zigbee2mqtt/#
 # z2mify waits for its own echo on connect and before checking room deadlines.
 topic readwrite z2mify/sync/circadia-zigbee
+topic readwrite z2mify/sync/circadia-discover
 topic read circadia/rooms/+/intent
-topic write circadia/rooms/+/state
-topic write circadia/status
+topic readwrite circadia/rooms/+/state
+topic readwrite circadia/status
 
 user zigbee2mqtt
 topic readwrite zigbee2mqtt/#

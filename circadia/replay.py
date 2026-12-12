@@ -2,20 +2,32 @@
 
 import asyncio
 import json
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, time
 from pathlib import Path
+from typing import TypedDict
 from zoneinfo import ZoneInfo
 
 from z2mify import Decoder
 
-from circadia.adapters.encoding import encode
+from circadia.adapters.encoding import CommandPayload, command_payload, encode
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.room_api import RequestDecoder
 from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import ZigbeeSensors
 from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
-from circadia.domain import Event, ManualLightChangeEvent, TickEvent
+from circadia.domain import (
+    Event,
+    ManualLightChangeEvent,
+    ModeEvent,
+    SensorAvailabilityEvent,
+    SensorReportEvent,
+    TickEvent,
+    ZigbeeBridgeAvailabilityEvent,
+    active_scene,
+    reason,
+)
 from circadia.simulation import (
     NoPublisher,
     RecordingLights,
@@ -24,6 +36,89 @@ from circadia.simulation import (
     read_trace,
 )
 from circadia.wiring import assemble
+
+
+@dataclass(frozen=True)
+class Visit:
+    day: date
+    at: time
+    lux: float | None
+    mode: str | None
+    presence: bool
+
+
+class _Plan(TypedDict):
+    room: str
+    date: str
+    timezone: str
+    schedule: dict[str, str]
+    modes: dict[str, str]
+    vacant_after_seconds: float
+    daylight_lux: float
+    transitions: dict[str, float]
+
+
+class _Arrival(TypedDict):
+    room: str
+    at: str
+    mode: str | None
+    target: str
+    reason: str
+    lux: float | None
+    threshold_lux: float
+    commands: list[tuple[str, CommandPayload]]
+
+
+def plan(config: Config, room: str, day: date) -> _Plan:
+    policy = config.policies()[room]
+    schedule = {
+        start.isoformat(timespec="seconds"): scene for start, scene in policy.schedule_on(day)
+    }
+    return {
+        "room": room,
+        "date": day.isoformat(),
+        "timezone": config.timezone,
+        "schedule": schedule,
+        "modes": dict(policy.modes),
+        "vacant_after_seconds": policy.vacancy_timeout_seconds,
+        "daylight_lux": policy.daylight,
+        "transitions": asdict(policy.transitions),
+    }
+
+
+async def simulate(config: Config, room: str, visit: Visit) -> _Arrival:
+    policy = config.policies()[room]
+    zone = ZoneInfo(config.timezone)
+    start = datetime.combine(visit.day, visit.at, tzinfo=zone)
+    clock = VirtualClock(start, zone)
+    lights = RecordingLights()
+    engine = Engine({room: policy}, clock, lights, NoPublisher(), _SilentJournal())
+    sensors = policy.presence if visit.presence else policy.sensors - policy.presence
+    if not sensors:
+        raise ValueError(f"No {'presence' if visit.presence else 'motion'} sensor in {room}")
+    sensor = min(sensors)
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(True))
+    for address in config.sensors_for(room):
+        await engine.handle(room, SensorAvailabilityEvent(address, True))
+    if visit.mode is not None:
+        if visit.mode not in config.rooms[room].modes:
+            raise ValueError(f"Unknown mode {visit.mode} in {room}")
+        await engine.handle(room, ModeEvent(visit.mode))
+    if visit.lux is not None:
+        source = policy.ambient.sensor or sensor
+        await engine.handle(room, SensorReportEvent(source, None, visit.lux))
+    await engine.handle(room, SensorReportEvent(sensor, True))
+    state = engine.states[room]
+    return {
+        "room": room,
+        "at": start.isoformat(),
+        "mode": visit.mode,
+        "target": active_scene(policy, state, start),
+        "reason": reason(policy, state, 0),
+        "lux": state.lux,
+        "threshold_lux": policy.daylight,
+        "commands": [(name, command_payload(cmd)) for name, cmd in lights.commands],
+    }
 
 
 async def replay(config: Config, path: Path, start: datetime) -> None:
@@ -51,6 +146,11 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                 raise ValueError(f"{location}: {exc}") from exc
         await engine.broadcast(TickEvent())
     print(encode({"elapsed": clock.seconds, "commands": lights.commands}))
+
+
+class _SilentJournal:
+    def record(self, kind: str, room: str, **fields: object) -> None:
+        """A single visit returns a structured decision directly."""
 
 
 class _TraceWorld:

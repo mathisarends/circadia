@@ -1,19 +1,32 @@
 import dataclasses
 import json
 from collections.abc import Mapping
-from typing import Literal
+from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
 
-from circadia.domain import ApplyScene, TurnOff
+from circadia.domain import ApplyScene, LightCommand, TurnOff
+
+
+class CommandPayload(TypedDict):
+    action: str
+    scene: str | None
+    transition_seconds: NotRequired[float]
+
+
+def command_payload(command: LightCommand) -> CommandPayload:
+    payload: CommandPayload = {"action": "turn_off", "scene": None}
+    if isinstance(command, ApplyScene):
+        payload.update(action="apply_scene", scene=command.scene)
+    if command.transition_seconds:
+        payload["transition_seconds"] = command.transition_seconds
+    return payload
 
 
 def encode(obj: object) -> str:
     def normalize(value: object) -> object:
-        if isinstance(value, ApplyScene):
-            value = _ApplyScenePayload(scene=value.scene)
-        elif isinstance(value, TurnOff):
-            value = _TurnOffPayload()
+        if isinstance(value, ApplyScene | TurnOff):
+            return command_payload(value)
         if isinstance(value, BaseModel):
             return value.model_dump(mode="json")
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
@@ -25,13 +38,3 @@ def encode(obj: object) -> str:
         raise TypeError(type(value).__name__)
 
     return json.dumps(obj, default=normalize, allow_nan=False, separators=(",", ":"))
-
-
-class _ApplyScenePayload(BaseModel):
-    action: Literal["apply_scene"] = "apply_scene"
-    scene: str
-
-
-class _TurnOffPayload(BaseModel):
-    action: Literal["turn_off"] = "turn_off"
-    scene: None = None

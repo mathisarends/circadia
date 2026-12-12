@@ -29,7 +29,7 @@ rooms:
 A few things to know:
 
 - Identify sensors by their IEEE address, in lowercase and in quotes. You can rename devices in Zigbee2MQTT without touching this file.
-- `role` is `motion` or `presence`. Circadia reads the device's `occupancy` or `presence`, light level and battery using the properties Zigbee2MQTT exposes. This includes declared binary values such as `"ON"` and `"OFF"`.
+- `role` is `motion`, `presence` or `daylight`. Circadia reads the device's `occupancy` or `presence`, light level and battery using the properties Zigbee2MQTT exposes. This includes declared binary values such as `"ON"` and `"OFF"`.
 - To select a specific payload key, set `field`, `lux_field` or `battery_field`. For example, `field: occupancy_left` selects that endpoint's motion reading. An unlisted activity key must carry a JSON boolean. Without a configured key or a matching activity reading, Circadia logs `sensor_without_capability`.
 - Each sensor and each light can only belong to one room.
 
@@ -42,9 +42,54 @@ uv run circadia --config path/to/rooms.yaml replay examples/hallway.jsonl
 
 The example recording uses the hallway sensor address from the bundled configuration. Adapt it if you changed that address.
 
+## Configure the atmosphere
+
+[The full ambient example](../config/ambient.yaml) uses the following sections. Both examples use placeholder IDs. Change the coordinates to your own location for solar times.
+
+- `devices` maps short names to a quoted IEEE address and optional `field`, `lux_field` or `battery_field`. Use the names in room `motion` and `presence` lists. A dedicated lux sensor can appear only in `daylight.sensor`. Each room needs at least one motion or presence sensor.
+- `lights` maps short names to Hue light UUIDs. Put the names under the room's `light` or `lights`. Direct UUIDs and the original `sensors` mapping still work.
+- `phases` maps names to local wall times, `sunrise` or `sunset`. Solar times are calculated for each local date using `location.latitude`, `location.longitude` and `timezone`. Include a fixed start so days without a solar event have a fallback.
+- `rooms.<room>.scenes` chooses a scene for each phase. An omitted phase uses the scene with the same name. The shared `schedule` adds or overrides fixed times, followed by the room's `schedule`. The last applicable scene carries across midnight.
+- `modes` maps a room mode to a scene. A client can send a [mode intent](mqtt.md) from a media player, workstation or bedtime routine. A manual choice wins. Otherwise an occupied room with a mode uses that scene even in daylight. Clearing the mode restores the time-based plan. Mode names have no built-in sensors or integrations.
+- Scene values may be shared brightness and Kelvin, a native Hue scene, or a mapping of every light in a room to its settings. Each lit lamp takes brightness in percent and optionally Kelvin or a quoted hex color. Use `{power: false}` to keep a lamp off. Name every target once to avoid leaving a lamp in the previous scene.
+- `transitions` accepts `enter`, `phase_change` and `leave`. Room settings inherit unspecified defaults. These are fade durations, so an entrance command is sent immediately. The bridge performs the fade. A fresh entry can interrupt a fade-out. Durations default to zero.
+- Use numeric seconds or a string such as `200ms`, `8s`, `2m` or `1h`. A room's `vacant_after` is an alternative spelling of `timeout`. The vacancy countdown begins after the last motion in a motion-only room, or once all configured presence sensors have reported clear. A positive report cancels a pending switch-off.
+- `manual_override` defaults to `until_vacant`. A duration like `30m` also limits the choice while occupied. A separate `override_timeout` controls the MQTT pause and the minimum grace period for a light chosen in an empty room. Use `clear_override` to resume early.
+
+### Daylight and failures
+
+A numeric `daylight` is the entry threshold in lux. For more control, use a mapping:
+
+```yaml
+daylight:
+  sensor: fenster
+  below_lux: 100
+  max_age: 5m
+  hysteresis_lux: 15
+```
+
+With this rule, a reading below 100 lx counts as dark. Once dark, the sensor must reach 115 lx to count as bright. A mapping defaults to 10 lx of hysteresis. A numeric threshold uses zero hysteresis. Both default to a five-minute maximum age. Without a selected sensor, eligible room sensors supply the light level.
+
+Readings while the lamps are lit or fading out remain visible as raw telemetry. They never block a later entrance. If the daylight reading is missing or too old, the room favors providing light. Increasing daylight alone never turns off an occupied room. Fresh activity and lux can be delivered separately. Invalid fields are logged independently.
+
+Use the supplied Zigbee2MQTT settings with `advanced.cache_state: false` and `cache_state_send_on_startup: false`. A full cached payload can repeat old movement as if it were new. Retained sensor reports are ignored. When availability is disabled a live reading provides evidence that its sender is online. An explicit offline state wins. An unavailable presence detector can keep lights on until fresh vacancy reports arrive.
+
+### Inspect and edit
+
+```sh
+uv run --env-file .env circadia discover --hue --json
+uv run circadia --config config/ambient.yaml plan wohnzimmer --date 2026-12-12 --json
+uv run circadia --config config/ambient.yaml simulate wohnzimmer --at 20:00 --motion --lux 14
+uv run circadia --config config/ambient.yaml simulate wohnzimmer --at 21:00 --presence --mode movie
+uv run --env-file .env circadia --config config/ambient.yaml explain wohnzimmer --json
+uv run circadia schema
+```
+
+`discover` reads Zigbee devices and optionally Hue lights and scenes. `plan` and `simulate` work offline. The simulation assumes online sensors and a new visit. Use [replay](replay.md) for a sequence. `explain` reads the service status and retained room state, then uses your local plan to show the next scheduled change. Use the same configuration as the service. Add `--json` to get structured reports. The [JSON Schema](../config/circadia.schema.json) enables editor completion. Run `check` as well for cross-references, room membership and duplicate times.
+
 ## Use an existing Hue scene
 
-Put the Hue scene UUID in `hue_scene_id`. An external agent can edit this YAML directly. A room's `schedule` replaces the shared schedule for that room. Add the scene and room schedule to the existing sections as shown below.
+Put the Hue scene UUID in `hue_scene_id`. An external agent can edit this YAML directly. A room’s `schedule` extends the shared schedule by default. To discard all shared times and phases, explicitly set `replace_schedule: true` and supply a complete room schedule. Add the scene and room schedule to the existing sections as shown below.
 
 ```yaml
 scenes:
@@ -61,6 +106,6 @@ rooms:
 
 Keep the room's sensor and light assignments in the same room entry. For multiple lights, supply their Hue light UUIDs as a `lights` list in place of `light`. The scene's targets must belong to that room.
 
-While `circadia run` is active, it checks the file about once a second. Changes to scenes and schedules are validated together and take effect on the next automatic decision. A manual selection has priority. The service logs `config_reloaded` on success or `config_reload_rejected` when it keeps the last valid plan. Changes to room devices, timeouts, thresholds or timezone require a restart.
+While `circadia run` is active, it checks the file about once a second. Changes to scenes, modes, schedules, transitions, thresholds and durations are validated together and take effect on the next automatic decision. A running timer keeps its original deadline. A manual selection has priority. The service logs `config_reloaded` on success or `config_reload_rejected` when it keeps the last valid plan. Changes to the timezone, assigned hardware or sensor bindings require a restart.
 
 Publish updates by replacing the file atomically where possible. If Docker bind-mounts the configuration as an individual file, mount its directory for atomic replacement to be visible inside the container.

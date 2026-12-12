@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./circadia.schema.json
 timezone: Europe/Berlin
 defaults:
   timeout: 120

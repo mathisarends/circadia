@@ -8,11 +8,13 @@ from circadia.domain import (
     ApplyScene,
     Event,
     LightCommand,
+    ModeEvent,
     Policy,
     State,
     TickEvent,
     TurnOff,
     decide,
+    reason,
 )
 
 type Delivery = tuple[str, Event]
@@ -64,9 +66,17 @@ class Engine:
         self._journal = journal
         self._locks = {room: asyncio.Lock() for room in policies}
         self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
+        self._changed_daylight: set[str] = set()
+
+    def policy(self, room: str) -> Policy:
+        return self._policies[room]
 
     def update_policies(self, policies: Mapping[str, Policy], *, changed_scenes: Set[str]) -> None:
         """Use the new plan on subsequent events, with the current room state."""
+        for room, candidate in policies.items():
+            current = self._policies[room]
+            if current.ambient != candidate.ambient or current.daylight != candidate.daylight:
+                self._changed_daylight.add(room)
         self._policies = policies
         for pending in self._changed_scenes.values():
             pending.update(changed_scenes)
@@ -75,7 +85,7 @@ class Engine:
         async with self._locks[room]:
             old = self.states[room]
             now = self._clock.elapsed()
-            local = self._clock.local().time()
+            local = self._clock.local()
             pending = self._changed_scenes[room]
             state = old
             if old.schedule_scene_at_last_write in pending or old.applied_scene in pending:
@@ -83,8 +93,13 @@ class Engine:
             if old.requested_scene is not None and old.requested_scene.scene in pending:
                 state = replace(state, scene_override="manual")
             pending.clear()
-            state, command = decide(self._policies[room], state, event, now, local)
+            policy = self._policies[room]
+            if room in self._changed_daylight:
+                state = _recheck_daylight(policy, state)
+                self._changed_daylight.remove(room)
+            state, command = decide(policy, state, event, now, local)
             if command is not None:
+                command = _with_transition(command, policy, state, event)
                 state = await self._write_light(room, state, command, now)
             if state != old:
                 self.states[room] = state
@@ -94,6 +109,7 @@ class Engine:
                     event_type=type(event).__name__,
                     event=event,
                     elapsed=now,
+                    reason=reason(policy, state, now),
                     state=state,
                 )
                 await self._publisher.publish(room, state)
@@ -126,12 +142,23 @@ class Engine:
         if isinstance(command, ApplyScene):
             return replace(
                 state,
+                context=replace(state.context, fading_until=None),
                 light_on=True if power is None else power,
                 applied_scene=command.scene,
                 automatic_scene_retry_at=None,
                 scene_override="manual" if state.requested_scene else state.scene_override,
             )
-        return replace(state, light_on=False, applied_scene=None, automatic_scene_retry_at=None)
+        until = (
+            self._clock.elapsed() + command.transition_seconds
+            if command.transition_seconds
+            else None
+        )
+        return replace(
+            state.with_context(fading_until=until, ambient=None),
+            light_on=False,
+            applied_scene=None,
+            automatic_scene_retry_at=None,
+        )
 
 
 class RoomInbox:
@@ -175,3 +202,21 @@ class RoomInbox:
                 await self._engine.handle(room, event)
             finally:
                 self._busy.discard(room)
+
+
+def _recheck_daylight(policy: Policy, state: State) -> State:
+    ambient = state.context.ambient
+    if ambient is None or policy.ambient.sensor not in (None, ambient.sensor):
+        return state.with_context(ambient=None, lux=None)
+    return state.with_context(ambient=replace(ambient, dark=ambient.lux < policy.daylight))
+
+
+def _with_transition(
+    command: LightCommand, policy: Policy, state: State, event: Event
+) -> LightCommand:
+    fades = policy.transitions
+    if isinstance(command, TurnOff):
+        return TurnOff(fades.leave_seconds)
+    if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
+        return ApplyScene(command.scene, fades.phase_seconds)
+    return ApplyScene(command.scene, fades.enter_seconds)

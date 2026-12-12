@@ -162,6 +162,7 @@ async def test_exposed_properties_and_binary_values_are_decoded(fake: FakeZ2M) -
     assert rooms.reports() == [
         ("kitchen", SensorReportEvent(KITCHEN, True, 0, 42)),
         ("kitchen", SensorReportEvent(KITCHEN, False)),
+        ("kitchen", SensorReportEvent(KITCHEN, None, 1)),
     ]
     assert rooms.notes == [("invalid_payload", "kitchen")]
 
@@ -251,6 +252,27 @@ async def test_after_a_reconnect_the_sensors_count_once_the_broker_has_resynced(
     ]
 
 
+async def test_live_entry_during_replay_is_delivered_after_the_marker(
+    fake: FakeZ2M, markers: asyncio.Queue[bytes]
+) -> None:
+    rooms = Rooms()
+    async with following(fake, rooms):
+        fake.publish(SYNC, await markers.get())
+        await fake.settle()
+        await fake.drop_connections()
+        marker = await markers.get()
+        fake.publish("zigbee2mqtt/pir", b'{"occupancy":true,"battery":null}')
+        await fake.settle()
+        assert not rooms.reports()
+        fake.publish(SYNC, marker)
+        await rooms.until(lambda: bool(rooms.reports()))
+        assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True))]
+        assert (
+            rooms.deliveries.index(("hallway", ZigbeeBridgeAvailabilityEvent(True)))
+            < len(rooms.deliveries) - 1
+        )
+
+
 async def test_a_bridge_that_stopped_during_the_outage_stays_offline(fake: FakeZ2M) -> None:
     rooms = Rooms()
     async with connected(fake, rooms) as z2m:
@@ -300,7 +322,7 @@ async def test_a_renamed_sensor_reports_until_it_is_removed(fake: FakeZ2M) -> No
         (b'{"occupancy":"false"}', True),
         (b'{"occupancy":null}', True),
         (b'{"illuminance":-1}', True),
-        (b'{"illuminance":false,"occupancy":true}', True),
+        (b'{"occupancy":1}', True),
         (b'{"battery":null}', True),
         (b'{"battery":-0.1}', True),
         (b'{"battery":100.1}', True),
@@ -318,6 +340,17 @@ async def test_invalid_readings_are_skipped(fake: FakeZ2M, payload: bytes, noted
         await fake.settle()
     assert rooms.reports() == []
     assert rooms.notes == ([("invalid_payload", "hallway")] if noted else [])
+
+
+@pytest.mark.parametrize("invalid", [{"illuminance": False}, {"battery": None}])
+async def test_invalid_optional_field_preserves_movement(
+    fake: FakeZ2M, invalid: dict[str, object]
+) -> None:
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        await fake.report("pir", {"occupancy": True, **invalid})
+    assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True))]
+    assert rooms.notes == [("invalid_payload", "hallway")]
 
 
 async def test_unrelated_traffic_cannot_starve_deadlines(fake: FakeZ2M) -> None:
