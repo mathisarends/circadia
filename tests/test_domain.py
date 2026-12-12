@@ -58,6 +58,18 @@ def test_state_keeps_its_own_read_only_sensor_snapshot() -> None:
         battery_view["pir"] = 20.0
 
 
+@pytest.mark.parametrize("source", ["a", "b"])
+def test_older_lux_cannot_replace_the_latest_room_reading_on_entry(source: str) -> None:
+    state, _ = step(READY, SensorReportEvent("a", None, 500), 10)
+    delayed = SensorReportEvent(source, True, 5, lux_age_seconds=8)
+    state, command = step(state, delayed, 12)
+    assert state.occupied and command is None
+    assert state.context.ambient and state.context.ambient.sensor == "a"
+    assert state.context.ambient.lux == 500 and state.context.ambient.at == 10
+    state, command = step(state, SensorReportEvent(source, True, 5), 13)
+    assert command == ApplyScene("day")
+
+
 def test_motion_on_while_presence_unknown_cannot_time_out() -> None:
     state, command = step(READY, SensorReportEvent("pir", True, 40))
     assert command == ApplyScene("day")

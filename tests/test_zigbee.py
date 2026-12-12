@@ -182,6 +182,60 @@ async def test_delayed_lux_keeps_its_age_across_partial_reports(field: str | Non
     ]
 
 
+async def test_partial_reports_do_not_advance_the_motion_timestamp() -> None:
+    fake = FakeZ2M(cache_state=False)
+    fake.add_device("pir", ieee=PIR, exposes=[binary("occupancy"), numeric("battery")])
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        await fake.report("pir", {"occupancy": False, "last_seen": "2026-01-01T10:00:02Z"})
+        await fake.report("pir", {"battery": 75, "last_seen": "2026-01-01T10:00:04Z"})
+        await fake.report("pir", {"occupancy": True, "last_seen": "2026-01-01T10:00:01Z"})
+        await fake.report("pir", {"occupancy": True, "last_seen": "2026-01-01T10:00:03Z"})
+    assert rooms.reports() == [
+        ("hallway", SensorReportEvent(PIR, False)),
+        ("hallway", SensorReportEvent(PIR, None, battery=75)),
+        ("hallway", SensorReportEvent(PIR, True)),
+    ]
+
+
+@pytest.mark.parametrize("field", [None, "occupied_right"])
+@pytest.mark.parametrize("present", [True, False])
+async def test_older_presence_cannot_reverse_a_newer_report(
+    field: str | None, present: bool
+) -> None:
+    fake = FakeZ2M(cache_state=False)
+    fake.add_device(
+        "desk", ieee=DESK, exposes=[binary("presence"), numeric("illuminance"), numeric("battery")]
+    )
+    sensor = Sensor(role="presence", field=field)
+    study = CONFIG.rooms["study"].model_copy(update={"sensors": {DESK: sensor}})
+    config = CONFIG.model_copy(update={"rooms": {"study": study}})
+    rooms = Rooms()
+    now = datetime(2026, 12, 12, 12, 8, tzinfo=UTC)
+    z2m = fake.client(clock=lambda: now)
+    sensors = ZigbeeSensors(config, rooms.deliver, rooms, z2m)
+    z2m.on(None, sensors.handle)
+    key = field or "presence"
+    async with asyncio.timeout(5), z2m:
+        await fake.report("desk", {key: present, "last_seen": "2026-12-12T12:07:58Z"})
+        await fake.report(
+            "desk",
+            {
+                key: not present,
+                "illuminance": 24,
+                "battery": 71,
+                "last_seen": "2026-12-12T12:07:56Z",
+            },
+        )
+        await fake.report("desk", {key: not present, "last_seen": "2026-12-12T12:07:57Z"})
+        await fake.report("desk", {key: not present, "last_seen": "2026-12-12T12:08:00Z"})
+    assert rooms.reports() == [
+        ("study", SensorReportEvent(DESK, present)),
+        ("study", SensorReportEvent(DESK, None, 24, 71, lux_age_seconds=4)),
+        ("study", SensorReportEvent(DESK, not present)),
+    ]
+
+
 async def test_exposed_properties_and_binary_values_are_decoded(fake: FakeZ2M) -> None:
     presence = binary("presence", value_on="ON", value_off="OFF")
     fake.add_device(

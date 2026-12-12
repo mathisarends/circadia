@@ -540,11 +540,15 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
     at = now - report.lux_age_seconds
     previous = state.context.ambient
     threshold = policy.daylight
-    if previous is not None and previous.sensor == report.sensor:
-        if at < previous.at:
-            return state
-        if previous.dark and at - previous.at <= policy.ambient.max_age_seconds:
-            threshold += policy.ambient.hysteresis_lux
+    if previous is not None and at < previous.at:
+        return state
+    if (
+        previous is not None
+        and previous.sensor == report.sensor
+        and previous.dark
+        and at - previous.at <= policy.ambient.max_age_seconds
+    ):
+        threshold += policy.ambient.hysteresis_lux
     return state.with_context(ambient=AmbientReading(report.sensor, lux, at, lux < threshold))
 
 
