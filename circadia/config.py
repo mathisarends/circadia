@@ -366,6 +366,7 @@ class Config(_WithSchedule):
 
             calendar = daily
         return Policy(
+            lights=tuple(map(str, self.lights_for(name))),
             sensors=frozenset(
                 address for address, sensor in assigned.items() if sensor.role != "daylight"
             ),

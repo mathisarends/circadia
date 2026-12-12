@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -45,6 +46,74 @@ async def occupied() -> tuple[Engine, VirtualClock, RecordingLights]:
         await engine.handle(ROOM, SensorAvailabilityEvent(sensor, True))
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     return engine, clock, lamps
+
+
+async def test_adjusted_lamp_survives_phase_and_recovery_then_releases_on_vacancy() -> None:
+    engine, clock, lamps = await occupied()
+    protected = frozenset({FLOOR})
+    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})))
+    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"color"})))
+    clock.seconds = 5 * 3600
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, ApplyScene("orientierung", 900, protected))
+    payload = state_payload(
+        engine.states[ROOM],
+        policy=engine.policy(ROOM),
+        zigbee_is_ready=True,
+        observed=clock.local(),
+        elapsed=clock.seconds,
+    )
+    assert not payload["manual_override"] and payload["reason"] == "manual_lights"
+    assert payload["manual_lights"] == {
+        FLOOR: {
+            "properties": ["brightness", "color"],
+            "until": None,
+            "release": "vacancy or clear_override",
+        }
+    }
+    for light in (FLOOR, TV):
+        await engine.handle(ROOM, LightAvailabilityEvent(light, False))
+        await engine.handle(ROOM, LightAvailabilityEvent(light, True))
+    clock.seconds += 1
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, ApplyScene("orientierung", 0.2, protected, protected))
+    for sensor in (TABLE, SOFA):
+        await engine.handle(ROOM, SensorReportEvent(sensor, False))
+    clock.seconds += 300
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, TurnOff(8))
+    assert not engine.states[ROOM].context.holds
+    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    assert lamps.commands[-1] == (ROOM, ApplyScene("orientierung", 0.2))
+
+
+async def test_local_holds_expire_independently_and_resume_reapplies_the_scene() -> None:
+    engine, clock, lamps = await occupied()
+    policy = replace(engine.policy(ROOM), manual_seconds=30)
+    engine.update_policies({ROOM: policy}, changed_scenes=set())
+    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})))
+    clock.seconds = 10
+    await engine.handle(ROOM, ManualLightChangeEvent(True, TV, frozenset({"power"})))
+    await engine.handle(ROOM, TickEvent())
+    assert len(lamps.commands) == 1
+    clock.seconds = 30
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, ApplyScene("abendrot", 900, frozenset({TV})))
+    await engine.handle(ROOM, ResumeAutomaticScenesEvent())
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, ApplyScene("abendrot", 0.2))
+
+
+async def test_explicit_room_scene_and_whole_room_off_replace_per_lamp_choices() -> None:
+    engine, _, lamps = await occupied()
+    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"power"})))
+    await engine.handle(ROOM, SceneRequestedEvent("hell"))
+    assert lamps.commands[-1] == (ROOM, ApplyScene("hell", 0.2))
+    assert engine.states[ROOM].manual_override and not engine.states[ROOM].context.holds
+    await engine.handle(ROOM, ManualLightChangeEvent(False, TV, frozenset({"power"})))
+    await engine.handle(ROOM, ModeEvent("movie"))
+    assert engine.states[ROOM].scene_override == "manual_off"
+    assert len(lamps.commands) == 2
 
 
 async def test_manual_brightness_and_smart_off_survive_activity_until_everyone_leaves() -> None:

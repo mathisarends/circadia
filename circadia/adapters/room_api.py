@@ -22,6 +22,12 @@ from circadia.domain import (
 )
 
 
+class _ManualLamp(TypedDict):
+    properties: list[str]
+    until: str | None
+    release: str
+
+
 class StatePayload(TypedDict):
     observed_at: str
     occupied: bool | None
@@ -42,6 +48,7 @@ class StatePayload(TypedDict):
     reason: str
     mode: str | None
     manual_until: str | None
+    manual_lights: dict[str, _ManualLamp]
     fading_until: str | None
     ambient_lux: float | None
     ambient_at: str | None
@@ -104,6 +111,16 @@ def state_payload(
         "reason": reason(policy, state, elapsed),
         "mode": state.context.mode,
         "manual_until": wall_time(state.context.manual_until),
+        "manual_lights": {
+            hold.light: {
+                "properties": sorted(hold.properties),
+                "until": wall_time(hold.until),
+                "release": "vacancy or clear_override"
+                if hold.until is None
+                else "expiry, vacancy or clear_override",
+            }
+            for hold in state.context.holds
+        },
         "unreachable_lights": sorted(state.context.unreachable_lights),
         "reconcile_at": wall_time(state.context.recovery.at if state.context.recovery else None),
         "fading_until": wall_time(state.context.fading_until),

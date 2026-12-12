@@ -52,6 +52,9 @@ async def explain(config: Config, room: str) -> dict[str, object]:
         ),
         "threshold_lux": policy.daylight,
         **state,
+        "manual_lights": {
+            lights.get(key, key): detail for key, detail in state.get("manual_lights", {}).items()
+        },
         "unreachable_lights": [lights.get(key, key) for key in state.get("unreachable_lights", [])],
     }
 

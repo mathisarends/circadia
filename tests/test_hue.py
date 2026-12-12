@@ -71,7 +71,11 @@ async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
         assert not reports
         await events.dispatch(LightEvent.model_validate({"id": lamp, **manual}))
         # The TV light is still on when only the floor lamp is switched off.
-        assert reports == [ManualLightChangeEvent(True)]
+        prop = "brightness" if "dimming" in manual else "power"
+        assert reports == [ManualLightChangeEvent(True, lamp, frozenset({prop}))]
+        writes.clear()
+        await lights.apply("wohnzimmer", ApplyScene("hell", protected=frozenset({lamp})))
+        assert set(writes) == {ceiling, str(config.lights["tv_licht"])}
         if "dimming" in manual:
             writes.clear()
             await lights.apply("wohnzimmer", RestoreManual(frozenset({lamp})))
@@ -134,6 +138,7 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
     link = "00000000-0000-4000-8000-000000000051"
     clock = virtual_clock()
     status = "connected"
+    brightness = 45
     reports: list[tuple[str, ManualLightChangeEvent | LightAvailabilityEvent]] = []
     events = EventBus()
     connection = StreamConnection()
@@ -152,6 +157,7 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
                         "owner": device,
                         "metadata": {"name": str(index)},
                         "on": {"on": str(key) == lamp},
+                        "dimming": {"brightness": brightness},
                     }
                 )
         else:
@@ -170,9 +176,15 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
         lights = HueLights(hue, config, clock)
         await lights.start(observe)
         assert reports == []
+        await connection.closed()
+        brightness = 70
+        await connection.opened()
+        assert reports == [(room, ManualLightChangeEvent(True, lamp, frozenset({"brightness"})))]
+        reports.clear()
         off = LightEvent.model_validate({"id": lamp, "on": {"on": False}})
         await events.dispatch(off)
-        assert reports == [(room, ManualLightChangeEvent(False))]
+        off_change = ManualLightChangeEvent(False, lamp, frozenset({"power"}))
+        assert reports == [(room, off_change)]
         reports.clear()
         for value in ("connectivity_issue", "connectivity_issue", "connected", "connected"):
             event = ZigbeeConnectivityEvent.model_validate({"id": link, "status": value})
@@ -184,11 +196,11 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
         ]
         clock.seconds += 2
         await events.dispatch(off)
-        assert reports[-1] == (room, ManualLightChangeEvent(False))
+        assert reports[-1] == (room, off_change)
         reports.clear()
         await connection.closed()
         await connection.opened()
-        assert reports == [(room, ManualLightChangeEvent(True))]
+        assert reports == [(room, ManualLightChangeEvent(True, lamp, frozenset({"power"})))]
         for value in ("connectivity_issue", "connected"):
             status = value
             await connection.closed()
@@ -278,7 +290,8 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
             await callbacks[0](
                 LightEvent.model_validate({"id": light, "dimming": {"brightness": brightness}})
             )
-        assert changes == [("hallway", ManualLightChangeEvent(True))]
+        dim = ManualLightChangeEvent(True, light, frozenset({"brightness"}))
+        assert changes == [("hallway", dim)]
         await lights.apply("hallway", TurnOff())
         assert json.loads(writes[1])["on"] == {"on": False}
         off_update = LightEvent.model_validate({"id": light, "on": {"on": False}})
@@ -288,12 +301,12 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
                 {"id": light, "on": {"on": False}, "dimming": {"brightness": 42}}
             )
         )
-        assert changes == [("hallway", ManualLightChangeEvent(True))]
+        assert changes == [("hallway", dim)]
         clock.seconds = 4
         await callbacks[0](off_update)
         assert changes == [
-            ("hallway", ManualLightChangeEvent(True)),
-            ("hallway", ManualLightChangeEvent(on=False)),
+            ("hallway", dim),
+            ("hallway", ManualLightChangeEvent(False, light, frozenset({"power"}))),
         ]
 
 
@@ -331,10 +344,12 @@ async def test_native_scene_recall_and_colored_light_feedback(
                     {"target": {"rid": target, "rtype": "light"}, "action": dim},
                 ],
             }
-        else:
+        elif request.url.path == scene_path:
             await callbacks[0](LightEvent.model_validate({"id": light, **red}))
             await callbacks[0](LightEvent.model_validate({"id": second_light, **dim}))
             resource = {"rid": scene_id, "rtype": "scene"}
+        else:
+            resource = {"rid": light, "rtype": "light"}
         return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
 
     def manual(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
@@ -365,7 +380,14 @@ async def test_native_scene_recall_and_colored_light_feedback(
             ]
             assert json.loads(requests[1][2]) == {"recall": {"action": "active", "duration": 0}}
             await callbacks[0](LightEvent.model_validate({"id": second_light, "on": {"on": False}}))
-            assert feedback == [ManualLightChangeEvent(on=True)]
+            assert feedback == [ManualLightChangeEvent(True, second_light, frozenset({"power"}))]
+            requests.clear()
+            await lights.apply("hallway", ApplyScene("red", 2, frozenset({second_light})))
+            assert [(method, path) for method, path, _ in requests] == [
+                ("GET", scene_path),
+                ("PUT", f"/clip/v2/resource/light/{light}"),
+            ]
+            assert json.loads(requests[1][2]) == {**red, "dynamics": {"duration": 2000}}
 
 
 @pytest.mark.parametrize("failure", ["rejected", "timeout"])
@@ -402,7 +424,7 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
         with pytest.raises(LightUnavailable):
             await lights.apply("hallway", TurnOff())
         await callbacks[0](LightEvent.model_validate({"id": light, "on": {"on": False}}))
-        assert changes == [ManualLightChangeEvent(on=False)]
+        assert changes == [ManualLightChangeEvent(False, light, frozenset({"power"}))]
 
 
 async def test_scene_removed_by_a_reload_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:

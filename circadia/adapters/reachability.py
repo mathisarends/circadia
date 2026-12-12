@@ -22,6 +22,7 @@ from hueify.models import (
 )
 from hueify.sse import ConnectionStatus
 
+from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.application import Clock
 from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
 
@@ -82,7 +83,7 @@ class Reachability:
             return True
         return None if not states or None in states else False
 
-    def watch(self, report: _Report) -> None:
+    def watch(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
         async def changed(event: ZigbeeConnectivityEvent) -> None:
             if event.owner is not None:
                 self._links[event.id] = event.owner.rid
@@ -92,14 +93,14 @@ class Reachability:
             if not connection.connected:
                 return
             try:
-                await self._refresh(report)
+                await self._refresh(report, expected)
             except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
                 _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
 
         self._hue.events.on(ResourceType.ZIGBEE_CONNECTIVITY, changed)
         self._hue.on_connection_change(snapshot)
 
-    async def _refresh(self, report: _Report) -> None:
+    async def _refresh(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
         # A Hue room contains light services. Connectivity belongs to their owning devices.
         lights, links = await asyncio.gather(
             self._hue.lights.list(), self._hue.zigbee_connectivity.list()
@@ -113,16 +114,22 @@ class Reachability:
         self._links = {link.id: link.owner.rid for link in links.data if link.owner is not None}
         for link in links.data:
             self._update(link.id, link.status, report)
-        changed: set[str] = set()
+        changed: dict[UUID, frozenset[str]] = {}
         for light in lights.data:
             if light.id not in self._rooms or self.restarting(light.id):
                 continue
             previous = self._last.get(light.id)
-            if previous and previous.is_on is not None and previous.is_on != light.on.on:
-                changed.add(self._rooms[light.id])
+            if previous is not None:
+                delta = _snapshot_delta(previous, light)
+                echo = expected.get(light.id)
+                if echo and echo.matches(delta, self._clock.elapsed()):
+                    continue
+                if properties := changed_properties(delta):
+                    changed[light.id] = properties
             self.remember(light.id, light)
-        for room in changed:
-            report(room, ManualLightChangeEvent(self.room_is_on(room)))
+        for key, properties in changed.items():
+            room = self._rooms[key]
+            report(room, ManualLightChangeEvent(self.room_is_on(room), str(key), properties))
 
     def _update(self, link: UUID, status: str | None, report: _Report) -> None:
         device = self._links.get(link)
@@ -138,3 +145,23 @@ class Reachability:
             else:
                 self._offline.add(light)
             report(self._rooms[light], LightAvailabilityEvent(str(light), online))
+
+
+def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:
+    """Compare only known steady state, allowing for Hue rounding and inactive color modes."""
+    data: dict[str, object] = {"id": light.id}
+    if previous.is_on is not None and previous.is_on != light.is_on:
+        data["on"] = light.on
+    if light.is_on:
+        if previous.brightness is not None and light.brightness is not None:
+            if abs(previous.brightness - light.brightness) > 0.6:
+                data["dimming"] = {"brightness": light.brightness}
+        if previous.mirek is not None and light.mirek is not None and light.color_temperature:
+            if light.color_temperature.mirek_valid is False and light.xy:
+                data["color"] = light.color
+            elif abs(previous.mirek - light.mirek) > 1:
+                data["color_temperature"] = light.color_temperature
+        if previous.xy and light.xy:
+            if max(abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y)) > 0.002:
+                data["color"] = light.color
+    return LightEvent.model_validate(data)

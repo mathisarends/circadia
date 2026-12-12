@@ -70,9 +70,17 @@ class ExpectedUpdate:
         )
 
 
-def has_light_change(update: LightEvent) -> bool:
-    values = (update.is_on, update.brightness, update.mirek, update.xy, *_extra(update))
-    return any(value is not None for value in values)
+def changed_properties(update: LightEvent) -> frozenset[str]:
+    values = {
+        "power": update.is_on,
+        "brightness": update.brightness,
+        "color_temperature": update.mirek,
+        "color": update.xy,
+        "gradient": update.gradient,
+        "effects": update.effects,
+        "timed_effects": update.timed_effects,
+    }
+    return frozenset(key for key, value in values.items() if value is not None)
 
 
 def _extra(update: LightUpdate | LightEvent) -> tuple[object, ...]:

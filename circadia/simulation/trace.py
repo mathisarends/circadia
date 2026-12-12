@@ -11,6 +11,8 @@ class _ManualChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     room: str
     on: bool | None = None
+    light: str | None = None
+    properties: frozenset[str] = frozenset()
 
 
 class _Connectivity(BaseModel):

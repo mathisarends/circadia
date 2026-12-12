@@ -185,9 +185,15 @@ class _TraceWorld:
             deliveries, self._zigbee = self._zigbee, []
             return deliveries
         if frame.manual is not None:
-            if frame.manual.room not in self._config.rooms:
-                raise ValueError(f"Unknown room {frame.manual.room}")
-            return [(frame.manual.room, ManualLightChangeEvent(frame.manual.on))]
+            manual = frame.manual
+            if manual.room not in self._config.rooms:
+                raise ValueError(f"Unknown room {manual.room}")
+            key = manual.light
+            if key is not None:
+                key = str(self._config.lights.get(key, key))
+                if key not in map(str, self._config.lights_for(manual.room)):
+                    raise ValueError(f"Unknown light {key} in {manual.room}")
+            return [(manual.room, ManualLightChangeEvent(manual.on, key, manual.properties))]
         if link := frame.connectivity:
             light = str(self._config.lights.get(link.light, link.light))
             for room in self._config.rooms:

@@ -52,6 +52,7 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity cancels a vacancy switch-off. An explicit off request still takes priority. |
 | `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
 | `manual_override` / `manual_until` | A manual choice has priority. The optional time limit can expire before vacancy. |
+| `manual_lights` | Individual holds by Hue light UUID, including reported `properties`, UTC `until` (or null) and `release`. A lamp hold alone leaves the room-wide `manual_override` false. The reason is `manual_lights` during normal occupancy. |
 | `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment. |
 | `unreachable_lights` | Hue light UUIDs whose devices have reported a connectivity loss. `explain` shows their configured aliases where available. Power reports can be stale during the outage. |
 | `reconcile_at` | Earliest time to recheck the room after the last lamp returns. May stay pending until occupancy is known. |
