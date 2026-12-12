@@ -24,6 +24,37 @@ def test_replay_prints_a_summary(
 
 
 @pytest.mark.parametrize(
+    ("args", "key", "expected"),
+    [
+        (["check", "--json"], "rooms", ["wohnzimmer", "flur"]),
+        (["plan", "wohnzimmer", "--date", "2026-12-12", "--json"], "modes", {"movie": "kino"}),
+        (["simulate", "flur", "--at", "23:30", "--motion", "--json"], "target", "orientierung"),
+        (
+            ["simulate", "flur", "--at", "12:00", "--motion", "--lux", "200", "--json"],
+            "commands",
+            [],
+        ),
+        (
+            ["simulate", "wohnzimmer", "--at", "12:00", "--presence", "--mode", "movie", "--json"],
+            "target",
+            "kino",
+        ),
+        (["schema"], "title", "Config"),
+    ],
+)
+def test_offline_tools(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    key: str,
+    expected: object,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["circadia", "--config", "config/ambient.yaml", *args])
+    main()
+    assert json.loads(capsys.readouterr().out)[key] == expected
+
+
+@pytest.mark.parametrize(
     ("content", "message"),
     [("timezone: [", "parsing"), ("timezone: UTC\ntimezone: UTC\n", "Duplicate YAML key")],
 )

@@ -1,13 +1,30 @@
 """Synchronous room policy. Elapsed time is monotonic seconds."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import time
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
+
+
+type Schedule = tuple[tuple[time, str], ...]
+
+
+@dataclass(frozen=True)
+class Transitions:
+    enter_seconds: float = 0
+    leave_seconds: float = 0
+    phase_seconds: float = 0
+
+
+@dataclass(frozen=True)
+class Daylight:
+    sensor: str | None = None
+    max_age_seconds: float = 300
+    hysteresis_lux: float = 0
 
 
 @dataclass(frozen=True)
@@ -17,13 +34,25 @@ class Policy:
     vacancy_timeout_seconds: float
     scene_pause_seconds: float
     daylight: float
-    schedule: tuple[tuple[time, str], ...]
+    schedule: Schedule
+    ambient: Daylight = Daylight()
+    transitions: Transitions = Transitions()
+    manual_seconds: float | None = None
+    modes: tuple[tuple[str, str], ...] = ()
+    calendar: Callable[[date], Schedule] | None = None
 
-    def scene_at(self, local: time) -> str:
-        return next(
-            (name for start, name in reversed(self.schedule) if start <= local),
-            self.schedule[-1][1],
-        )
+    def schedule_on(self, day: date) -> Schedule:
+        return self.schedule if self.calendar is None else self.calendar(day)
+
+    def scene_at(self, local: time | datetime) -> str:
+        if isinstance(local, datetime):
+            schedule = self.schedule_on(local.date())
+            if local.time() < schedule[0][0]:
+                return self.schedule_on(local.date() - timedelta(days=1))[-1][1]
+            local = local.time()
+        else:
+            schedule = self.schedule
+        return next((name for start, name in reversed(schedule) if start <= local), schedule[-1][1])
 
 
 class EventKind(StrEnum):
@@ -34,6 +63,7 @@ class EventKind(StrEnum):
     SCENE_REQUESTED = "scene_requested"
     PAUSE_AUTOMATIC_SCENES = "pause_automatic_scenes"
     RESUME_AUTOMATIC_SCENES = "resume_automatic_scenes"
+    MODE = "mode"
     TICK = "tick"
 
 
@@ -43,6 +73,7 @@ class SensorReportEvent:
     active: bool | None
     lux: float | None = None
     battery: float | None = None
+    lux_age_seconds: float = 0
     kind: Literal[EventKind.SENSOR_REPORT] = field(default=EventKind.SENSOR_REPORT, init=False)
 
 
@@ -94,6 +125,12 @@ class ResumeAutomaticScenesEvent:
 
 
 @dataclass(frozen=True)
+class ModeEvent:
+    mode: str | None
+    kind: Literal[EventKind.MODE] = field(default=EventKind.MODE, init=False)
+
+
+@dataclass(frozen=True)
 class TickEvent:
     """Check scheduled scenes and elapsed deadlines."""
 
@@ -108,6 +145,7 @@ type Event = (
     | SceneRequestedEvent
     | PauseAutomaticScenesEvent
     | ResumeAutomaticScenesEvent
+    | ModeEvent
     | TickEvent
 )
 
@@ -115,11 +153,12 @@ type Event = (
 @dataclass(frozen=True)
 class ApplyScene:
     scene: str
+    transition_seconds: float = 0
 
 
 @dataclass(frozen=True)
 class TurnOff:
-    """Switch off the room light."""
+    transition_seconds: float = 0
 
 
 type LightCommand = ApplyScene | TurnOff
@@ -134,13 +173,31 @@ class SceneRequest:
 
 
 @dataclass(frozen=True)
+class AmbientReading:
+    sensor: str
+    lux: float
+    at: float
+    dark: bool
+
+
+@dataclass(frozen=True)
+class Context:
+    lux: float | None = None
+    ambient: AmbientReading | None = None
+    mode: str | None = None
+    manual_until: float | None = None
+    fading_until: float | None = None
+    leaving: bool = False
+
+
+@dataclass(frozen=True)
 class State:
     """Room snapshot with read-only sensor data."""
 
+    context: Context = Context()
     zigbee_bridge_online: bool = False
     online_sensors: frozenset[str] = frozenset()
     readings: Mapping[str, bool] = field(default_factory=dict)
-    lux: float | None = None
     battery: Mapping[str, float] = field(default_factory=dict)
     occupied: bool | None = None
     light_on: bool | None = None
@@ -154,6 +211,13 @@ class State:
     def __post_init__(self) -> None:
         object.__setattr__(self, "readings", MappingProxyType(dict(self.readings)))
         object.__setattr__(self, "battery", MappingProxyType(dict(self.battery)))
+
+    def with_context(self, **changes: object) -> "State":
+        return replace(self, context=replace(self.context, **changes))
+
+    @property
+    def lux(self) -> float | None:
+        return self.context.lux
 
     @property
     def automatic_scenes_paused_until(self) -> float | None:
@@ -171,9 +235,24 @@ class State:
 type Decision = tuple[State, LightCommand | None]
 
 
-def decide(policy: Policy, state: State, event: Event, now: float, local: time) -> Decision:
+def decide(
+    policy: Policy, state: State, event: Event, now: float, local: time | datetime
+) -> Decision:
     """Return observations and an optional write. Commit light state only on success."""
-    scheduled_scene = policy.scene_at(local)
+    if state.context.fading_until is not None and now >= state.context.fading_until:
+        state = state.with_context(fading_until=None)
+    if state.context.manual_until is not None and now >= state.context.manual_until:
+        state = replace(
+            state.with_context(manual_until=None),
+            scene_override=None,
+            schedule_scene_at_last_write=None,
+        )
+    if isinstance(event, ModeEvent):
+        state = state.with_context(mode=event.mode)
+        event = TickEvent()
+    if state.context.mode is not None and state.context.mode not in dict(policy.modes):
+        state = state.with_context(mode=None)
+    scheduled_scene = active_scene(policy, state, local)
     paused_until = state.automatic_scenes_paused_until
     if paused_until is not None and now >= paused_until:
         state = replace(state, scene_override=None)
@@ -181,12 +260,18 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
         state = replace(state, scene_override="manual")
     match event:
         case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
-            return _update_zigbee_availability(state, event), None
+            return _update_zigbee_availability(policy, state, event), None
         case ManualLightChangeEvent(on=on):
             return replace(
                 state,
                 light_on=on if on is not None else state.light_on,
                 applied_scene=None,
+                context=replace(
+                    state.context,
+                    manual_until=_manual_until(policy, now),
+                    fading_until=None,
+                    ambient=None,
+                ),
                 schedule_scene_at_last_write=None,
                 scene_override="manual",
                 vacancy_deadline=_deadline_after_choice(state),
@@ -198,14 +283,14 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
         case ResumeAutomaticScenesEvent():
             scheduled = None if state.manual_override else state.schedule_scene_at_last_write
             return replace(
-                state,
+                state.with_context(manual_until=None),
                 scene_override=None,
                 schedule_scene_at_last_write=scheduled,
             ), None
         case SceneRequestedEvent(scene=requested):
             if requested and zigbee_ready(policy, state):
                 return replace(
-                    state,
+                    state.with_context(manual_until=_manual_until(policy, now)),
                     schedule_scene_at_last_write=scheduled_scene,
                     scene_override=SceneRequest(requested, now + _SCENE_REQUEST_LIFETIME_SECONDS),
                     vacancy_deadline=_deadline_after_choice(state),
@@ -213,18 +298,73 @@ def decide(policy: Policy, state: State, event: Event, now: float, local: time) 
                 ), ApplyScene(requested)
         case SensorReportEvent():
             return _report(policy, state, event, now, scheduled_scene)
-        case TickEvent() if zigbee_ready(policy, state):
+        case TickEvent() if state.zigbee_bridge_online and state.online_sensors & policy.sensors:
             return _tick(policy, state, now, scheduled_scene)
     return state, None
 
 
+def active_scene(policy: Policy, state: State, local: time | datetime) -> str:
+    mode = state.context.mode
+    if mode is not None:
+        for name, scene in policy.modes:
+            if mode == name:
+                return scene
+    return policy.scene_at(local)
+
+
+def reason(policy: Policy, state: State, now: float) -> str:
+    """Explain the constraint controlling the room after this decision."""
+    if not state.zigbee_bridge_online:
+        return "bridge_offline"
+    if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:
+        return "light_retry"
+    if state.manual_override:
+        return "manual"
+    if state.context.fading_until is not None:
+        return "fading_out"
+    if state.scene_override is not None:
+        return "paused"
+    if state.occupied is None:
+        return "unknown_presence"
+    if not state.occupied:
+        return "vacant"
+    if state.context.leaving:
+        return "vacancy_countdown"
+    if not state.light_on and not _needs_light(policy, state, now):
+        return "daylight"
+    return "mode" if state.context.mode else "occupied"
+
+
 def zigbee_ready(policy: Policy, state: State) -> bool:
-    """The Zigbee bridge and all configured sensors are known online."""
+    """The Zigbee bridge and all activity sensors are known online."""
     return state.zigbee_bridge_online and policy.sensors <= state.online_sensors
 
 
+def recheck_daylight(policy: Policy, state: State) -> State:
+    ambient = state.context.ambient
+    if ambient is None or policy.ambient.sensor not in (None, ambient.sensor):
+        return state.with_context(ambient=None, lux=None)
+    return state.with_context(ambient=replace(ambient, dark=ambient.lux < policy.daylight))
+
+
+def with_transition(
+    command: LightCommand, policy: Policy, state: State, event: Event
+) -> LightCommand:
+    fades = policy.transitions
+    if isinstance(command, TurnOff):
+        return TurnOff(fades.leave_seconds)
+    if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
+        return ApplyScene(command.scene, fades.phase_seconds)
+    return ApplyScene(command.scene, fades.enter_seconds)
+
+
+def _manual_until(policy: Policy, now: float) -> float | None:
+    seconds = policy.manual_seconds
+    return None if seconds is None else now + seconds
+
+
 def _update_zigbee_availability(
-    state: State, event: ZigbeeBridgeAvailabilityEvent | SensorAvailabilityEvent
+    policy: Policy, state: State, event: ZigbeeBridgeAvailabilityEvent | SensorAvailabilityEvent
 ) -> State:
     match event:
         case ZigbeeBridgeAvailabilityEvent(online=True):
@@ -235,17 +375,25 @@ def _update_zigbee_availability(
             return replace(state, online_sensors=state.online_sensors | {sensor})
         case SensorAvailabilityEvent(sensor=sensor, online=False):
             state = replace(state, online_sensors=state.online_sensors - {sensor})
+            if sensor not in policy.sensors:
+                return state.with_context(ambient=None, lux=None)
+            present = policy.presence & state.online_sensors
+            if any(state.readings.get(key) for key in present):
+                # Losing another detector cannot invalidate a seated person's
+                # last positive report. Forget negative evidence for shutdown.
+                active = {key: True for key in present if state.readings.get(key)}
+                return replace(state, readings=active, vacancy_deadline=None)
     return _forget_occupancy(state)
 
 
 def _forget_occupancy(state: State) -> State:
     return replace(
         state,
+        context=replace(state.context, ambient=None, leaving=False, lux=None),
         readings={},
         vacancy_deadline=None,
         turn_off_retry_at=None,
         occupied=None,
-        lux=None,
     )
 
 
@@ -254,49 +402,83 @@ def _report(
 ) -> Decision:
     if report.sensor not in state.online_sensors or not state.zigbee_bridge_online:
         return state, None
-    if report.lux is not None:
-        state = replace(state, lux=report.lux)
+    if report.lux is not None and policy.ambient.sensor in (None, report.sensor):
+        state = _observe_lux(policy, state, report, now)
     if report.battery is not None:
         state = replace(state, battery={**state.battery, report.sensor: report.battery})
-    if report.active is None:
+    if report.active is None or report.sensor not in policy.sensors:
         return state, None
     readings = {**state.readings, report.sensor: report.active}
     state = replace(state, readings=readings)
-    if not zigbee_ready(policy, state):
-        return state, None
     presence_detected = any(readings.get(sensor) for sensor in policy.presence)
     all_presence_sensors_reported = policy.presence <= readings.keys()
     if report.active or presence_detected:
         vacancy_deadline = None
-        if all_presence_sensors_reported and not presence_detected:
+        if all_presence_sensors_reported and not presence_detected and _can_clear(policy, state):
             vacancy_deadline = now + policy.vacancy_timeout_seconds
         state = replace(
-            state, occupied=True, vacancy_deadline=vacancy_deadline, turn_off_retry_at=None
+            state.with_context(leaving=False),
+            occupied=True,
+            vacancy_deadline=vacancy_deadline,
+            turn_off_retry_at=None,
         )
         if state.light_on or _automatic_scenes_paused(state):
             return state, None
         if state.applied_scene == scene and state.schedule_scene_at_last_write == scene:
             return state, None
-        if state.lux is not None and state.lux >= policy.daylight:
+        if not _needs_light(policy, state, now):
             return state, None
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     if (
         all_presence_sensors_reported
+        and _can_clear(policy, state)
         and state.vacancy_deadline is None
         and state.occupied is not False
     ):
-        state = replace(state, vacancy_deadline=now + _vacancy_delay_seconds(policy, state))
+        state = replace(
+            state.with_context(leaving=bool(policy.presence)),
+            vacancy_deadline=now + _vacancy_delay_seconds(policy, state),
+        )
+    elif state.occupied and all_presence_sensors_reported and report.sensor in policy.presence:
+        state = state.with_context(leaving=True)
     return state, None
+
+
+def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: float) -> State:
+    lux = report.lux
+    assert lux is not None
+    state = state.with_context(lux=lux)
+    # The room's own lamps contaminate the reading until the fade finishes.
+    if state.light_on or state.context.fading_until is not None:
+        return state
+    at = now - report.lux_age_seconds
+    previous = state.context.ambient
+    threshold = policy.daylight
+    if previous is not None and previous.sensor == report.sensor:
+        if at < previous.at:
+            return state
+        if previous.dark and at - previous.at <= policy.ambient.max_age_seconds:
+            threshold += policy.ambient.hysteresis_lux
+    return state.with_context(ambient=AmbientReading(report.sensor, lux, at, lux < threshold))
+
+
+def _needs_light(policy: Policy, state: State, now: float) -> bool:
+    if state.context.mode is not None:
+        return True
+    sample = state.context.ambient
+    return sample is None or now - sample.at > policy.ambient.max_age_seconds or sample.dark
+
+
+def _can_clear(policy: Policy, state: State) -> bool:
+    # An offline radar may be the only one covering a seated person.
+    return policy.presence <= state.online_sensors and bool(policy.sensors & state.online_sensors)
 
 
 def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
     if state.vacancy_deadline is not None and now >= state.vacancy_deadline:
         state = replace(state, occupied=False, vacancy_deadline=None)
-        if state.manual_override and not policy.presence:
-            return state, None
         return _turn_off_vacant_room(state)
     if state.turn_off_retry_at is not None and now >= state.turn_off_retry_at:
-        state = replace(state, turn_off_retry_at=None)
         return _turn_off_vacant_room(state)
     state = _start_missing_countdown(policy, state, now)
     if state.automatic_scene_retry_at is not None and now < state.automatic_scene_retry_at:
@@ -305,13 +487,11 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(
             state.requested_scene.scene
         )
-    if not state.occupied or _automatic_scenes_paused(state):
+    if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
         return state, None
     if state.schedule_scene_at_last_write == scene and state.applied_scene is not None:
         return state, None
-    if state.light_on:
-        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
-    if state.lux is None or state.lux < policy.daylight:
+    if state.light_on or _needs_light(policy, state, now):
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     return state, None
 
@@ -320,13 +500,13 @@ def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
     """Cover a light that no sensor report will switch off.
 
     It may have come on in a vacant room, or stayed on through an outage. Presence sensors
-    must all report vacancy first, and a manual choice in a motion-only room is kept.
+    must all report vacancy first.
     """
-    if not state.light_on or state.occupied:
+    if state.occupied or state.light_on is None:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
         return state
-    if state.manual_override and not policy.presence:
+    if not _can_clear(policy, state) or (not state.light_on and not state.manual_override):
         return state
     if any(state.readings.get(sensor) is not False for sensor in policy.presence):
         return state
@@ -346,8 +526,15 @@ def _deadline_after_choice(state: State) -> float | None:
 
 
 def _turn_off_vacant_room(state: State) -> Decision:
-    state = replace(state, scene_override=None)
-    return state, TurnOff() if state.light_on is not False else None
+    # A first negative report on startup says nothing about who chose the light.
+    write = state.light_on is True or state.turn_off_retry_at is not None
+    state = replace(
+        state.with_context(manual_until=None, leaving=False),
+        scene_override=None,
+        turn_off_retry_at=None,
+        automatic_scene_retry_at=None,
+    )
+    return state, TurnOff() if write else None
 
 
 def _automatic_scenes_paused(state: State) -> bool:

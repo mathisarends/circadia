@@ -11,7 +11,7 @@ RUN uv sync --locked --no-dev --no-editable
 FROM python:3.13-slim
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
-COPY config/circadia.yaml config/circadia.yaml
+COPY config/circadia.yaml config/ambient.yaml config/circadia.schema.json config/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
 ENTRYPOINT ["/app/.venv/bin/circadia"]

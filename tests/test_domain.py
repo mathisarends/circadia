@@ -138,13 +138,25 @@ def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy
 def test_motion_only_room_keeps_manual_light_until_explicit_resume() -> None:
     policy = replace(POLICY, presence=frozenset())
     state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))
-    state, _ = decide(policy, state, SensorReportEvent("pir", True), 1, time(12))
-    state, cmd = decide(policy, state, TickEvent(), 1000, time(20))
-    assert state.manual_override and state.light_on and cmd is None
-    state, cmd = decide(policy, state, SensorReportEvent("pir", True), 1001, time(20))
+    for now in (1, 21, 41):
+        state, cmd = decide(policy, state, SensorReportEvent("pir", True), now, time(12))
+        assert state.manual_override and cmd is None
+    state, _ = decide(policy, state, ResumeAutomaticScenesEvent(), 42, time(12))
+    assert decide(policy, state, TickEvent(), 43, time(20))[1] == ApplyScene("night")
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_motion_only_manual_choice_ends_with_the_visit(on: bool) -> None:
+    policy = replace(POLICY, presence=frozenset())
+    state, _ = decide(policy, READY, ManualLightChangeEvent(on=on), 0, time(12))
+    state, cmd = decide(policy, state, SensorReportEvent("pir", True), 1, time(12))
     assert state.manual_override and cmd is None
-    state, _ = decide(policy, state, ResumeAutomaticScenesEvent(), 1002, time(20))
-    assert decide(policy, state, TickEvent(), 1003, time(20))[1] == ApplyScene("night")
+    state, cmd = decide(policy, state, TickEvent(), 31, time(12))
+    assert not state.manual_override and cmd == (TurnOff() if on else None)
+    state = replace(state, light_on=False)
+    assert decide(policy, state, SensorReportEvent("pir", True), 3601, time(20))[1] == ApplyScene(
+        "night"
+    )
 
 
 def test_motion_only_room_counts_down_after_an_outage_without_new_reports() -> None:
@@ -161,11 +173,11 @@ def test_motion_only_room_counts_down_after_an_outage_without_new_reports() -> N
     assert decide(policy, state, TickEvent(), 131, time(12))[1] == TurnOff()
 
 
-def test_motion_only_room_announces_no_countdown_for_a_chosen_light() -> None:
+def test_motion_only_room_starts_override_countdown_for_a_chosen_light() -> None:
     policy = replace(POLICY, presence=frozenset())
     state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))
     state, cmd = decide(policy, state, TickEvent(), 1, time(12))
-    assert state.light_on and state.vacancy_deadline is None and cmd is None
+    assert state.light_on and state.vacancy_deadline == 601 and cmd is None
 
 
 def test_light_of_unknown_power_is_left_alone() -> None:
@@ -173,6 +185,13 @@ def test_light_of_unknown_power_is_left_alone() -> None:
     state, _ = decide(policy, READY, TickEvent(), 0, time(12))
     assert state.vacancy_deadline is None
     assert decide(policy, state, TickEvent(), 10000, time(12))[1] is None
+
+
+def test_vacant_reports_on_startup_do_not_write_unknown_lamps() -> None:
+    state, _ = step(READY, SensorReportEvent("a", False))
+    state, _ = step(state, SensorReportEvent("b", False))
+    state, cmd = step(state, TickEvent(), 31)
+    assert state.occupied is False and cmd is None
 
 
 @pytest.mark.parametrize(
@@ -239,3 +258,40 @@ def test_daylight_changes_do_not_switch_off_occupied_room() -> None:
     )
     state, _ = step(state, SensorReportEvent("a", None, 500))
     assert step(state, TickEvent())[1] is None
+
+
+def test_offline_radar_cannot_block_entry_or_prove_vacancy() -> None:
+    state, _ = step(READY, SensorAvailabilityEvent("b", False))
+    state, cmd = step(state, SensorReportEvent("pir", True, 8))
+    assert cmd == ApplyScene("day")
+    state = replace(state, light_on=True, applied_scene="day")
+    state, _ = step(state, SensorReportEvent("a", False), 3)
+    assert step(state, TickEvent(), 300)[1] is None
+    state, _ = step(state, SensorAvailabilityEvent("b", True), 301)
+    state, _ = step(state, SensorReportEvent("b", False), 302)
+    assert step(state, TickEvent(), 332)[1] == TurnOff()
+
+
+def test_offline_door_does_not_forget_a_seated_person() -> None:
+    state, _ = step(READY, SensorReportEvent("a", True, 8))
+    state = replace(state, light_on=True, applied_scene="day")
+    state, _ = step(state, SensorAvailabilityEvent("pir", False), 1)
+    assert state.occupied and state.readings == {"a": True}
+    assert step(state, TickEvent(), 300, hour=20)[1] == ApplyScene("night")
+
+
+def test_room_does_not_turn_on_during_confirmed_vacancy_delay() -> None:
+    state, _ = step(READY, SensorReportEvent("a", True, 250))
+    state, _ = step(state, SensorReportEvent("b", False), 1)
+    state, _ = step(state, SensorReportEvent("a", False), 2)
+    state, _ = step(state, SensorReportEvent("a", None, 3), 5)
+    assert step(state, TickEvent(), 6)[1] is None
+    assert step(state, SensorReportEvent("pir", True), 7)[1] == ApplyScene("day")
+
+
+def test_manual_choice_expires_even_while_occupied() -> None:
+    policy = replace(POLICY, manual_seconds=60)
+    state, _ = step(READY, SensorReportEvent("a", True))
+    state, _ = decide(policy, state, ManualLightChangeEvent(on=False), 1, time(12))
+    assert decide(policy, state, TickEvent(), 60, time(12))[1] is None
+    assert decide(policy, state, TickEvent(), 61, time(12))[1] == ApplyScene("day")

@@ -3,22 +3,55 @@
 import asyncio
 from collections.abc import Coroutine, Iterable
 from contextlib import nullcontext
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import yaml
 
 from circadia.adapters.clock import SystemClock
+from circadia.adapters.diagnostics import inventory, read_room
 from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.zigbee import follow_zigbee, mqtt_transport
 from circadia.application import Engine, RoomInbox
-from circadia.config import Config, HueScene, MqttSettings, Scene, parse_config
+from circadia.config import Config, HueSettings, MqttSettings, parse_config
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
 
 _CONFIG_POLL_SECONDS = 1
+
+
+async def discover(*, include_hue: bool) -> dict[str, object]:
+    return await inventory(MqttSettings(), HueSettings() if include_hue else None)
+
+
+async def explain(config: Config, room: str) -> dict[str, object]:
+    state = await read_room(room, MqttSettings())
+    policy = config.policies()[room]
+    local = datetime.now(ZoneInfo(config.timezone))
+    names = {device.ieee: name for name, device in config.devices.items()}
+    active = [names.get(key, key) for key in state.get("active_sensors", [])]
+    upcoming = []
+    for day in (local.date(), local.date() + timedelta(days=1)):
+        for start, scene in policy.schedule_on(day):
+            change = datetime.combine(day, start, tzinfo=local.tzinfo)
+            if change > local and scene != policy.scene_at(local):
+                upcoming.append({"at": change.isoformat(), "scene": scene})
+    source = state.get("ambient_sensor")
+    return {
+        "room": room,
+        "active": active,
+        "scheduled_scene": policy.scene_at(local),
+        "next_schedule_change": upcoming[0] if upcoming else None,
+        "daylight_source": names.get(source, source),
+        "missing_sensors": sorted(
+            names.get(k, k) for k in policy.sensors.difference(state.get("online", []))
+        ),
+        "threshold_lux": policy.daylight,
+        **state,
+    }
 
 
 async def serve(
@@ -28,7 +61,7 @@ async def serve(
     log = JsonLog(clock)
     scenes = dict(config.scenes)
     # Hue and the MQTT router share the catalog for this running service.
-    live = config.model_copy(update={"scenes": scenes})
+    live = config.model_copy(update={"scenes": scenes, "rooms": dict(config.rooms)})
     gateway = MqttGateway(live, clock, log)
     source = nullcontext(DryRunLights()) if simulate_lights else connect_hue(live, clock)
     async with source as lights:
@@ -42,7 +75,7 @@ async def serve(
             zigbee = follow_zigbee(config, mqtt_transport(settings), inbox.put, inbox.tick, log)
             background = [inbox.run(), zigbee]
             if config_path is not None:
-                background.append(_watch_plan(config_path, config, scenes, engine, log))
+                background.append(_watch_plan(config_path, config, live, engine, log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
 
 
@@ -59,8 +92,9 @@ async def _run_alongside(
 
 
 async def _watch_plan(
-    path: Path, active: Config, scenes: dict[str, Scene | HueScene], engine: Engine, log: JsonLog
+    path: Path, active: Config, live: Config, engine: Engine, log: JsonLog
 ) -> None:
+    scenes = live.scenes
     last_source = None
     last_error = None
     while True:
@@ -72,9 +106,7 @@ async def _watch_plan(
             last_source = source
             candidate = parse_config(source)
             if not active.can_reload_plan_from(candidate):
-                raise ValueError(
-                    "Live reload supports scenes and schedules; restart for setup changes"
-                )
+                raise ValueError("Restart to change the timezone, room hardware or sensor bindings")
         except (OSError, ValueError, yaml.YAMLError) as exc:
             if isinstance(exc, OSError):
                 last_source = None
@@ -94,5 +126,6 @@ async def _watch_plan(
         engine.update_policies(candidate.policies(), changed_scenes=changed)
         scenes.clear()
         scenes.update(candidate.scenes)
+        live.rooms.update(candidate.rooms)
         active = candidate
         log.record("config_reloaded", "", path=str(path))

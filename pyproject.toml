@@ -7,6 +7,7 @@ readme = "README.md"
 license = "MIT"
 dependencies = [
     "aiomqtt>=2.4,<3",
+    "astral>=3.2,<4",
     "dishka>=1.6,<2",
     "httpx>=0.28,<1",
     "hueify>=0.9,<0.10",
@@ -14,7 +15,7 @@ dependencies = [
     "pydantic-settings>=2,<3",
     "pyyaml>=6,<7",
     "tzdata>=2025.2",
-    "z2mify>=0.5,<0.6",
+    "z2mify>=0.6,<0.7",
 ]
 
 [project.scripts]

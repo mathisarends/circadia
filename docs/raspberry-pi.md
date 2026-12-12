@@ -78,4 +78,7 @@ Start with a single room:
 1. Walk in. The light should come on. Measure the time from detected motion to light response; the target is 300 ms.
 2. Sit still. With a presence sensor, the light should stay on.
 3. Dim the light in the Hue app. `manual_override` should become `true` in the room's state topic.
-4. Take a sensor offline while the countdown is running. The light should stay on, and automation should only resume once the sensor is back: after a new countdown in a motion-only room, otherwise after fresh presence data.
+4. Disconnect a presence sensor. The remaining motion detector should still light the room. Wait for fresh clear readings from all presence sensors before expecting automatic shutdown.
+5. Walk back in during the fade-out, then repeat after lights-out without a new lux reading. Both visits should light the room again.
+6. Use `circadia explain <room>` to check the selected scene, mode, last daylight sample and missing sensors. Check that the actual lights match what the service believes. Watch at least one slow transition for false manual changes.
+7. Test a seated person and a second person leaving. Record motion-to-light latency across multiple visits. Aim for 95% of responses within 300 ms, zero unexpected shutoffs, and two weeks without needing a switch. These are acceptance targets for a real installation.

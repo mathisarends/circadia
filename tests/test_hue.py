@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -22,6 +23,40 @@ def virtual_clock() -> VirtualClock:
 
 async def no_stream() -> None:
     """Leave the event stream of the bridge closed."""
+
+
+async def test_per_lamp_scene_starts_together_and_uses_hue_milliseconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load(Path("config/ambient.yaml"))
+    writes: dict[str, dict[str, object]] = {}
+    started = asyncio.Event()
+
+    async def send(
+        _client: httpx.AsyncClient, request: httpx.Request, **_options: object
+    ) -> httpx.Response:
+        light = request.url.path.split("/")[-1]
+        writes[light] = json.loads(request.content)
+        if len(writes) == 3:
+            started.set()
+        await asyncio.wait_for(started.wait(), 2)
+        return httpx.Response(
+            200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
+        )
+
+    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+        lights = HueLights(hue, config, virtual_clock())
+        monkeypatch.setattr(type(hue.events), "connected", True)
+        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        assert await lights.apply("wohnzimmer", ApplyScene("abendrot", 0.2)) is True
+        floor, tv, ceiling = (str(key) for key in config.lights_for("wohnzimmer"))
+        assert writes[floor]["dimming"] == {"brightness": 35}
+        assert writes[floor]["color_temperature"] == {"mirek": 417}
+        assert writes[tv]["color"] and "color_temperature" not in writes[tv]
+        assert writes[ceiling]["on"] == {"on": False}
+        assert writes[tv]["dynamics"] == {"duration": 200}
+        assert await lights.apply("wohnzimmer", TurnOff(8)) is False
+        assert writes[floor]["dynamics"] == {"duration": 8000}
 
 
 async def test_rest_command_and_own_vs_manual_stream_updates(

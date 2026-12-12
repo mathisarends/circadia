@@ -6,3 +6,5 @@
 !circadia/**
 !config/
 !config/circadia.yaml
+!config/ambient.yaml
+!config/circadia.schema.json

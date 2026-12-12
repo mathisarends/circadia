@@ -1,17 +1,20 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Awaitable, Callable
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
 import httpx
 from hueify import Hueify
-from hueify.color import kelvin_to_mirek
+from hueify.color import hex_to_rgb, kelvin_to_mirek, rgb_to_xy
 from hueify.errors import HueifyError
 from hueify.models import (
+    ColorState,
     ColorTemperatureState,
     DimmingState,
+    DynamicsState,
     HueApiResponse,
     LightEvent,
     LightUpdate,
@@ -22,8 +25,8 @@ from hueify.models import (
 from pydantic import ValidationError
 
 from circadia.application import Clock, LightUnavailable
-from circadia.config import Config, HueScene, HueSettings, Scene
-from circadia.domain import ApplyScene, LightCommand, ManualLightChangeEvent, TurnOff
+from circadia.config import Config, HueScene, HueSettings, Lamp, Scene, Unlit
+from circadia.domain import LightCommand, ManualLightChangeEvent, TurnOff
 
 _ECHO_WINDOW_SECONDS = 3
 _COLOR_TOLERANCE = 0.002
@@ -35,8 +38,8 @@ class HueLights:
         self._config = config
         self._clock = clock
         self._rooms_by_light: dict[UUID, str] = {}
-        for name, room in config.rooms.items():
-            self._rooms_by_light.update(dict.fromkeys(room.light_ids, name))
+        for name in config.rooms:
+            self._rooms_by_light.update(dict.fromkeys(config.lights_for(name), name))
         self._expected_updates: dict[UUID, _ExpectedLightUpdate] = {}
         self._light_on: dict[UUID, bool] = {}
 
@@ -62,32 +65,37 @@ class HueLights:
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
             raise LightUnavailable("Hue event stream disconnected")
-        lights = self._config.rooms[room].light_ids
+        lights = self._config.lights_for(room)
+        seconds = command.transition_seconds
         try:
-            match command:
-                case ApplyScene(scene=scene_name):
-                    scene = self._config.scenes.get(scene_name)
-                    if scene is None:
-                        raise LightUnavailable(f"Scene {scene_name} is no longer configured")
-                    if isinstance(scene, HueScene):
-                        await self._apply_hue_scene(scene.hue_scene_id, lights)
-                    else:
-                        for light in lights:
-                            await self._apply_light(light, scene)
-                case TurnOff():
-                    for light in lights:
-                        await self._apply_light(light, None)
+            if isinstance(command, TurnOff):
+                await self._apply_lamps(dict.fromkeys(lights), seconds)
+            else:
+                scene = self._config.scenes.get(command.scene)
+                if scene is None:
+                    raise LightUnavailable(f"Scene {command.scene} is no longer configured")
+                if isinstance(scene, HueScene):
+                    await self._apply_hue_scene(scene.hue_scene_id, lights, seconds)
+                elif isinstance(scene, dict):
+                    if not self._config.supports_scene(room, command.scene):
+                        raise LightUnavailable(f"Scene {command.scene} must target this room")
+                    targets = {self._config.lights[key]: value for key, value in scene.items()}
+                    await self._apply_lamps(targets, seconds)
+                else:
+                    await self._apply_lamps(dict.fromkeys(lights, scene), seconds)
         except (HueifyError, httpx.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
         return self._room_is_on(room)
 
     def _room_is_on(self, room: str) -> bool | None:
-        states = {self._light_on.get(light) for light in self._config.rooms[room].light_ids}
+        states = {self._light_on.get(light) for light in self._config.lights_for(room)}
         if True in states:
             return True
         return None if None in states else False
 
-    async def _apply_hue_scene(self, scene_id: UUID, lights: tuple[UUID, ...]) -> None:
+    async def _apply_hue_scene(
+        self, scene_id: UUID, lights: tuple[UUID, ...], seconds: float
+    ) -> None:
         scene = await self._hue.scenes.get_one(scene_id)
         targets = {entry.target.rid: entry.action for entry in scene.actions}
         if (
@@ -96,25 +104,31 @@ class HueLights:
             or any(entry.target.rtype != ResourceType.LIGHT for entry in scene.actions)
         ):
             raise LightUnavailable(f"Hue scene {scene_id} must target lights assigned to this room")
-        await self._write(targets, self._hue.scenes.activate(scene_id, transition=0))
+        await self._write(targets, self._hue.scenes.activate(scene_id, transition=seconds), seconds)
 
-    async def _apply_light(self, light: UUID, scene: Scene | None) -> None:
-        desired = LightUpdate(on=OnState(on=scene is not None))
-        if scene is not None:
-            desired.dimming = DimmingState(brightness=scene.brightness)
-            desired.color_temperature = ColorTemperatureState(mirek=kelvin_to_mirek(scene.kelvin))
-        if scene is None:
-            write = self._hue.lights.turn_off(light, transition=0)
-        else:
-            write = self._hue.lights.turn_on(
-                light, brightness=scene.brightness, kelvin=scene.kelvin, transition=0
+    async def _apply_lamps(
+        self, targets: Mapping[UUID, Lamp | Unlit | Scene | None], seconds: float
+    ) -> None:
+        # Wait for the whole batch even on partial failure so a late lamp cannot
+        # overwrite the next command in the room queue.
+        writes = []
+        for light, spec in targets.items():
+            desired = _update(spec, seconds)
+            writes.append(
+                self._write({light: desired}, self._hue.lights.apply(light, desired), seconds)
             )
-        await self._write({light: desired}, write)
+        results = await asyncio.gather(*writes, return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
 
     async def _write(
-        self, targets: dict[UUID, LightUpdate], write: Awaitable[HueApiResponse[ResourceIdentifier]]
+        self,
+        targets: dict[UUID, LightUpdate],
+        write: Awaitable[HueApiResponse[ResourceIdentifier]],
+        seconds: float,
     ) -> None:
-        until = self._clock.elapsed() + _ECHO_WINDOW_SECONDS
+        until = self._clock.elapsed() + seconds + _ECHO_WINDOW_SECONDS
         updates = {
             light: _ExpectedLightUpdate(desired, until) for light, desired in targets.items()
         }
@@ -175,6 +189,20 @@ class _ExpectedLightUpdate:
                 _extra_light_state(event), _extra_light_state(self.desired), strict=True
             )
         )
+
+
+def _update(scene: Scene | Lamp | Unlit | None, seconds: float) -> LightUpdate:
+    dynamics = DynamicsState(duration=round(seconds * 1000))
+    if scene is None or isinstance(scene, Unlit):
+        return LightUpdate(on=OnState(on=False), dynamics=dynamics)
+    desired = LightUpdate(
+        on=OnState(on=True), dimming=DimmingState(brightness=scene.brightness), dynamics=dynamics
+    )
+    if scene.kelvin is not None:
+        desired.color_temperature = ColorTemperatureState(mirek=kelvin_to_mirek(scene.kelvin))
+    if isinstance(scene, Lamp) and scene.color:
+        desired.color = ColorState(xy=rgb_to_xy(hex_to_rgb(scene.color)))
+    return desired
 
 
 def _has_light_change(update: LightUpdate) -> bool:

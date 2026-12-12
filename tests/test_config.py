@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,11 @@ from pydantic import ValidationError
 from circadia.config import Config, load
 
 CONFIG = Path("config/circadia.yaml")
+
+
+def test_editor_schema_matches_cli() -> None:
+    schema = CONFIG.with_name("circadia.schema.json")
+    assert json.loads(schema.read_text(encoding="utf-8")) == Config.model_json_schema()
 
 
 @pytest.mark.parametrize(

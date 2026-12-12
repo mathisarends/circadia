@@ -1,6 +1,7 @@
 """Follow the configured Zigbee sensors through z2mify and report to their rooms."""
 
 import asyncio
+from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 from math import isfinite
@@ -44,6 +45,7 @@ _CLIENT_ID = "circadia-zigbee"
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _TICK_INTERVAL_SECONDS = 0.5
+_REPLAY_BUFFER_SIZE = 256
 
 
 class ZigbeeSensors:
@@ -59,13 +61,14 @@ class ZigbeeSensors:
     ) -> None:
         self._rooms = tuple(config.rooms)
         self._sensors: dict[str, tuple[str, Sensor]] = {}
-        for name, room in config.rooms.items():
-            for address, sensor in room.sensors.items():
+        for name in config.rooms:
+            for address, sensor in config.sensors_for(name).items():
                 self._sensors[address] = (name, sensor)
         self._deliver = deliver
         self._journal = journal
         self._zigbee = zigbee
         self.resyncing = False
+        self._pending: deque[StateReported] = deque(maxlen=_REPLAY_BUFFER_SIZE)
 
     def handle(self, event: AnyEvent) -> None:
         match event:
@@ -82,6 +85,7 @@ class ZigbeeSensors:
             case ConnectionLost(reason=reason):
                 self._journal.record("zigbee_disconnected", "", error=reason)
                 # Without the broker no sensor can be trusted, as if the bridge were down.
+                self._pending.clear()
                 self.resyncing = True
                 self._set_bridge(online=False)
             case ConnectionRestored():
@@ -92,29 +96,61 @@ class ZigbeeSensors:
                 self.resyncing = False
                 if self._zigbee.bridge_online:
                     self._set_bridge(online=True)
+                    for report in self._pending:
+                        self._report(report)
+                self._pending.clear()
 
     def _report(self, report: StateReported) -> None:
         found = self._sensors.get(report.device.ieee)
         # The broker replays a retained reading on every connect; it may be hours old.
         if found is None or report.retained:
             return
-        room, sensor = found
-        try:
-            active = _activity(report, sensor)
-            lux = _number(report, Illuminance, sensor.lux_field)
-            battery = _number(report, Battery, sensor.battery_field)
-        except ValueError as exc:
-            self._journal.record("invalid_payload", room, sensor=report.device.ieee, error=str(exc))
+        # Live traffic can interleave with replay. Only release it once the
+        # bridge and device availability for this connection are known.
+        if self.resyncing:
+            self._pending.append(report)
             return
+        room, sensor = found
+
+        def read[T](decode: Callable[[], T]) -> T | None:
+            try:
+                return decode()
+            except ValueError as exc:
+                self._journal.record(
+                    "invalid_payload", room, sensor=report.device.ieee, error=str(exc)
+                )
+                return None
+
+        active = None if sensor.role == "daylight" else read(lambda: _activity(report, sensor))
+        lux = read(lambda: _number(report, Illuminance, sensor.lux_field))
+        battery = read(lambda: _number(report, Battery, sensor.battery_field))
         if active is not None or lux is not None or battery is not None:
-            self._deliver(room, SensorReportEvent(report.device.ieee, active, lux, battery))
+            age = 0.0
+            if lux is not None:
+                # An explicit field can select a property without a declared capability.
+                at = (
+                    report.value_updated_at(Illuminance)
+                    if sensor.lux_field is None
+                    else report.device_state.updated_at.get(sensor.lux_field)
+                )
+                if at is not None:
+                    age = max(0.0, (report.at - at).total_seconds())
+            # Availability is optional in Zigbee2MQTT. A live reading is evidence
+            # for this device only, and never overrides an explicit offline state.
+            if report.device.available is None and self._zigbee.bridge_online:
+                self._set_availability(report.device, online=True)
+            self._deliver(room, SensorReportEvent(report.device.ieee, active, lux, battery, age))
 
     def _check_capabilities(self, device: Device) -> None:
         found = self._sensors.get(device.ieee)
         if found is None:
             return
         room, sensor = found
-        if sensor.field is None and not device.has(_activity_kind(sensor)):
+        if sensor.role == "daylight":
+            missing = sensor.lux_field is None and not device.has(Illuminance)
+        else:
+            missing = sensor.field is None and not device.has(_activity_kind(sensor))
+        if missing:
             self._journal.record(
                 "sensor_without_capability", room, sensor=device.ieee, role=sensor.role
             )
@@ -136,14 +172,14 @@ class ZigbeeSensors:
                 self._set_availability(device, online=True)
 
 
-def mqtt_transport(settings: MqttSettings) -> Transport:
+def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Transport:
     address = BrokerAddress(
         host=settings.host,
         port=settings.port,
         username=settings.username,
         password=settings.password.get_secret_value(),
     )
-    return MqttTransport(address, client_id=_CLIENT_ID)
+    return MqttTransport(address, client_id=client_id)
 
 
 async def follow_zigbee(

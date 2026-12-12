@@ -27,7 +27,11 @@ The Zigbee adapter follows the configured sensors through z2mify on a connection
 
 The synchronous Zigbee handler queues each report in the inbox of its room. Every half second the service awaits `z2m.sync()` before calling `inbox.tick()`. Reports preceding the broker echo are then queued, even under continuous traffic. Rooms with pending work skip that check. The MQTT adapter queues requests in the same inboxes.
 
-To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent for up to three seconds after each write.
+To distinguish manual changes from its own, the Hue adapter compares updates with the values it sent through the configured transition plus three seconds. Verify real bridge feedback before relying on long fades.
+
+## Editor schema
+
+After changing the YAML models, refresh the checked-in editor schema with `uv run circadia schema > config/circadia.schema.json` in a UTF-8 shell. The tests compare it with the Pydantic schema.
 
 ## Checks
 

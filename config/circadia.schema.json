@@ -1,0 +1,706 @@
+{
+  "$defs": {
+    "Address": {
+      "pattern": "^0x[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "Brightness": {
+      "exclusiveMinimum": 0,
+      "maximum": 100,
+      "type": "number"
+    },
+    "DaylightRule": {
+      "additionalProperties": false,
+      "properties": {
+        "sensor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "below_lux": {
+          "$ref": "#/$defs/Lux"
+        },
+        "max_age": {
+          "$ref": "#/$defs/Seconds",
+          "default": 300
+        },
+        "hysteresis_lux": {
+          "$ref": "#/$defs/Lux",
+          "default": 10
+        }
+      },
+      "required": [
+        "below_lux"
+      ],
+      "title": "DaylightRule",
+      "type": "object"
+    },
+    "Defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {
+          "$ref": "#/$defs/Seconds",
+          "default": 120
+        },
+        "override_timeout": {
+          "$ref": "#/$defs/Seconds",
+          "default": 1800
+        },
+        "manual_override": {
+          "anyOf": [
+            {
+              "const": "until_vacant",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Seconds"
+            }
+          ],
+          "default": "until_vacant",
+          "title": "Manual Override"
+        },
+        "daylight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lux"
+            },
+            {
+              "$ref": "#/$defs/DaylightRule"
+            }
+          ],
+          "default": 150,
+          "title": "Daylight"
+        },
+        "transitions": {
+          "$ref": "#/$defs/Fades",
+          "default": {
+            "enter": 0.0,
+            "leave": 0.0,
+            "phase_change": 0.0
+          }
+        }
+      },
+      "title": "Defaults",
+      "type": "object"
+    },
+    "Device": {
+      "additionalProperties": false,
+      "properties": {
+        "ieee": {
+          "$ref": "#/$defs/Address"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "lux_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lux Field"
+        },
+        "battery_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Battery Field"
+        }
+      },
+      "required": [
+        "ieee"
+      ],
+      "title": "Device",
+      "type": "object"
+    },
+    "Duration": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "#/$defs/DurationString"
+        }
+      ]
+    },
+    "DurationString": {
+      "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
+      "type": "string"
+    },
+    "Fades": {
+      "additionalProperties": false,
+      "properties": {
+        "enter": {
+          "$ref": "#/$defs/Duration",
+          "default": 0
+        },
+        "leave": {
+          "$ref": "#/$defs/Duration",
+          "default": 0
+        },
+        "phase_change": {
+          "$ref": "#/$defs/Duration",
+          "default": 0
+        }
+      },
+      "title": "Fades",
+      "type": "object"
+    },
+    "HueScene": {
+      "additionalProperties": false,
+      "properties": {
+        "hue_scene_id": {
+          "format": "uuid",
+          "title": "Hue Scene Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hue_scene_id"
+      ],
+      "title": "HueScene",
+      "type": "object"
+    },
+    "Kelvin": {
+      "maximum": 6500,
+      "minimum": 2000,
+      "type": "integer"
+    },
+    "Lamp": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "$ref": "#/$defs/Brightness"
+        },
+        "kelvin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kelvin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "color": {
+          "anyOf": [
+            {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color"
+        }
+      },
+      "required": [
+        "brightness"
+      ],
+      "title": "Lamp",
+      "type": "object"
+    },
+    "LightRef": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/Name"
+        }
+      ]
+    },
+    "Lighting": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scene"
+        },
+        {
+          "$ref": "#/$defs/HueScene"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Lamp"
+              },
+              {
+                "$ref": "#/$defs/Unlit"
+              }
+            ]
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "Location": {
+      "additionalProperties": false,
+      "properties": {
+        "latitude": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Latitude",
+          "type": "number"
+        },
+        "longitude": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Longitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "title": "Location",
+      "type": "object"
+    },
+    "Lux": {
+      "minimum": 0,
+      "type": "number"
+    },
+    "Name": {
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "type": "string"
+    },
+    "PhaseStart": {
+      "anyOf": [
+        {
+          "enum": [
+            "sunrise",
+            "sunset"
+          ],
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/WallTime"
+        }
+      ]
+    },
+    "Room": {
+      "additionalProperties": false,
+      "properties": {
+        "schedule": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Name"
+              },
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/WallTime"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schedule"
+        },
+        "sensors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Sensor"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Address"
+          },
+          "title": "Sensors",
+          "type": "object"
+        },
+        "motion": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Motion",
+          "type": "array"
+        },
+        "presence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Presence",
+          "type": "array"
+        },
+        "light": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LightRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lights": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/LightRef"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lights"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Seconds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vacant_after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Seconds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "override_timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Seconds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "manual_override": {
+          "anyOf": [
+            {
+              "const": "until_vacant",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/Seconds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manual Override"
+        },
+        "daylight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lux"
+            },
+            {
+              "$ref": "#/$defs/DaylightRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Daylight"
+        },
+        "transitions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fades"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "scenes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Scenes",
+          "type": "object"
+        },
+        "modes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Modes",
+          "type": "object"
+        },
+        "replace_schedule": {
+          "default": false,
+          "title": "Replace Schedule",
+          "type": "boolean"
+        }
+      },
+      "title": "Room",
+      "type": "object"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "$ref": "#/$defs/Brightness"
+        },
+        "kelvin": {
+          "$ref": "#/$defs/Kelvin"
+        }
+      },
+      "required": [
+        "brightness",
+        "kelvin"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "Seconds": {
+      "$ref": "#/$defs/Duration",
+      "gt": 0
+    },
+    "Sensor": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "motion",
+            "presence",
+            "daylight"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "lux_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lux Field"
+        },
+        "battery_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Battery Field"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "Sensor",
+      "type": "object"
+    },
+    "Unlit": {
+      "additionalProperties": false,
+      "properties": {
+        "power": {
+          "const": false,
+          "title": "Power",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "power"
+      ],
+      "title": "Unlit",
+      "type": "object"
+    },
+    "WallTime": {
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\\.[0-9]+)?)?$",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schedule": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/WallTime"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Schedule"
+    },
+    "timezone": {
+      "title": "Timezone",
+      "type": "string"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Location"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "defaults": {
+      "$ref": "#/$defs/Defaults",
+      "default": {
+        "timeout": 120.0,
+        "override_timeout": 1800.0,
+        "manual_override": "until_vacant",
+        "daylight": 150.0,
+        "transitions": {
+          "enter": 0.0,
+          "leave": 0.0,
+          "phase_change": 0.0
+        }
+      }
+    },
+    "rooms": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Room"
+      },
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Rooms",
+      "type": "object"
+    },
+    "scenes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Lighting"
+      },
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Scenes",
+      "type": "object"
+    },
+    "devices": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Device"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Devices",
+      "type": "object"
+    },
+    "lights": {
+      "additionalProperties": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Lights",
+      "type": "object"
+    },
+    "phases": {
+      "additionalProperties": {
+        "$ref": "#/$defs/PhaseStart"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Phases",
+      "type": "object"
+    }
+  },
+  "required": [
+    "timezone",
+    "rooms",
+    "scenes"
+  ],
+  "title": "Config",
+  "type": "object"
+}

@@ -11,10 +11,13 @@ from circadia.adapters.topics import MqttTopic
 from circadia.application import Delivery
 from circadia.config import Config
 from circadia.domain import (
+    ModeEvent,
     PauseAutomaticScenesEvent,
+    Policy,
     ResumeAutomaticScenesEvent,
     SceneRequestedEvent,
     State,
+    reason,
 )
 
 
@@ -35,12 +38,19 @@ class StatePayload(TypedDict):
     turn_off_retry_at: str | None
     automatic_scenes_paused_until: str | None
     manual_override: bool
+    reason: str
+    mode: str | None
+    manual_until: str | None
+    fading_until: str | None
+    ambient_lux: float | None
+    ambient_at: str | None
+    ambient_sensor: str | None
+    active_sensors: list[str]
 
 
 class RequestDecoder:
     def __init__(self, config: Config) -> None:
-        self._rooms = config.rooms
-        self._scenes = config.scenes
+        self._config = config
 
     def decode(self, topic: str, data: bytes, retained: bool = False) -> list[Delivery]:
         room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)
@@ -49,11 +59,19 @@ class RequestDecoder:
         room = room_topic.removesuffix(MqttTopic.INTENT_SUFFIX)
         if "/" in room:
             return []
-        if room not in self._rooms:
+        if room not in self._config.rooms:
             raise ValueError(f"Unknown room {room}")
         request = _IntentRequest.model_validate_json(data)
+        if request.action is _IntentAction.MODE:
+            if request.scene is not None or "mode" not in request.model_fields_set:
+                raise ValueError("A mode request needs a mode name or null")
+            if request.mode is not None and request.mode not in self._config.rooms[room].modes:
+                raise ValueError(f"Unknown mode {request.mode} in {room}")
+            return [(room, ModeEvent(request.mode))]
+        if request.mode is not None:
+            raise ValueError("Unexpected mode")
         if request.action is _IntentAction.SCENE:
-            if request.scene is None or request.scene not in self._scenes:
+            if request.scene is None or not self._config.supports_scene(room, request.scene):
                 raise ValueError("Unknown scene")
             return [(room, SceneRequestedEvent(request.scene))]
         if request.scene is not None:
@@ -64,7 +82,7 @@ class RequestDecoder:
 
 
 def state_payload(
-    state: State, *, zigbee_is_ready: bool, observed: datetime, elapsed: float
+    state: State, *, policy: Policy, zigbee_is_ready: bool, observed: datetime, elapsed: float
 ) -> StatePayload:
     """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
 
@@ -76,7 +94,18 @@ def state_payload(
     vacancy_deadline = wall_time(state.vacancy_deadline)
     turn_off_retry_at = wall_time(state.turn_off_retry_at)
     paused_until = wall_time(state.automatic_scenes_paused_until)
+    ambient = state.context.ambient
     return {
+        "reason": reason(policy, state, elapsed),
+        "mode": state.context.mode,
+        "manual_until": wall_time(state.context.manual_until),
+        "fading_until": wall_time(state.context.fading_until),
+        "ambient_lux": ambient.lux if ambient else None,
+        "ambient_at": wall_time(ambient.at) if ambient else None,
+        "ambient_sensor": ambient.sensor if ambient else None,
+        "active_sensors": sorted(
+            key for key, active in state.readings.items() if active and state.occupied
+        ),
         "observed_at": observed.isoformat(),
         "occupied": state.occupied,
         "light_on": state.light_on,
@@ -98,6 +127,7 @@ def state_payload(
 
 
 class _IntentAction(StrEnum):
+    MODE = "mode"
     SCENE = "scene"
     PAUSE_AUTOMATIC_SCENES = "set_override"
     RESUME_AUTOMATIC_SCENES = "clear_override"
@@ -107,3 +137,4 @@ class _IntentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: _IntentAction
     scene: str | None = None
+    mode: str | None = None

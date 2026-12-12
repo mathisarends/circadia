@@ -17,6 +17,10 @@ Retained sensor readings and retained requests are ignored, so old messages can'
 
 Grant Circadia read and write access to `z2mify/sync/circadia-zigbee`. About twice a second, z2mify sends a unique, non-retained message on this topic. When the broker echoes it, Circadia has queued the preceding sensor reports and idle rooms can check their deadlines. If the echo takes longer than five seconds, Circadia logs `zigbee_sync_timeout`, skips the check and tries again. A retained message or an echo from an earlier connection cannot release a check.
 
+Circadia queues up to 256 live reports while z2mify replays a session. If the replay marker times out, z2mify retries the connection and Circadia discards the old queue.
+
+`circadia discover` uses its own client ID and needs read/write access to `z2mify/sync/circadia-discover`. `circadia explain` needs read access to `circadia/status` and the room state. Update existing broker policies from [the supplied ACL](../deploy/mosquitto.acl) when enabling these commands.
+
 ## What you can ask for
 
 | Intent | Effect |
@@ -24,8 +28,12 @@ Grant Circadia read and write access to `z2mify/sync/circadia-zigbee`. About twi
 | `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight. A failed write is retried for up to a minute, unless a newer choice replaces it or the scene changes |
 | `{"action":"set_override"}` | Pause automatic scene changes in the room for the configured duration |
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
+| `{"action":"mode","mode":"movie"}` | Select a configured mode for this room. It takes effect when the room is occupied, subject to manual choices |
+| `{"action":"mode","mode":null}` | Return to the room schedule |
 
-Scenes must exist in the configuration. A scene request requires the Zigbee bridge and all of the room's sensors to be online. Writes to Hue also require a connected Hue event stream.
+For the [ambient example](../config/ambient.yaml), send mode changes to `circadia/rooms/wohnzimmer/intent`. A mode lasts until another mode request, removal from the plan or service restart. Have the external source send its current mode on service startup.
+
+Scenes must exist in the configuration. A scene request requires the Zigbee bridge and all of the room's activity sensors to be online. Writes to Hue also require a connected Hue event stream.
 
 ## What Circadia publishes
 
@@ -38,11 +46,15 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 
 | Field | Meaning |
 | --- | --- |
-| `zigbee_ready` | The Zigbee bridge and all configured room sensors are online. Hue connectivity is checked separately when a light command is sent. |
+| `zigbee_ready` | The Zigbee bridge and all configured motion and presence sensors are online. A healthy sensor can still trigger entry when another is missing. Hue connectivity is checked separately when a light command is sent. |
 | `vacancy_deadline` | When the room is due to be marked vacant and the light switched off. |
 | `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity or loss of sensor availability cancels it. |
 | `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
-| `manual_override` | Whether a manual switch, adjustment or scene selection has priority. |
+| `manual_override` / `manual_until` | A manual choice has priority. The optional time limit can expire before vacancy. |
+| `mode` / `reason` | Selected mode and the reason for the last room decision, such as `daylight`, `manual` or `vacancy_countdown`. |
+| `ambient_lux` / `ambient_at` / `ambient_sensor` | Last daylight sample from before the lamps came on, its time and source. Compare with `lux`, the latest raw reading. |
+| `active_sensors` | Sensors with a last positive reading during the current visit. |
+| `fading_until` | Estimated end of the fade-out. A returning visitor interrupts it. |
 
 For compatibility, the state also includes `ready`, `off_at` and `override_until`. They report Zigbee readiness, the vacancy deadline or switch-off retry, and the automatic scene pause, respectively. Check `circadia/status` before relying on a retained room state.
 

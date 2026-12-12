@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=./circadia.schema.json
+# Example hardware IDs. Replace them with the output of circadia discover --hue.
+timezone: Europe/Berlin
+location: {latitude: 52.52, longitude: 13.405}
+
+phases:
+  day: "06:30"
+  evening: sunset
+  night: "23:00"
+
+defaults:
+  timeout: 2m
+  manual_override: until_vacant
+  transitions: {enter: 200ms, leave: 8s, phase_change: 15m}
+
+rooms:
+  wohnzimmer:
+    motion: [eingang]
+    presence: [sofa, esstisch]
+    daylight: {sensor: fenster, below_lux: 100, max_age: 5m, hysteresis_lux: 15}
+    vacant_after: 5m
+    lights: [stehlampe, tv_licht, decke]
+    scenes: {day: hell, evening: abendrot, night: orientierung}
+    modes: {movie: kino}
+  flur:
+    motion: [flur_tuer]
+    light: flurlicht
+    daylight: {below_lux: 80, max_age: 2m}
+    vacant_after: 30s
+    transitions: {leave: 3s}
+    scenes: {day: hell, evening: warm, night: orientierung}
+    schedule:
+      "22:00": orientierung
+
+scenes:
+  hell: {brightness: 85, kelvin: 4000}
+  warm: {brightness: 40, kelvin: 2600}
+  orientierung: {brightness: 5, kelvin: 2200}
+  abendrot:
+    stehlampe: {brightness: 35, kelvin: 2400}
+    tv_licht: {brightness: 20, color: "#FF914D"}
+    decke: {power: false}
+  kino:
+    stehlampe: {power: false}
+    tv_licht: {brightness: 10, color: "#FF914D"}
+    decke: {power: false}
+
+devices:
+  eingang: {ieee: "0x0000000000000001"}
+  sofa: {ieee: "0x0000000000000002"}
+  esstisch: {ieee: "0x0000000000000003"}
+  fenster: {ieee: "0x0000000000000004"}
+  flur_tuer: {ieee: "0x0000000000000005"}
+
+lights:
+  stehlampe: 00000000-0000-4000-8000-000000000001
+  tv_licht: 00000000-0000-4000-8000-000000000002
+  decke: 00000000-0000-4000-8000-000000000003
+  flurlicht: 00000000-0000-4000-8000-000000000004

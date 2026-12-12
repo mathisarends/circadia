@@ -35,7 +35,7 @@ class MqttGateway:
 
     def __init__(self, config: Config, clock: Clock, log: Journal) -> None:
         self._config = config
-        self._policies = config.policies()
+        self._engine: Engine | None = None
         self._clock = clock
         self._log = log
         self._client: aiomqtt.Client | None = None
@@ -43,11 +43,13 @@ class MqttGateway:
 
     async def publish(self, room: str, state: State) -> None:
         client = self._client
-        if client is None:
+        if client is None or self._engine is None:
             return
+        policy = self._engine.policy(room)
         payload = state_payload(
             state,
-            zigbee_is_ready=zigbee_ready(self._policies[room], state),
+            policy=policy,
+            zigbee_is_ready=zigbee_ready(policy, state),
             observed=self._clock.local().astimezone(UTC),
             elapsed=self._clock.elapsed(),
         )
@@ -61,6 +63,7 @@ class MqttGateway:
 
     async def run(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
         """Serve the engine until cancelled, reconnecting with exponential backoff."""
+        self._engine = engine
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
             started = self._clock.elapsed()

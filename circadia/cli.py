@@ -1,15 +1,18 @@
 import argparse
 import asyncio
+import json
 import sys
-from collections.abc import Coroutine
-from datetime import datetime
+from collections.abc import Coroutine, Mapping
+from datetime import date, datetime, time
+from math import isfinite
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yaml
 
-from circadia.config import load
-from circadia.replay import replay
-from circadia.runtime import serve
+from circadia.config import Config, load
+from circadia.replay import Visit, plan, replay, simulate
+from circadia.runtime import discover, explain, serve
 
 __all__ = ["main"]
 
@@ -18,7 +21,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="circadia")
     parser.add_argument("--config", type=Path, default=Path("config/circadia.yaml"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", help="validate the configuration")
+    commands.add_parser("schema", help="print the JSON Schema for the YAML editor")
+    check = commands.add_parser("check", help="validate the configuration")
+    listing = commands.add_parser("discover", help="list Zigbee sensors and optional Hue resources")
+    listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
+    preview = commands.add_parser("plan", help="show the effective local schedule for a room")
+    why = commands.add_parser("explain", help="read the current decision from MQTT")
+    visit = commands.add_parser("simulate", help="simulate an arrival offline")
+    for command in (listing, check, preview, why, visit):
+        command.add_argument("--json", action="store_true", help="emit structured JSON")
+    for command in (preview, why, visit):
+        command.add_argument("room")
+    for command in (preview, visit):
+        command.add_argument("--date", type=date.fromisoformat, help="local date YYYY-MM-DD")
+    visit.add_argument("--at", type=time.fromisoformat, required=True, help="local time HH:MM")
+    visit.add_argument("--lux", type=float)
+    visit.add_argument("--mode")
+    trigger = visit.add_mutually_exclusive_group(required=True)
+    trigger.add_argument("--motion", action="store_true")
+    trigger.add_argument("--presence", action="store_true")
     sim = commands.add_parser(
         "replay", help="play a trace offline with a virtual clock and simulated lights"
     )
@@ -37,23 +58,123 @@ def main() -> None:
     )
     args = parser.parse_args()
     try:
-        config = load(args.config)
-        if args.command == "check":
-            print(f"Valid configuration for {', '.join(config.rooms)}")
-        elif args.command == "replay":
-            _run(replay(config, args.trace, args.start))
+        if args.command == "schema":
+            print(json.dumps(Config.model_json_schema(), indent=2))
+        elif args.command == "discover":
+            _print(_run(discover(include_hue=args.hue)), args.json)
         else:
-            _run(serve(config, args.simulate_lights, config_path=args.config))
+            _execute(load(args.config), args)
     except (ValueError, OSError, KeyError, yaml.YAMLError) as exc:
+        if getattr(args, "json", False):
+            print(json.dumps({"error": str(exc)}))
+            parser.exit(2)
         parser.exit(2, f"circadia: {exc}\n")
     except KeyboardInterrupt:
         pass
 
 
-def _run(job: Coroutine[object, object, None]) -> None:
+def _execute(config: Config, args: argparse.Namespace) -> None:
+    if args.command == "check":
+        if args.json:
+            _print({"valid": True, "rooms": list(config.rooms)}, True)
+        else:
+            print(f"Valid configuration for {', '.join(config.rooms)}")
+    elif args.command == "replay":
+        _run(replay(config, args.trace, args.start))
+    elif args.command == "run":
+        _run(serve(config, args.simulate_lights, config_path=args.config))
+    else:
+        _print(_room_report(config, args), args.json)
+
+
+def _room_report(config: Config, args: argparse.Namespace) -> Mapping[str, object]:
+    if args.room not in config.rooms:
+        raise ValueError(f"Unknown room {args.room}")
+    if args.command == "explain":
+        return _run(explain(config, args.room))
+    day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
+    if args.command == "plan":
+        return plan(config, args.room, day)
+    if args.lux is not None and (not isfinite(args.lux) or args.lux < 0):
+        raise ValueError("--lux must be a finite nonnegative number")
+    if args.at.tzinfo is not None:
+        raise ValueError("--at takes a local wall time")
+    visit = Visit(day, args.at, args.lux, args.mode, args.presence)
+    return _run(simulate(config, args.room, visit))
+
+
+def _print(report: Mapping[str, object], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False))
+        return
+    if "reason" in report:
+        _describe_decision(report)
+        return
+    for key, value in report.items():
+        label = key.replace("_", " ").capitalize()
+        if isinstance(value, dict):
+            print(label)
+            for name, item in value.items():
+                print(f"  {name:<20} {item}")
+        elif isinstance(value, list):
+            print(label)
+            for record in value:
+                if isinstance(record, dict):
+                    print("  " + "   ".join(str(item) for item in record.values()))
+                else:
+                    print(f"  {record}")
+        else:
+            print(f"{label:<24} {value if value is not None else '-'}")
+
+
+def _describe_decision(report: Mapping[str, object]) -> None:
+    explanations = {
+        "daylight": "There is enough daylight. Leave the lamps off.",
+        "occupied": "The room is occupied. Follow the schedule.",
+        "mode": "The active mode chooses the scene.",
+        "manual": "Keep the manual choice.",
+        "paused": "Automatic scene changes are paused.",
+        "bridge_offline": "The Zigbee bridge is unavailable. Leave the lamps alone.",
+        "vacant": "The room is empty.",
+        "unknown_presence": "Waiting for fresh activity reports.",
+        "vacancy_countdown": "Waiting for the vacancy timer before switching off.",
+        "fading_out": "The room is empty and the lights are fading out.",
+        "light_retry": "The last light command failed. Waiting to retry.",
+    }
+    print(f"{report['room']}  /  {report.get('at', report.get('observed_at'))}")
+    if "target" in report:
+        action = "Apply scene" if report.get("commands") else "Skipped scene"
+        print(f"{action:<24}{report['target']}")
+    else:
+        print(f"Current scene           {report.get('scene') or '-'}")
+        print(f"Scheduled scene         {report['scheduled_scene']}")
+    for key in (
+        "active",
+        "missing_sensors",
+        "mode",
+        "daylight_source",
+        "ambient_at",
+        "vacancy_deadline",
+        "manual_until",
+        "fading_until",
+    ):
+        value = report.get(key)
+        if value:
+            label = key.replace("_", " ").capitalize()
+            print(f"{label:<24}{', '.join(value) if isinstance(value, list) else value}")
+    lux = report.get("ambient_lux", report.get("lux"))
+    reading = f"{lux} lx" if lux is not None else "unknown"
+    print(f"Daylight                {reading} (threshold {report['threshold_lux']} lx)")
+    upcoming = report.get("next_schedule_change")
+    if isinstance(upcoming, dict):
+        print(f"Next scheduled scene    {upcoming['scene']} at {upcoming['at']}")
+    reason = str(report["reason"])
+    print(explanations.get(reason, reason))
+
+
+def _run[T](job: Coroutine[object, object, T]) -> T:
     if sys.platform == "win32":
         # Paho's socket callbacks need add_reader on Windows.
         with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
-            runner.run(job)
-    else:
-        asyncio.run(job)
+            return runner.run(job)
+    return asyncio.run(job)
