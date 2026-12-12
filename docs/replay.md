@@ -46,12 +46,13 @@ a power interruption. The journal's `state.context.zones.applied` tracks
 successful scene writes. The live [MQTT state](mqtt.md) combines those rules
 with manual choices in `lamp_rules`.
 
-## External modes
+## External modes and changing daylight
 
-Use the [studio plan](../config/adaptive.yaml) for this recording.
+Use the [studio plan](../config/adaptive.yaml) for both recordings.
 
 ```sh
 uv run circadia --config config/adaptive.yaml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00
+uv run circadia --config config/adaptive.yaml replay examples/daylight.jsonl --start 2026-12-12T20:00:00+01:00
 ```
 
 In [the TV recording](../examples/context.jsonl) a retained signal at 2 s
@@ -60,6 +61,12 @@ pause is too short to change the scene. The next pause releases cinema at
 18 s. The player goes silent after 25 s and its last signal expires at 55 s.
 Bedtime takes over at 60 s. Confirmed vacancy clears it at 95 s, so the next
 arrival gets evening light.
+
+In [the window recording](../examples/daylight.jsonl) one seated occupant
+stays through a passing cloud, opening blinds and dusk. Compare the brightness
+and Kelvin targets at 12 and 24 s. The reading lamp is protected after 35 s.
+The sensor goes offline at 46 s. Adjustment resumes with fresh lux at 90 s.
+The final long pause exercises the maximum reading age.
 
 ## Try both kinds of switch
 

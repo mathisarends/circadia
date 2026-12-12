@@ -172,6 +172,44 @@ still take precedence. External modes never supply occupancy. Confirmed
 vacancy, restart or changing the context bindings clears external signals.
 Use `explain` to see the winning source and deadline.
 
+### Adjust light during a visit
+
+Use this only with a sensor whose reading is independent of the room's
+lights. Check that switching the lamps on and off leaves its reading steady.
+The [studio example](../config/adaptive.yaml) uses the same named sensor for
+the entry threshold and for continuous control.
+
+```yaml
+daylight: {sensor: window, below_lux: 150, max_age: 45s}
+adaptive:
+  independent_sensor: window
+  target_lux: 200
+  brightness: [25, 85]
+  kelvin: [3000, 4500]
+  interval: 10s
+  hysteresis_lux: 5
+  phases:
+    evening: {brightness: [10, 55], kelvin: [2200, 3000]}
+```
+
+At zero daylight, lit lamps use the high brightness and warm white bounds.
+At `target_lux` or above they reach the low brightness and cool white bounds.
+Between them the targets vary linearly. The reference measures daylight
+at the sensor. Each phase can set its own
+bounds. Kelvin only applies to lamps with a Kelvin setting. Color coordinates,
+off lamps, native Hue scenes, mode scenes, zone recipes and manual choices
+keep their existing behavior. When a Hue inventory is available, Circadia
+respects each lamp's reported minimum dim level and white temperature range.
+
+The controller smooths fresh observations exponentially over `interval`
+(default 10 seconds, minimum two). Changes smaller than `hysteresis_lux`
+(default 5 lx) accumulate before moving the target. During a phase, updates
+are limited to five brightness points and 150 K per interval. They fade over
+up to five seconds. Phase changes respect the new bounds and fade over at
+least five seconds. On stale or missing data the controller holds the last
+confirmed levels within those bounds. A new visit without a fresh reading
+starts at the warm, bright end. Increasing daylight never switches a lamp off.
+
 ### Room zones
 
 Use zones if different lamps in one room should follow different detectors.

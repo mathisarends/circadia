@@ -7,7 +7,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal
 
-from circadia.controls import Inputs, Signal
+from circadia.controls import DaylightControl, Inputs, Levels, Signal
 from circadia.lighting import RoomRules, ZoneChoice, ZoneState
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
@@ -205,6 +205,7 @@ class ApplyScene:
     restore: frozenset[str] = frozenset()
     zones: tuple[ZoneChoice, ...] = ()
     only: frozenset[str] = frozenset()
+    levels: Levels | None = None
 
 
 @dataclass(frozen=True)
@@ -256,6 +257,7 @@ class Context:
     ambient: AmbientReading | None = None
     mode: str | None = None
     inputs: Inputs = Inputs()
+    control: DaylightControl = DaylightControl()
     manual_until: float | None = None
     fading_until: float | None = None
     leaving: bool = False
@@ -320,7 +322,10 @@ def decide(
         if active != holds:
             state = replace(state.with_context(holds=active), schedule_scene_at_last_write=None)
     if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
+        previous_mode = state.context.mode
         state = _select_mode(policy, state, event, now)
+        if previous_mode != state.context.mode and policy.rules.adaptive:
+            state = replace(state, schedule_scene_at_last_write=None)
     if isinstance(event, (ModeEvent, ContextEvent)):
         event = TickEvent()
     state, command = _room_decision(policy, state, event, now, local)
@@ -328,6 +333,8 @@ def decide(
         state = _observe_zones(policy, state, event, now)
         if isinstance(event, (SensorReportEvent, TickEvent)):
             command = _zone_command(policy, state, command, now, local)
+    if policy.rules.adaptive and isinstance(event, (SensorReportEvent, TickEvent)):
+        command = _adapt(policy, state, command, now, local)
     if isinstance(command, ApplyScene) and state.context.holds:
         protected = frozenset(h.light for h in state.context.holds)
         recovery = state.context.recovery
@@ -349,6 +356,40 @@ def _select_mode(policy: Policy, state: State, event: Event, now: float) -> Stat
     inputs = inputs.update(policy.rules.sources, signal, now)
     winner = inputs.winner
     return state.with_context(mode=winner.mode if winner else None, inputs=inputs)
+
+
+def _adapt(
+    policy: Policy, state: State, command: LightCommand | None, now: float, local: time | datetime
+) -> LightCommand | None:
+    plan = policy.rules.adaptive
+    if not plan or state.context.mode or _automatic_scenes_paused(state):
+        return command
+    if not state.occupied or state.context.leaving:
+        return command
+    scene = active_scene(policy, state, local)
+    if scene in plan.native_scenes:
+        return command
+    control = state.context.control
+    phase = policy.rules.phase_at(local) if policy.rules.phase_at else None
+    levels = control.levels(plan, phase, now, policy.ambient.max_age_seconds)
+    if isinstance(command, ApplyScene):
+        # A partial zone update cannot commit new levels for the whole room.
+        return replace(command, levels=control.applied if command.only else levels)
+    if command or levels == control.applied:
+        return command
+    if (
+        not state.light_on
+        or state.applied_scene != scene
+        or state.context.recovery
+        or state.automatic_scene_retry_at is not None
+    ):
+        return command
+    # Keep zone recipes intact and avoid restarting their fades.
+    zones = state.context.zones.applied
+    eligible = frozenset(policy.lights).difference(item.light for item in zones)
+    if eligible.issubset(hold.light for hold in state.context.holds):
+        return None
+    return ApplyScene(scene, zones=zones, only=eligible, levels=levels)
 
 
 def _observe_zones(policy: Policy, state: State, event: Event, now: float) -> State:
@@ -503,6 +544,13 @@ def with_transition(
         return TurnOff(fades.leave_seconds)
     if isinstance(command, RestoreManual):
         return RestoreManual(command.lights, fades.enter_seconds)
+    if (
+        command.only
+        and command.levels
+        and command.levels != state.context.control.applied
+        and policy.rules.adaptive
+    ):
+        return replace(command, transition_seconds=min(5, policy.rules.adaptive.interval_seconds))
     if state.context.recovery is not None or state.applied_scene is None or command.only:
         return replace(command, transition_seconds=fades.enter_seconds)
     if (
@@ -510,7 +558,8 @@ def with_transition(
         and not state.requested_scene
         and not isinstance(event, (ModeEvent, ContextEvent))
     ):
-        return replace(command, transition_seconds=fades.phase_seconds)
+        seconds = max(5, fades.phase_seconds) if command.levels else fades.phase_seconds
+        return replace(command, transition_seconds=seconds)
     return replace(command, transition_seconds=fades.enter_seconds)
 
 
@@ -609,6 +658,10 @@ def _light_availability(state: State, event: LightAvailabilityEvent, now: float)
 def _update_zigbee_availability(
     policy: Policy, state: State, event: ZigbeeBridgeAvailabilityEvent | SensorAvailabilityEvent
 ) -> State:
+    if not event.online and (
+        isinstance(event, ZigbeeBridgeAvailabilityEvent) or event.sensor == policy.ambient.sensor
+    ):
+        state = state.with_context(control=replace(state.context.control, at=None))
     match event:
         case ZigbeeBridgeAvailabilityEvent(online=True):
             return replace(state, zigbee_bridge_online=True)
@@ -694,10 +747,15 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
     lux = report.lux
     assert lux is not None
     state = state.with_context(lux=lux)
+    at = now - report.lux_age_seconds
+    if policy.rules.adaptive and report.lux_age_seconds <= policy.ambient.max_age_seconds:
+        control = state.context.control.observe(
+            policy.rules.adaptive, lux, at, policy.ambient.max_age_seconds
+        )
+        state = state.with_context(control=control)
     # The room's own lamps contaminate the reading until the fade finishes.
     if state.light_on or state.context.fading_until is not None:
         return state
-    at = now - report.lux_age_seconds
     previous = state.context.ambient
     threshold = policy.daylight
     if previous is not None and at < previous.at:

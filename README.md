@@ -21,6 +21,7 @@ flowchart LR
 | Someone stays | Keeps the light on while a presence sensor detects them. With motion sensors only, each movement restarts the countdown. |
 | The schedule changes | Switches a lit, occupied room to the next scene. |
 | A TV, desk or bedtime routine reports a state | An optional room mode lasts until release, expiry or the end of the visit. |
+| Clouds or blinds change the daylight | An independent sensor can gradually adjust brightness and white temperature. |
 | Two people use different parts of a room | Optional zones select a scene per lamp. The room schedule covers unclaimed lamps. |
 | The room is empty | Turns the light off after a timeout. |
 | You change one lamp in Hue | Keeps that lamp as you set it while the other lamps follow the plan. Vacancy or an optional duration releases it. |
@@ -68,11 +69,12 @@ uv run circadia --config config/zones.yaml check
 uv run circadia --config config/zones.yaml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
 ```
 
-Try [TV playback and a missing stop signal](docs/replay.md#external-modes)
-with the [studio plan](config/adaptive.yaml). The recording runs offline.
+Try [playback, a missing stop signal and changing daylight](docs/replay.md#external-modes-and-changing-daylight)
+with the [studio plan](config/adaptive.yaml). Both recordings run offline.
 
 ```sh
 uv run circadia --config config/adaptive.yaml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00
+uv run circadia --config config/adaptive.yaml replay examples/daylight.jsonl --start 2026-12-12T20:00:00+01:00
 ```
 
 The room schedule **extends** the shared plan. When migrating a room that used to replace the whole schedule, add `replace_schedule: true` to that room. Manual changes in motion-only rooms now expire automatically.

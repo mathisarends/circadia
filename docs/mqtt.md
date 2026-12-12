@@ -71,6 +71,7 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | `lamp_rules` | The winning `rule` and `scene` by light UUID. Examples include `schedule`, `sofa.lesen`, `mode.movie` and `manual`. A null scene means there is no confirmed scene for that lamp. Check `unreachable_lights` separately. |
 | `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment. |
 | `mode_source` / `mode_expires_at` | Winning external source and UTC deadline including a pending release. Explicit modes show `intent` and no deadline. |
+| `adaptive_brightness` / `adaptive_kelvin` / `adaptive_at` | Last confirmed adaptive targets and timestamp of the last independent daylight sample. Kelvin applies only to white recipes that specify it. |
 | `unreachable_lights` | Hue light UUIDs whose devices have reported a connectivity loss. `explain` shows their configured aliases where available. Power reports can be stale during the outage. |
 | `reconcile_at` | Earliest time to recheck the room after the last lamp returns. May stay pending until occupancy is known. |
 | `ambient_lux` / `ambient_at` / `ambient_sensor` | Last daylight sample from before the lamps came on, its time and source. Compare with `lux`, the latest raw reading. |

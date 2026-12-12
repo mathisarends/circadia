@@ -27,6 +27,7 @@ from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, LightUnavailable
 from circadia.config import Config, HueScene, HueSettings, Lamp, Scene, Unlit
+from circadia.controls import Levels
 from circadia.domain import (
     ApplyScene,
     LightAvailabilityEvent,
@@ -142,10 +143,19 @@ class HueLights:
             for name, value in scene.items():
                 key = self._config.lights[name]
                 if key in eligible:
-                    targets[key] = _update(value, seconds)
+                    targets[key] = self._lamp_target(key, value, command)
         else:
-            targets.update(dict.fromkeys(eligible, _update(scene, seconds)))
+            for key in eligible:
+                targets[key] = self._lamp_target(key, scene, command)
         await self._apply_lamps(targets, seconds)
+
+    def _lamp_target(
+        self, key: UUID, scene: Scene | Lamp | Unlit, command: ApplyScene
+    ) -> LightUpdate:
+        target = _update(scene, command.transition_seconds, command.levels)
+        if command.levels:
+            self._reachability.limit_levels(key, target)
+        return target
 
     def _zone_target(self, name: str, light: UUID, seconds: float) -> LightUpdate:
         scene = self._config.scenes.get(name)
@@ -223,15 +233,19 @@ async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]
         yield HueLights(bridge, config, clock)
 
 
-def _update(scene: Scene | Lamp | Unlit | None, seconds: float) -> LightUpdate:
+def _update(
+    scene: Scene | Lamp | Unlit | None, seconds: float, levels: Levels | None = None
+) -> LightUpdate:
     dynamics = DynamicsState(duration=round(seconds * 1000))
     if scene is None or isinstance(scene, Unlit):
         return LightUpdate(on=OnState(on=False), dynamics=dynamics)
+    brightness = levels.brightness if levels else scene.brightness
     desired = LightUpdate(
-        on=OnState(on=True), dimming=DimmingState(brightness=scene.brightness), dynamics=dynamics
+        on=OnState(on=True), dimming=DimmingState(brightness=brightness), dynamics=dynamics
     )
     if scene.kelvin is not None:
-        desired.color_temperature = ColorTemperatureState(mirek=kelvin_to_mirek(scene.kelvin))
+        kelvin = levels.kelvin if levels else scene.kelvin
+        desired.color_temperature = ColorTemperatureState(mirek=kelvin_to_mirek(kelvin))
     if isinstance(scene, Lamp) and scene.color:
         desired.color = ColorState(xy=rgb_to_xy(hex_to_rgb(scene.color)))
     return desired

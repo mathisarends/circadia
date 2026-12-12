@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
-from circadia.controls import Source
+from circadia.controls import AdaptivePlan, Source
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class ZoneRule:
 class RoomRules:
     zones: tuple[ZoneRule, ...] = ()
     sources: tuple[Source, ...] = ()
+    adaptive: AdaptivePlan | None = None
     phase_at: Callable[[time | datetime], str | None] | None = None
 
 
