@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 import aiomqtt
-import httpx
+import httpx2
 from hueify import Hueify
 from hueify.errors import HueifyError
 from z2mify import Z2M, Z2MError
@@ -80,5 +80,5 @@ async def inventory(settings: MqttSettings, hue: HueSettings | None) -> dict[str
                     for scene in scenes.data
                 ]
         return result
-    except (Z2MError, HueifyError, httpx.HTTPError) as exc:
+    except (Z2MError, HueifyError, httpx2.HTTPError) as exc:
         raise ValueError(f"Device discovery failed ({type(exc).__name__})") from exc

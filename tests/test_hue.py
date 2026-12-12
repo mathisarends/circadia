@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import httpx
+import httpx2
 import pytest
 from hueify import Hueify
 from hueify.models import LightEvent, ResourceType
@@ -33,21 +33,21 @@ async def test_per_lamp_scene_starts_together_and_uses_hue_milliseconds(
     started = asyncio.Event()
 
     async def send(
-        _client: httpx.AsyncClient, request: httpx.Request, **_options: object
-    ) -> httpx.Response:
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
         light = request.url.path.split("/")[-1]
         writes[light] = json.loads(request.content)
         if len(writes) == 3:
             started.set()
         await asyncio.wait_for(started.wait(), 2)
-        return httpx.Response(
+        return httpx2.Response(
             200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
         )
 
     async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         lights = HueLights(hue, config, virtual_clock())
         monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         assert await lights.apply("wohnzimmer", ApplyScene("abendrot", 0.2)) is True
         floor, tv, ceiling = (str(key) for key in config.lights_for("wohnzimmer"))
         assert writes[floor]["dimming"] == {"brightness": 35}
@@ -70,11 +70,11 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
     clock = virtual_clock()
 
     async def send(
-        _client: httpx.AsyncClient, request: httpx.Request, **_options: object
-    ) -> httpx.Response:
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
         assert request.method == "PUT" and request.url.path.endswith("/light/" + light)
         writes.append(request.content)
-        return httpx.Response(
+        return httpx2.Response(
             200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
         )
 
@@ -90,7 +90,7 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
         with pytest.raises(LightUnavailable):
             await lights.apply("hallway", ApplyScene("day"))
         monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(hue, "on", subscribe)
         monkeypatch.setattr(hue, "start_stream", no_stream)
         await lights.start(manual)
@@ -138,8 +138,8 @@ async def test_native_scene_recall_and_colored_light_feedback(
     requests: list[tuple[str, str, bytes]] = []
 
     async def send(
-        _client: httpx.AsyncClient, request: httpx.Request, **_options: object
-    ) -> httpx.Response:
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
         requests.append((request.method, request.url.path, request.content))
         if request.method == "GET":
             resource = {
@@ -155,7 +155,7 @@ async def test_native_scene_recall_and_colored_light_feedback(
             await callbacks[0](LightEvent.model_validate({"id": light, **red}))
             await callbacks[0](LightEvent.model_validate({"id": second_light, **dim}))
             resource = {"rid": scene_id, "rtype": "scene"}
-        return httpx.Response(200, json={"data": [resource], "errors": []}, request=request)
+        return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
 
     def manual(room: str, event: ManualLightChangeEvent) -> None:
         assert room == "hallway"
@@ -167,7 +167,7 @@ async def test_native_scene_recall_and_colored_light_feedback(
 
     async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(hue, "on", subscribe)
         monkeypatch.setattr(hue, "start_stream", no_stream)
         lights = HueLights(hue, config, virtual_clock())
@@ -197,12 +197,12 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
     callbacks: list[Callable[[LightEvent], Awaitable[None]]] = []
 
     async def send(
-        _client: httpx.AsyncClient, request: httpx.Request, **_options: object
-    ) -> httpx.Response:
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
         if failure == "timeout":
-            raise httpx.ReadTimeout("no answer", request=request)
+            raise httpx2.ReadTimeout("no answer", request=request)
         errors = [{"description": "device unreachable"}]
-        return httpx.Response(200, json={"data": [], "errors": errors}, request=request)
+        return httpx2.Response(200, json={"data": [], "errors": errors}, request=request)
 
     def manual(_room: str, event: ManualLightChangeEvent) -> None:
         changes.append(event)
@@ -212,7 +212,7 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
 
     async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(hue, "on", subscribe)
         monkeypatch.setattr(hue, "start_stream", no_stream)
         lights = HueLights(hue, config, virtual_clock())

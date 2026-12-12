@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID
 
-import httpx
+import httpx2
 from hueify import Hueify
 from hueify.color import hex_to_rgb, kelvin_to_mirek, rgb_to_xy
 from hueify.errors import HueifyError
@@ -83,7 +83,7 @@ class HueLights:
                     await self._apply_lamps(targets, seconds)
                 else:
                     await self._apply_lamps(dict.fromkeys(lights, scene), seconds)
-        except (HueifyError, httpx.HTTPError, OSError, ValueError) as exc:
+        except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
         return self._room_is_on(room)
 
@@ -205,7 +205,7 @@ def _update(scene: Scene | Lamp | Unlit | None, seconds: float) -> LightUpdate:
     return desired
 
 
-def _has_light_change(update: LightUpdate) -> bool:
+def _has_light_change(update: LightEvent) -> bool:
     return any(
         value is not None
         for value in (
@@ -218,5 +218,5 @@ def _has_light_change(update: LightUpdate) -> bool:
     )
 
 
-def _extra_light_state(update: LightUpdate) -> tuple[object, ...]:
+def _extra_light_state(update: LightUpdate | LightEvent) -> tuple[object, ...]:
     return (update.gradient, update.effects, update.timed_effects)
