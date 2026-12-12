@@ -187,6 +187,11 @@ bulbs before checking the room on the next tick.
   determine the startup light before Circadia receives the recovery event.
   Manual choices and lamp snapshots live in memory and reset on service restart.
 
+During a fade, Circadia compares Hue updates with the target and the expected
+progress from the last known setting. Switching a lamp the other way or dimming
+outside the expected range counts as a manual change. A manual adjustment close
+to the expected progress can look identical to a bridge update.
+
 ### Daylight and failures
 
 A numeric `daylight` is the entry threshold in lux. For more control, use a mapping:

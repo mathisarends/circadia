@@ -32,6 +32,54 @@ async def no_stream() -> None:
     """Leave the event stream of the bridge closed."""
 
 
+@pytest.mark.parametrize("manual", [{"on": {"on": False}}, {"dimming": {"brightness": 82}}])
+async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
+    monkeypatch: pytest.MonkeyPatch, manual: dict[str, object]
+) -> None:
+    config = load(Path("config/ambient.yaml"))
+    lamp = str(config.lights["stehlampe"])
+    ceiling = str(config.lights["decke"])
+    events = EventBus()
+    clock = virtual_clock()
+    writes: dict[str, bytes] = {}
+    reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
+
+    async def send(
+        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
+    ) -> httpx2.Response:
+        light = request.url.path.split("/")[-1]
+        writes[light] = request.content
+        return httpx2.Response(
+            200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
+        )
+
+    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
+        monkeypatch.setattr(type(hue.events), "connected", True)
+        monkeypatch.setattr(hue.events, "on", events.on)
+        monkeypatch.setattr(hue, "start_stream", no_stream)
+        lights = HueLights(hue, config, clock)
+        await lights.start(lambda _room, event: reports.append(event))
+        await lights.apply("wohnzimmer", ApplyScene("hell"))
+        await lights.apply("wohnzimmer", ApplyScene("abendrot", 900))
+        clock.seconds += 450
+        halfway = {"dimming": {"brightness": 60}, "color_temperature": {"mirek": 334}}
+        await events.dispatch(LightEvent.model_validate({"id": lamp, **halfway}))
+        await events.dispatch(
+            LightEvent.model_validate({"id": ceiling, "dimming": {"brightness": 42.5}})
+        )
+        assert not reports
+        await events.dispatch(LightEvent.model_validate({"id": lamp, **manual}))
+        # The TV light is still on when only the floor lamp is switched off.
+        assert reports == [ManualLightChangeEvent(True)]
+        if "dimming" in manual:
+            writes.clear()
+            await lights.apply("wohnzimmer", RestoreManual(frozenset({lamp})))
+            restored = json.loads(writes[lamp])
+            assert restored["dimming"] == manual["dimming"]
+            assert restored["color_temperature"]["mirek"] == 417
+
+
 async def test_restoring_partial_manual_adjustments_targets_only_the_returned_lamp(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -235,6 +283,11 @@ async def test_rest_command_and_own_vs_manual_stream_updates(
         assert json.loads(writes[1])["on"] == {"on": False}
         off_update = LightEvent.model_validate({"id": light, "on": {"on": False}})
         await callbacks[0](off_update)
+        await callbacks[0](
+            LightEvent.model_validate(
+                {"id": light, "on": {"on": False}, "dimming": {"brightness": 42}}
+            )
+        )
         assert changes == [("hallway", ManualLightChangeEvent(True))]
         clock.seconds = 4
         await callbacks[0](off_update)
