@@ -9,6 +9,7 @@ from circadia.domain import (
     Event,
     LightCommand,
     Policy,
+    RestoreManual,
     State,
     TickEvent,
     TurnOff,
@@ -140,10 +141,16 @@ class Engine:
             if isinstance(command, TurnOff):
                 return replace(state, turn_off_retry_at=retry_at)
             return state
+        if isinstance(command, RestoreManual):
+            return replace(
+                state.with_context(recovery=None, fading_until=None),
+                light_on=state.light_on if power is None else power,
+                automatic_scene_retry_at=None,
+            )
         if isinstance(command, ApplyScene):
             return replace(
                 state,
-                context=replace(state.context, fading_until=None),
+                context=replace(state.context, fading_until=None, recovery=None),
                 light_on=True if power is None else power,
                 applied_scene=command.scene,
                 automatic_scene_retry_at=None,
@@ -155,7 +162,7 @@ class Engine:
             else None
         )
         return replace(
-            state.with_context(fading_until=until, ambient=None),
+            state.with_context(fading_until=until, ambient=None, recovery=None),
             light_on=False,
             applied_scene=None,
             automatic_scene_retry_at=None,

@@ -23,6 +23,7 @@ flowchart LR
 | The room is empty | Turns the light off after a timeout. |
 | You change a light yourself | Keeps your choice until the visit ends, including in a motion-only room. An optional duration limits the override. |
 | You switch off the room in Hue | Keeps it dark during the visit. The next visit follows the current plan. |
+| A lamp loses power and Hue reports it back online | Rechecks the room after the lamps settle. A manual choice still has priority. |
 | A sensor goes offline | Another online detector can still light the room. A missing presence sensor blocks automatic lights-out. |
 | The Zigbee bridge goes offline | Cancels shutdown timers. After recovery the room needs fresh evidence of vacancy from its presence sensors. |
 | You light a room known to be empty | Allows at least the longer of the vacancy timeout and `override_timeout` for the manual choice. |
@@ -53,6 +54,8 @@ uv run circadia --config config/ambient.yaml simulate wohnzimmer --motion --at 2
 uv run circadia --config config/ambient.yaml simulate wohnzimmer --presence --at 20:30 --mode movie --json
 uv run circadia --config config/ambient.yaml simulate flur --motion --at 23:30 --lux 4
 ```
+
+The [switch replay](docs/replay.md#try-both-kinds-of-switch) demonstrates a manual Hue off, a wall switch cutting power and a second visit after the night phase begins.
 
 The room schedule **extends** the shared plan. When migrating a room that used to replace the whole schedule, add `replace_schedule: true` to that room. Manual changes in motion-only rooms now expire automatically.
 

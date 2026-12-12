@@ -47,6 +47,8 @@ class StatePayload(TypedDict):
     ambient_at: str | None
     ambient_sensor: str | None
     active_sensors: list[str]
+    unreachable_lights: list[str]
+    reconcile_at: str | None
 
 
 class RequestDecoder:
@@ -102,6 +104,8 @@ def state_payload(
         "reason": reason(policy, state, elapsed),
         "mode": state.context.mode,
         "manual_until": wall_time(state.context.manual_until),
+        "unreachable_lights": sorted(state.context.unreachable_lights),
+        "reconcile_at": wall_time(state.context.recovery.at if state.context.recovery else None),
         "fading_until": wall_time(state.context.fading_until),
         "ambient_lux": ambient.lux if ambient else None,
         "ambient_at": wall_time(ambient.at) if ambient else None,

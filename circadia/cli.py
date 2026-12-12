@@ -152,6 +152,8 @@ def _describe_decision(report: Mapping[str, object]) -> None:
     for key in (
         "active",
         "missing_sensors",
+        "unreachable_lights",
+        "reconcile_at",
         "mode",
         "daylight_source",
         "ambient_at",

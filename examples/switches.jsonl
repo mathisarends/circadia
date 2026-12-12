@@ -1,0 +1,13 @@
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"sofa","ieee_address":"0x0000000000000002","definition":{"exposes":[{"type":"binary","name":"presence","property":"presence","access":1,"value_on":true,"value_off":false}]}},{"friendly_name":"esstisch","ieee_address":"0x0000000000000003","definition":{"exposes":[{"type":"binary","name":"presence","property":"presence","access":1,"value_on":true,"value_off":false}]}}]}
+{"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"}}
+{"at":0,"topic":"zigbee2mqtt/esstisch","payload":{"presence":false}}
+{"at":1,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
+{"at":5,"manual":{"room":"wohnzimmer","on":false}}
+{"at":10,"connectivity":{"light":"stehlampe","online":false}}
+{"at":15,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
+{"at":20,"connectivity":{"light":"stehlampe","online":true}}
+{"at":25,"topic":"zigbee2mqtt/sofa","payload":{"presence":false}}
+{"at":330,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
+{"at":333,"connectivity":{"light":"stehlampe","online":false}}
+{"at":340,"connectivity":{"light":"stehlampe","online":true}}
+{"at":342}

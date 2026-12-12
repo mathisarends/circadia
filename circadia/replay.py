@@ -19,6 +19,7 @@ from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
 from circadia.domain import (
     Event,
+    LightAvailabilityEvent,
     ManualLightChangeEvent,
     ModeEvent,
     SensorAvailabilityEvent,
@@ -142,6 +143,12 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
                     lights.available = frame.lights == "available"
                 for room, event in world.play(frame):
                     await engine.handle(room, event)
+                    if isinstance(event, LightAvailabilityEvent):
+                        missing = engine.states[room].context.unreachable_lights
+                        if len(missing) == len(config.lights_for(room)):
+                            lights.unavailable_rooms.add(room)
+                        else:
+                            lights.unavailable_rooms.discard(room)
             except ValueError as exc:
                 raise ValueError(f"{location}: {exc}") from exc
         await engine.broadcast(TickEvent())
@@ -181,6 +188,12 @@ class _TraceWorld:
             if frame.manual.room not in self._config.rooms:
                 raise ValueError(f"Unknown room {frame.manual.room}")
             return [(frame.manual.room, ManualLightChangeEvent(frame.manual.on))]
+        if link := frame.connectivity:
+            light = str(self._config.lights.get(link.light, link.light))
+            for room in self._config.rooms:
+                if light in map(str, self._config.lights_for(room)):
+                    return [(room, LightAvailabilityEvent(light, link.online))]
+            raise ValueError(f"Unknown light {link.light}")
         return []
 
     def _collect(self, room: str, event: Event) -> None:
