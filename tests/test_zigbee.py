@@ -142,6 +142,24 @@ async def test_each_message_reports_once_with_its_light_level(fake: FakeZ2M) -> 
     ]
 
 
+async def test_partial_reports_respect_numeric_motion_values() -> None:
+    fake = FakeZ2M(cache_state=False)
+    motion = binary("occupancy", value_on=1, value_off=0)
+    fake.add_device("pir", ieee=PIR, exposes=[motion, numeric("illuminance")])
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        await fake.report("pir", {"occupancy": 1})
+        await fake.report("pir", {"illuminance": 34})
+        await fake.report("pir", {"occupancy": False})
+        await fake.report("pir", {"occupancy": 0})
+    assert rooms.reports() == [
+        ("hallway", SensorReportEvent(PIR, True)),
+        ("hallway", SensorReportEvent(PIR, None, 34)),
+        ("hallway", SensorReportEvent(PIR, False)),
+    ]
+    assert rooms.notes == [("invalid_payload", "hallway")]
+
+
 async def test_exposed_properties_and_binary_values_are_decoded(fake: FakeZ2M) -> None:
     presence = binary("presence", value_on="ON", value_off="OFF")
     fake.add_device(
