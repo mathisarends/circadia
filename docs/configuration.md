@@ -1,5 +1,56 @@
 # Configuration
 
+## Generate your first plan
+
+Start with sensors already paired to Zigbee2MQTT and lights grouped into rooms
+on the Hue Bridge. Copy [the environment template](../.env.example) to `.env`
+and set `MQTT_USERNAME`, `MQTT_PASSWORD`, `HUE_BRIDGE_IP` and `HUE_APP_KEY`.
+Set `MQTT_HOST` and `MQTT_PORT` for a remote broker. If you need a Hue key,
+run `uv run python -c "from hueify.onboarding import setup; setup()"` in a
+private terminal and follow the link-button prompt. Keep the printed values
+out of logs and version control. Check the [MQTT permissions](mqtt.md) for
+discovery and room state.
+
+```sh
+uv run --env-file .env circadia init --interactive --output local/rooms.yaml
+uv run circadia --config local/rooms.yaml check
+uv run circadia --config local/rooms.yaml plan wohnzimmer
+uv run --env-file .env circadia --config local/rooms.yaml run --simulate-lights
+```
+
+Use the room aliases from your plan. Omitting `--output` prints YAML for review.
+An existing file is never overwritten. The default timezone is `Europe/Berlin`.
+Use `--timezone Europe/Vienna --location 48.21 16.37` for a different home with
+an evening phase at local sunset. Without coordinates, evening starts at 18:30.
+Day starts at 06:30 and night at 23:00. Adjust these starting values to taste.
+
+- A sensor named `Wohnzimmer/Sofa` or `Wohnzimmer Sofa` matches the Hue room
+  `Wohnzimmer`. Names must match unambiguously. In interactive mode press Enter
+  to accept, type another room number or alias, or enter `-` to skip.
+  Agents can repeat `--assign 0x0000000000000002=wohnzimmer` with different addresses.
+- The importer uses `presence` for ongoing presence and `occupancy` for motion.
+  Check these choices for your hardware. It prefers a dedicated illuminance sensor
+  over one built into a detector. Review the warnings for unmatched sensors and
+  skipped rooms. A usable room needs a detector and a complete set of dimmable lights.
+- Lamps without color temperature get brightness-only presets. Compatible Hue
+  scenes appear in the scene catalog. To use one, change the room's phase mapping,
+  for example `evening: wohnzimmer_abendrot`. The importer leaves the starter
+  presets active until you select a scene.
+- Check the simulated commands before starting the service without
+  `--simulate-lights`. For Compose, set `CIRCADIA_CONFIG=./local/rooms.yaml`.
+
+For offline editing, save the UTF-8 output of `circadia discover --hue --json`
+privately or use [the sample inventory](../examples/inventory.json). The following
+walkthrough needs neither credentials nor a running service.
+
+```sh
+uv run circadia init --inventory examples/inventory.json --output local/demo.yaml
+uv run circadia --config local/demo.yaml simulate wohnzimmer --motion --at 20:30 --lux 50
+uv run circadia --config local/demo.yaml simulate wohnzimmer --motion --at 20:30 --lux 150
+```
+
+## Write a plan by hand
+
 The configuration is a single YAML file. The bundled [config/circadia.yaml](../config/circadia.yaml) uses made-up device addresses and light IDs, so make a copy and fill in your own. A minimal setup looks like this:
 
 ```yaml

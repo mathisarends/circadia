@@ -58,6 +58,22 @@ The room schedule **extends** the shared plan. When migrating a room that used t
 
 ## Configure your rooms
 
+Already have Hue rooms and paired Zigbee sensors? Start with a generated plan. Set
+the MQTT and Hue credentials in a private `.env` file as described in
+[first setup](docs/configuration.md#generate-your-first-plan). The following commands
+read your inventory, ask you to review the suggested sensor assignments and create
+a new file. They never send lighting commands.
+
+```sh
+uv run --env-file .env circadia init --interactive --output local/rooms.yaml
+uv run circadia --config local/rooms.yaml check
+uv run --env-file .env circadia --config local/rooms.yaml run --simulate-lights
+```
+
+For a hardware-free preview, run `uv run circadia init --inventory examples/inventory.json`.
+
+### Write a plan by hand
+
 Copy [config/circadia.yaml](config/circadia.yaml) and fill in your sensor addresses and Hue light IDs. A minimal setup:
 
 ```yaml

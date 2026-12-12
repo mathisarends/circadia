@@ -1,0 +1,24 @@
+{
+  "devices": [
+    {"name": "Wohnzimmer/Eingang", "ieee": "0x0000000000000001", "capabilities": ["occupancy"]},
+    {"name": "Wohnzimmer/Sofa", "ieee": "0x0000000000000002", "capabilities": ["presence"]},
+    {"name": "Wohnzimmer/Fenster", "ieee": "0x0000000000000003", "capabilities": ["illuminance"]},
+    {"name": "Flur/Tür", "ieee": "0x0000000000000004", "capabilities": ["occupancy", "illuminance"]}
+  ],
+  "rooms": [
+    {"name": "Wohnzimmer", "id": "00000000-0000-4000-8000-000000000010",
+     "lights": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]},
+    {"name": "Flur", "id": "00000000-0000-4000-8000-000000000011",
+     "lights": ["00000000-0000-4000-8000-000000000003"]}
+  ],
+  "lights": [
+    {"name": "Stehlampe", "id": "00000000-0000-4000-8000-000000000001", "dimmable": true, "temperature": true},
+    {"name": "TV", "id": "00000000-0000-4000-8000-000000000002", "dimmable": true, "temperature": true},
+    {"name": "Flur", "id": "00000000-0000-4000-8000-000000000003", "dimmable": true, "temperature": false}
+  ],
+  "scenes": [
+    {"name": "Abendrot", "hue_scene_id": "00000000-0000-4000-8000-000000000020",
+     "room": "00000000-0000-4000-8000-000000000010",
+     "lights": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]}
+  ]
+}
