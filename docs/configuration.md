@@ -201,14 +201,18 @@ off lamps, native Hue scenes, mode scenes, zone recipes and manual choices
 keep their existing behavior. When a Hue inventory is available, Circadia
 respects each lamp's reported minimum dim level and white temperature range.
 
-The controller smooths fresh observations exponentially over `interval`
-(default 10 seconds, minimum two). Changes smaller than `hysteresis_lux`
-(default 5 lx) accumulate before moving the target. During a phase, updates
-are limited to five brightness points and 150 K per interval. They fade over
-up to five seconds. Phase changes respect the new bounds and fade over at
-least five seconds. On stale or missing data the controller holds the last
-confirmed levels within those bounds. A new visit without a fresh reading
-starts at the warm, bright end. Increasing daylight never switches a lamp off.
+The controller smooths observations exponentially over `interval` (default 10
+seconds, minimum two). It keeps approaching the last reading until that
+reading exceeds `max_age`, so a sensor may go quiet once its value settles.
+Choose a `max_age` longer than the sensor's reporting interval. Changes
+smaller than `hysteresis_lux` (default 5 lx) accumulate before moving the
+target. During a phase, updates are limited to five brightness points and 150
+K per interval. They fade over up to five seconds. Phase changes respect the
+new bounds and fade over at least five seconds. On stale or missing data the
+controller holds the last confirmed levels within those bounds. A new visit
+without a fresh reading starts at the warm, bright end. Reloaded settings
+continue from the confirmed levels. Increasing daylight never switches a lamp
+off.
 
 ### Room zones
 
