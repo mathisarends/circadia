@@ -3,11 +3,12 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 
 from circadia.cli import main
-from circadia.config import load, parse_config
+from circadia.config import HueScene, load, parse
 from circadia.onboarding import draft
 
 INVENTORY = Path("examples/inventory.json")
@@ -19,41 +20,46 @@ def inventory() -> dict[str, Any]:
 
 def test_import_matches_room_names_and_preserves_lamp_capabilities() -> None:
     data = inventory()
-    plan = draft(data, "Europe/Berlin", [])
-    config = parse_config(plan.yaml)
-    assert plan.rooms == ("flur", "wohnzimmer")
-    assert not plan.warnings
-    assert config.rooms["wohnzimmer"].motion == ("wohnzimmer_eingang",)
-    assert config.rooms["wohnzimmer"].presence == ("wohnzimmer_sofa",)
+    files = draft(data, "Europe/Berlin", [])
+    assert files.rooms == ("flur", "wohnzimmer")
+    assert not files.warnings
+    config = parse(files.text)
+    living, hallway = config.home.rooms["wohnzimmer"], config.home.rooms["flur"]
+    assert {name: sensor.detects for name, sensor in living.sensors.items()} == {
+        "eingang": "motion",
+        "fenster": "daylight",
+        "sofa": "presence",
+    }
+    assert living.name == "Wohnzimmer" and str(living.hue_room) == data["rooms"][0]["id"]
+    assert list(living.lamps) == ["stehlampe", "tv"]
+    assert [sensor.detects for sensor in hallway.sensors.values()] == ["motion"]
+    assert hallway.lamps["flur"].tone == "fixed"
+    scene = UUID(data["scenes"][0]["hue_scene_id"])
+    assert config.rooms["wohnzimmer"].scenes["abendrot"] == HueScene(scene)
     assert config.policies()["wohnzimmer"].ambient.sensor == data["devices"][2]["ieee"]
-    assert config.rooms["flur"].motion == ("flur_tuer",)
-    scenes = config.model_dump(mode="json")["scenes"]
-    assert scenes["wohnzimmer_abendrot"] == {"hue_scene_id": data["scenes"][0]["hue_scene_id"]}
-    assert scenes["flur_night"]["flur"]["kelvin"] is None
-    assert scenes["flur_night"]["flur"]["brightness"] == 5
     for records in data.values():
         records.reverse()
-    assert draft(data, "Europe/Berlin", []) == plan
+    assert draft(data, "Europe/Berlin", []) == files
 
 
 def test_init_review_and_exclusive_output(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "home/rooms.yaml"
+    path = tmp_path / "my/home.yaml"
     args = ["circadia", "init", "--inventory", str(INVENTORY), "--interactive", "--json"]
     monkeypatch.setattr(sys, "argv", [*args, "--output", str(path)])
     monkeypatch.setattr(sys, "stdin", io.StringIO("invalid\n1\n\n\n-\n"))
     main()
     result = json.loads(capsys.readouterr().out)
-    assert "Unassigned" in result["warnings"][0]
-    assert parse_config(result["yaml"]) == load(path)
-    assert not load(path).rooms["wohnzimmer"].presence
-    before = path.read_bytes()
+    assert "has no room. Add --assign 0x0000000000000002=ROOM" in result["warnings"][0]
+    assert result["rooms"] == ["flur", "wohnzimmer"]
+    assert path.read_text(encoding="utf-8") == result["yaml"]
+    assert "sofa" not in load(path).home.rooms["wohnzimmer"].sensors
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 2
     assert "already exists" in json.loads(capsys.readouterr().out)["error"]
-    assert path.read_bytes() == before
+    assert path.read_text(encoding="utf-8") == result["yaml"]
 
 
 def test_unmatched_and_duplicate_names_need_explicit_room_assignment() -> None:
@@ -64,12 +70,12 @@ def test_unmatched_and_duplicate_names_need_explicit_room_assignment() -> None:
         draft(data, "UTC", [])
     assignments = ["0x0000000000000001=wohnzimmer", "0x0000000000000004=wohnzimmer_2"]
     result = draft(data, "UTC", assignments)
-    config = parse_config(result.yaml)
+    config = parse(result.text)
     assert config.timezone == "UTC"
-    assert config.rooms["wohnzimmer"].lights == ("stehlampe", "stehlampe_2")
-    assert config.rooms["wohnzimmer_2"].motion == ("flur_tuer",)
-    assert len(result.warnings) == 3
-    with pytest.raises(ValueError, match="Unknown or unsupported sensor"):
+    assert list(config.home.rooms["wohnzimmer"].lamps) == ["stehlampe", "stehlampe_2"]
+    assert list(config.home.rooms["wohnzimmer_2"].sensors) == ["tuer"]
+    assert len([note for note in result.warnings if "has no room" in note]) == 2
+    with pytest.raises(ValueError, match="Not a new sensor: typo"):
         draft(data, "UTC", ["typo=wohnzimmer"])
     with pytest.raises(ValueError, match="Available rooms"):
         draft(data, "UTC", ["0x0000000000000001=missing"])
@@ -80,13 +86,25 @@ def test_partial_import_never_guesses_cross_room_scene_or_lights() -> None:
     data["scenes"][0]["lights"].append(data["lights"][2]["id"])
     data["lights"][2]["dimmable"] = False
     data["devices"][0]["capabilities"].append("illuminance")
-    plan = draft(data, "UTC", [])
-    assert plan.rooms == ("wohnzimmer",)
-    assert "wohnzimmer_abendrot" not in parse_config(plan.yaml).scenes
-    assert len(plan.warnings) == 3
-    assert (
-        parse_config(plan.yaml).policies()["wohnzimmer"].ambient.sensor
-        == data["devices"][2]["ieee"]
+    files = draft(data, "UTC", [])
+    assert files.rooms == ("wohnzimmer",)
+    assert list(files.warnings) == [
+        'flur: "Flur" cannot be dimmed, so it stays out.',
+        'wohnzimmer: The Hue scene "Abendrot" also controls other devices, so it stays out.',
+        "flur: Circadia leaves this room alone. It has no lamps.",
+    ]
+    config = parse(files.text)
+    assert "abendrot" not in config.rooms["wohnzimmer"].scenes
+    assert config.policies()["wohnzimmer"].ambient.sensor == data["devices"][2]["ieee"]
+
+
+def test_a_room_without_a_light_level_turns_on_at_any_time() -> None:
+    data = inventory()
+    data["devices"] = [data["devices"][0]]
+    files = draft(data, "UTC", [])
+    assert parse(files.text).policies()["wohnzimmer"].daylight is None
+    assert "wohnzimmer: No sensor measures light, so the lamps also turn on by day." in (
+        files.warnings
     )
 
 
@@ -104,7 +122,7 @@ def test_init_previews_live_discovery_without_a_config(
         ["circadia", "--config", "nonexistent", "init", "--location", "52.52", "13.405"],
     )
     main()
-    config = parse_config(capsys.readouterr().out)
+    config = parse(capsys.readouterr().out)
     assert tuple(config.rooms) == ("flur", "wohnzimmer")
-    assert config.phases["evening"] == "sunset"
-    assert config.location and config.location.latitude == 52.52
+    assert config.home.phases["evening"] == "sunset"
+    assert config.home.location and config.home.location.latitude == 52.52

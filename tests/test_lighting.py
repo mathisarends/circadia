@@ -1,13 +1,14 @@
-from datetime import UTC, date, datetime, time
+from datetime import UTC, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from homes import example
 
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.room_api import RequestDecoder
 from circadia.application import Engine
-from circadia.config import Config, load, parse_config
+from circadia.config import load
 from circadia.domain import (
     ApplyScene,
     ManualLightChangeEvent,
@@ -24,65 +25,15 @@ from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 EXAMPLE = Path("config/ambient.yaml")
 ROOM = "wohnzimmer"
-DAY = date(2026, 12, 12)
 
 
-def test_one_room_entry_extends_the_shared_schedule_unless_replaced() -> None:
-    data = load(Path("config/circadia.yaml")).model_dump()
-    room = data["rooms"]["study"]
-    room["schedule"] = {"21:00": "night"}
-    extended = Config.model_validate(data)
-    policy = extended.policies()["study"]
-    assert policy.scene_at(time(12)) == "day"
-    assert policy.scene_at(time(21)) == "night"
-    room["replace_schedule"] = True
-    replaced = Config.model_validate(data)
-    assert replaced.policies()["study"].scene_at(time(12)) == "night"
-
-
-def test_named_phases_follow_local_sunset_and_room_times() -> None:
-    config = load(EXAMPLE)
-    living = config.policies()[ROOM]
-    winter = living.schedule_on(DAY)
-    summer = living.schedule_on(date(2026, 6, 21))
-    assert winter[0] == (time(6, 30), "hell")
-    assert winter[1][1] == "abendrot"
-    assert winter[1][0] < time(17) < summer[1][0]
-    assert living.scene_at(datetime(2026, 12, 12, 2)) == "orientierung"
-    assert living.scene_at(datetime(2026, 12, 12, 22)) == "abendrot"
-    assert config.policies()["flur"].scene_at(datetime(2026, 12, 12, 22)) == "orientierung"
-
-
-def test_tuning_is_reloadable_but_changed_hardware_needs_a_restart() -> None:
-    source = EXAMPLE.read_text(encoding="utf-8")
-    current = parse_config(source)
-    tuning = source.replace("5m", "7m").replace("100", "110").replace("200ms", "100ms")
-    assert current.can_reload_plan_from(parse_config(tuning))
-    changed = source.replace("0x0000000000000001", "0x0000000000000011")
-    assert not current.can_reload_plan_from(parse_config(changed))
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("[eingang]", "[missing]"),
-        ("[sofa, esstisch]", "[sofa, eingang]"),
-        ("light: flurlicht", "light: stehlampe"),
-        ("movie: kino", "movie: fehlt"),
-        ("day: hell", "day: kino"),
-        ("brightness: 35", "brightness: true"),
-        ("phase_change: 15m", "phase_change: -1s"),
-        ("vacant_after: 5m", "vacant_after: 0s"),
-        ('"22:00": orientierung', '"22:00": hell\n      "22:00:00": warm'),
-        ("location: {latitude: 52.52, longitude: 13.405}", ""),
-        ("tv_licht: {brightness: 20", "tv_licht: {kelvin: 3000, brightness: 20"),
-    ],
-)
-def test_bad_plan_fails_before_reload(old: str, new: str) -> None:
-    original = EXAMPLE.read_text(encoding="utf-8")
-    assert old in original
-    with pytest.raises(ValueError):
-        parse_config(original.replace(old, new))
+def test_a_room_extends_the_shared_schedule_and_can_skip_entries() -> None:
+    schedule = {"21:00": "dim"}
+    extended = example("circadia", {"rooms/study/schedule": schedule}).policies()["study"]
+    assert [extended.scene_at(time(hour)) for hour in (12, 20, 21)] == ["bright", "warm", "dim"]
+    schedule = {"18:30": "skip", "21:00": "dim"}
+    skipped = example("circadia", {"rooms/study/schedule": schedule}).policies()["study"]
+    assert [skipped.scene_at(time(hour)) for hour in (12, 20, 21)] == ["bright", "bright", "dim"]
 
 
 async def prepared(room: str, clock: VirtualClock, lamps: RecordingLights) -> Engine:

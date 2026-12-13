@@ -6,12 +6,13 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from homes import edited, write_example
 
 from circadia.adapters.journal import JsonLog
 from circadia.application import Engine
 from circadia.calibration import review_history
 from circadia.cli import main
-from circadia.config import load, parse_config
+from circadia.config import load
 from circadia.domain import (
     ManualLightChangeEvent,
     OffRequestedEvent,
@@ -24,11 +25,11 @@ from circadia.learning import start_learning
 from circadia.runtime import serve
 from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
-PLAN = Path("config/adaptive.yaml").read_text(encoding="utf-8")
 ROOM = "studio"
-CONFIG = parse_config(PLAN)
-WINDOW = CONFIG.devices["window"].ieee
-SOFA = CONFIG.devices["sofa"].ieee
+CONFIG = load(Path("config/adaptive.yaml"))
+WINDOW = CONFIG.rooms[ROOM].settings.sensors["window"].zigbee
+SOFA = CONFIG.rooms[ROOM].settings.sensors["sofa"].zigbee
+READING = str(CONFIG.rooms[ROOM].settings.lamps["reading"].hue)
 
 
 async def study(directory: Path, days_ago: int = 0) -> tuple[Engine, VirtualClock]:
@@ -65,11 +66,14 @@ async def visit(engine: Engine, clock: VirtualClock, lux: int, gap: int = 12) ->
 async def test_two_seasons_preview_then_apply_and_reset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "rooms.yaml"
-    original = PLAN.replace("30s\n    transitions", "30s  # leave delay\n    transitions").replace(
-        "\n", "\r\n"
-    )
-    path.write_bytes(original.encode("utf-8-sig"))
+    text = edited("adaptive").replace("\n", "\r\n")
+    text = text.replace("vacant_after: 30s", "vacant_after: 30s  # leave delay")
+    path = tmp_path / "circadia.yaml"
+    path.write_bytes(text.encode("utf-8-sig"))
+
+    def saved() -> str:
+        return path.read_bytes().decode("utf-8-sig")
+
     assert not review_history(path, ROOM, tmp_path)["diff"]
     assert not (tmp_path / "visits.sqlite3").exists()
     for season, readings in [
@@ -96,28 +100,27 @@ async def test_two_seasons_preview_then_apply_and_reset(
     preview = capsys.readouterr().out
     assert "Preview only" in preview and "vacant_after: 17s" in preview
     assert "12 visits" in preview and "Median lamp difference" in preview
-    assert path.read_bytes() == original.encode("utf-8-sig")
+    assert saved() == text
     monkeypatch.setattr(sys, "argv", [*args, "--apply"])
     main()
-    assert "Saved the room plan" in capsys.readouterr().out
-    expected = original.replace(
-        "sensor: window, below_lux: 150", "hysteresis_lux: 15, sensor: window, below_lux: 148"
+    assert "Saved." in capsys.readouterr().out
+    expected = text.replace(
+        "dark_below_lux: 150\r\n", "dark_below_lux: 148\r\n    hysteresis_lux: 15\r\n"
     ).replace("vacant_after: 30s", "vacant_after: 17s")
-    assert path.read_bytes() == expected.encode("utf-8-sig")
+    assert saved() == expected
     assert load(path).policies()[ROOM].vacancy_timeout_seconds == 17
     assert not review_history(path, ROOM, tmp_path)["diff"]
     raw = await asyncio.to_thread((tmp_path / "visits.sqlite3").read_bytes)
-    assert WINDOW.encode() not in raw and str(CONFIG.lights["reading"]).encode() not in raw
+    assert WINDOW.encode() not in raw and READING.encode() not in raw
     monkeypatch.setattr(sys, "argv", [*args, "--reset"])
     main()
     assert "Deleted saved visits for studio" in capsys.readouterr().out
     assert review_history(path, ROOM, tmp_path)["visits"] == 0
-    assert path.read_bytes() == expected.encode("utf-8-sig")
+    assert saved() == expected
 
 
 async def test_abstain_on_sparse_noisy_and_replaced_hardware(tmp_path: Path) -> None:
-    path = tmp_path / "rooms.yaml"
-    path.write_text(PLAN, encoding="utf-8")
+    path = write_example(tmp_path, "adaptive")
     engine, clock = await study(tmp_path)
     await visit(engine, clock, 10)
     assert not review_history(path, ROOM, tmp_path, apply=True)["applied"]
@@ -129,8 +132,12 @@ async def test_abstain_on_sparse_noisy_and_replaced_hardware(tmp_path: Path) -> 
     assert report["vacancy_seconds"] is None and report["below_lux"] is None
     assert "Inconsistent" in report["vacancy_reason"]
     assert "poorly constrained" in report["daylight_reason"]
-    for identifier in (WINDOW, str(CONFIG.lights["reading"])):
-        path.write_text(PLAN.replace(identifier, identifier[:-1] + "9"), encoding="utf-8")
+    for entry, identifier in (
+        ("sensors/window/zigbee", WINDOW),
+        ("lamps/reading/hue", READING),
+    ):
+        other = {f"rooms/{ROOM}/{entry}": identifier[:-1] + "9"}
+        write_example(tmp_path, "adaptive", other)
         assert review_history(path, ROOM, tmp_path)["visits"] == 0
 
 
@@ -145,8 +152,7 @@ async def test_abstain_on_sparse_noisy_and_replaced_hardware(tmp_path: Path) -> 
 async def test_quick_returns_extend_the_observed_gap(
     tmp_path: Path, returns_after: list[int], vacancy: int | None, reason: str
 ) -> None:
-    path = tmp_path / "rooms.yaml"
-    path.write_text(PLAN, encoding="utf-8")
+    path = write_example(tmp_path, "adaptive")
     engine, clock = await study(tmp_path)
     for delay in returns_after:
         await visit(engine, clock, 20)
@@ -164,8 +170,7 @@ async def test_quick_returns_extend_the_observed_gap(
 
 
 async def test_return_after_a_sensor_outage_is_not_a_gap(tmp_path: Path) -> None:
-    path = tmp_path / "rooms.yaml"
-    path.write_text(PLAN, encoding="utf-8")
+    path = write_example(tmp_path, "adaptive")
     engine, clock = await study(tmp_path)
     for _ in range(6):
         await visit(engine, clock, 20)
@@ -181,8 +186,7 @@ async def test_return_after_a_sensor_outage_is_not_a_gap(tmp_path: Path) -> None
 
 
 async def test_missing_sensor_fade_manual_change_and_early_choice(tmp_path: Path) -> None:
-    path = tmp_path / "rooms.yaml"
-    path.write_text(PLAN, encoding="utf-8")
+    path = write_example(tmp_path, "adaptive")
     engine, clock = await study(tmp_path)
     await engine.handle(ROOM, SensorAvailabilityEvent(WINDOW, False))
     await visit(engine, clock, 20)

@@ -2,55 +2,89 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Coroutine, Mapping
+from collections.abc import Coroutine, Iterable, Mapping
+from dataclasses import replace
 from datetime import date, datetime, time
 from math import isfinite
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import yaml
-
 from circadia.calibration import Calibration, Review, calibrate, review_history
-from circadia.config import Config, Location, load
+from circadia.config import (
+    Config,
+    ConfigError,
+    Location,
+    Problem,
+    home_schema,
+    load,
+    render,
+)
+from circadia.files import HomeFile
 from circadia.onboarding import draft
-from circadia.replay import Visit, plan, replay, simulate
+from circadia.overview import overview
+from circadia.reconcile import Comparison, Inventory, Proposal, reconcile
+from circadia.replay import Visit, replay, simulate
 from circadia.runtime import discover, explain, serve
 
 __all__ = ["main"]
 
 
 def main() -> None:
+    parser = _parser()
+    args = parser.parse_args()
+    as_json = getattr(args, "json", False)
+    try:
+        _run_command(args)
+    except ConfigError as exc:
+        if as_json:
+            problems = _records(exc.problems)
+            _print({"valid": False, "problems": problems, "error": str(exc)}, True)
+            parser.exit(2)
+        count = len(exc.problems)
+        parser.exit(2, f"{exc}\n{count} problem{'s' if count > 1 else ''} to fix.\n")
+    except (ValueError, OSError, KeyError) as exc:
+        if as_json:
+            _print({"error": str(exc)}, True)
+            parser.exit(2)
+        parser.exit(2, f"circadia: {exc}\n")
+    except KeyboardInterrupt:
+        pass
+
+
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="circadia")
-    parser.add_argument("--config", type=Path, default=Path("config/circadia.yaml"))
+    parser.add_argument(
+        "--config",
+        type=Path,
+        metavar="FILE",
+        default=Path("config/circadia.yaml"),
+        help="YAML file of your home (default: %(default)s)",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("schema", help="print the JSON Schema for the YAML editor")
-    check = commands.add_parser("check", help="validate the configuration")
+    commands.add_parser("schema", help="print the JSON Schema of the YAML file")
+    check = commands.add_parser("check", help="find mistakes in the YAML file")
     listing = commands.add_parser("discover", help="list Zigbee sensors and optional Hue resources")
     listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
-    setup = commands.add_parser("init", help="draft a room plan from Zigbee and Hue")
+    setup = commands.add_parser("init", help="draft the YAML file from Zigbee and Hue")
     _setup_options(setup)
+    update = commands.add_parser("sync", help="compare the rooms with Zigbee and Hue")
+    _sync_options(update)
     calibration = commands.add_parser("calibrate", help="measure daylight at the switch-on point")
     _calibration_options(calibration)
-    preview = commands.add_parser("plan", help="show the effective local schedule for a room")
+    preview = commands.add_parser("show", help="show everything that applies to a room")
     why = commands.add_parser("explain", help="read the current decision from MQTT")
     visit = commands.add_parser("simulate", help="simulate an arrival offline")
-    for command in (listing, check, preview, why, visit, setup, calibration):
+    for command in (listing, check, preview, why, visit, setup, update, calibration):
         command.add_argument("--json", action="store_true", help="emit structured JSON")
     for command in (preview, why, visit):
         command.add_argument("room")
     for command in (preview, visit):
         command.add_argument("--date", type=date.fromisoformat, help="local date YYYY-MM-DD")
     _visit_options(visit)
-
-    sim = commands.add_parser(
-        "replay", help="play a trace offline with a virtual clock and simulated lights"
-    )
-    sim.add_argument("trace", type=Path, help="JSON lines file with the messages to play")
-    sim.add_argument(
-        "--start",
-        type=datetime.fromisoformat,
-        default="2026-11-29T17:00:00+01:00",
-        help="virtual start time with UTC offset (default: %(default)s)",
+    _replay_options(
+        commands.add_parser(
+            "replay", help="play a trace offline with a virtual clock and simulated lights"
+        )
     )
     live = commands.add_parser("run", help="run the service against a real MQTT broker")
     _learning_options(
@@ -61,40 +95,47 @@ def main() -> None:
         action="store_true",
         help="log light commands instead of sending them to the Hue Bridge",
     )
-    args = parser.parse_args()
-    try:
-        if args.command == "schema":
-            print(json.dumps(Config.model_json_schema(), indent=2))
-        elif args.command == "discover":
-            _print(_run(discover(include_hue=args.hue)), args.json)
-        elif args.command == "init":
-            _init(args)
-        elif args.command == "learn":
-            result = review_history(
-                args.config, args.room, args.history_dir, apply=args.apply, reset=args.reset
+    return parser
+
+
+def _run_command(args: argparse.Namespace) -> None:
+    if args.command == "schema":
+        print(json.dumps(home_schema(), indent=2, ensure_ascii=False))
+    elif args.command == "discover":
+        _print(_run(discover(include_hue=args.hue)), args.json)
+    elif args.command == "init":
+        _init(args)
+    elif args.command == "sync":
+        _sync(args)
+    elif args.command == "learn":
+        result = review_history(
+            args.config, args.room, args.history_dir, apply=args.apply, reset=args.reset
+        )
+        _print_review(result, args.json)
+    elif args.command == "calibrate":
+        report = _run(
+            calibrate(
+                args.config,
+                args.room,
+                readings=args.lux,
+                samples=args.samples,
+                timeout_seconds=args.timeout,
+                apply=args.apply,
             )
-            _print_review(result, args.json)
-        elif args.command == "calibrate":
-            report = _run(
-                calibrate(
-                    args.config,
-                    args.room,
-                    readings=args.lux,
-                    samples=args.samples,
-                    timeout_seconds=args.timeout,
-                    apply=args.apply,
-                )
-            )
-            _print_calibration(report, args.json)
-        else:
-            _execute(load(args.config), args)
-    except (ValueError, OSError, KeyError, yaml.YAMLError) as exc:
-        if getattr(args, "json", False):
-            print(json.dumps({"error": str(exc)}))
-            parser.exit(2)
-        parser.exit(2, f"circadia: {exc}\n")
-    except KeyboardInterrupt:
-        pass
+        )
+        _print_calibration(report, args.json)
+    else:
+        _execute(load(args.config), args)
+
+
+def _replay_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("trace", type=Path, help="JSON lines file with the messages to play")
+    parser.add_argument(
+        "--start",
+        type=datetime.fromisoformat,
+        default="2026-11-29T17:00:00+01:00",
+        help="virtual start time with UTC offset (default: %(default)s)",
+    )
 
 
 def _visit_options(visit: argparse.ArgumentParser) -> None:
@@ -123,14 +164,12 @@ def _learning_options(review: argparse.ArgumentParser, live: argparse.ArgumentPa
     review.add_argument("room")
     review.add_argument("--json", action="store_true", help="emit structured JSON")
     action = review.add_mutually_exclusive_group()
-    action.add_argument(
-        "--apply", action="store_true", help="write supported changes to the room plan"
-    )
+    action.add_argument("--apply", action="store_true", help="write supported changes to the file")
     action.add_argument("--reset", action="store_true", help="delete this room's saved visits")
 
 
 def _setup_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
+    _hardware_options(parser)
     parser.add_argument("--timezone", default="Europe/Berlin", help="IANA zone (Europe/Berlin)")
     parser.add_argument(
         "--location",
@@ -140,14 +179,30 @@ def _setup_options(parser: argparse.ArgumentParser) -> None:
         help="start evening at local sunset instead of 18:30",
     )
     parser.add_argument(
+        "--output", type=Path, metavar="FILE", help="write a new file instead of printing"
+    )
+
+
+def _sync_options(parser: argparse.ArgumentParser) -> None:
+    _hardware_options(parser)
+    parser.add_argument(
+        "--accept", nargs="+", default=[], metavar="KEY", help="save these proposals (or: all)"
+    )
+    parser.add_argument(
+        "--ignore", nargs="+", default=[], metavar="KEY", help="never propose this hardware again"
+    )
+
+
+def _hardware_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
+    parser.add_argument(
         "--assign",
         action="append",
         default=[],
         metavar="IEEE=ROOM",
-        help="map one sensor to a Hue room alias (repeatable)",
+        help="put a new sensor into this room (repeatable)",
     )
-    parser.add_argument("--interactive", action="store_true", help="review sensor assignments")
-    parser.add_argument("--output", type=Path, help="create a new file instead of printing YAML")
+    parser.add_argument("--interactive", action="store_true", help="ask about every device")
 
 
 def _calibration_options(parser: argparse.ArgumentParser) -> None:
@@ -156,7 +211,7 @@ def _calibration_options(parser: argparse.ArgumentParser) -> None:
     source.add_argument("--lux", nargs="+", type=float, help="use measured values offline")
     source.add_argument("--samples", type=int, default=1, help="distinct live readings (default 1)")
     parser.add_argument("--timeout", type=float, default=60, help="overall wait in seconds")
-    parser.add_argument("--apply", action="store_true", help="save the room's daylight rule")
+    parser.add_argument("--apply", action="store_true", help="save the light level")
 
 
 def _print_review(report: Review, as_json: bool) -> None:
@@ -165,7 +220,7 @@ def _print_review(report: Review, as_json: bool) -> None:
         return
     room = report["room"]
     if report["reset"]:
-        print(f"Deleted saved visits for {room}. The room plan is unchanged.")
+        print(f"Deleted saved visits for {room}. The YAML file is unchanged.")
         return
     print(
         f"{room}  /  {report['visits']} visits, {report['reliable_visits']} without interruptions"
@@ -192,9 +247,9 @@ def _print_review(report: Review, as_json: bool) -> None:
         print(f"Median abs. deviation   {report['gap_mad_seconds']:g} s")
     if report["diff"]:
         print(report["diff"])
-        print("Saved the room plan." if report["applied"] else "Preview only. Use --apply to save.")
+        print("Saved." if report["applied"] else "Preview only. Use --apply to save.")
     else:
-        print("No changes to the room plan.")
+        print("No changes.")
 
 
 def _print_calibration(result: Calibration, as_json: bool) -> None:
@@ -208,18 +263,96 @@ def _print_calibration(result: Calibration, as_json: bool) -> None:
     print(f"Light on entry below    {below} lx")
     print(f"Bright again at         {bright} lx")
     if result["applied"]:
-        print("Saved the room's daylight rule.")
+        print("Saved.")
     else:
-        print("Preview only. Add --apply to save the rule on the next measurement.")
+        print("Preview only. Add --apply to save it on the next measurement.")
+
+
+def _records(problems: Iterable[Problem]) -> list[dict[str, object]]:
+    return [
+        {"file": item.file, "line": item.line, "path": item.path, "message": item.message}
+        for item in problems
+    ]
+
+
+def _inventory(args: argparse.Namespace) -> object:
+    if args.inventory:
+        return json.loads(args.inventory.read_text(encoding="utf-8-sig"))
+    return _run(discover(include_hue=True))
+
+
+def _sync(args: argparse.Namespace) -> None:
+    file = HomeFile(args.config)
+    home = file.config.home
+    scenes = set(home.scenes)
+    for room in home.rooms.values():
+        scenes.update(room.scenes)
+    comparison = reconcile(
+        home,
+        Inventory.model_validate(_inventory(args)),
+        assignments=args.assign,
+        taken_scenes=scenes,
+        choose=_choose_room if args.interactive else None,
+    )
+    known = {proposal.key: proposal for proposal in comparison.proposals}
+    accepted = list(known) if args.accept == ["all"] else args.accept
+    ignored = args.ignore
+    if args.interactive:
+        accepted, ignored = _review(comparison.proposals)
+    if unknown := {*accepted, *ignored} - known.keys():
+        raise ValueError(f"There is no proposal {', '.join(sorted(unknown))}.")
+    changes: dict[tuple[str, ...], object] = {}
+    for key in accepted:
+        if key not in ignored:
+            changes.update(known[key].changes)
+    for key in ignored:
+        changes.update(known[key].ignoring)
+    known_hints = {(hint.place, hint.message) for hint in file.config.hints}
+    file.change(changes)
+    file.save()
+    consequences = [
+        f"{hint.path}: {hint.message}"
+        for hint in file.config.hints
+        if (hint.place, hint.message) not in known_hints
+    ]
+    comparison = replace(comparison, notes=(*comparison.notes, *consequences))
+    _print_sync(args, comparison, settled={*accepted, *ignored})
+
+
+def _review(proposals: Iterable[Proposal]) -> tuple[list[str], list[str]]:
+    answers: dict[str, list[str]] = {"y": [], "i": [], "": []}
+    for proposal in proposals:
+        print(f"{proposal.key}: {proposal.message}", file=sys.stderr)
+        options = "y to accept, i to ignore for good" if proposal.device else "y to accept"
+        print(f"{options}, Enter to skip: ", file=sys.stderr, end="", flush=True)
+        answer = sys.stdin.readline().strip().lower()
+        answers.get(answer, answers[""]).append(proposal.key)
+    return answers["y"], answers["i"]
+
+
+def _print_sync(args: argparse.Namespace, comparison: Comparison, *, settled: set[str]) -> None:
+    open_ones = [item for item in comparison.proposals if item.key not in settled]
+    if args.json:
+        records = [{"key": item.key, "message": item.message} for item in open_ones]
+        report = {"saved": sorted(settled), "proposals": records, "notes": comparison.notes}
+        print(json.dumps(report, ensure_ascii=False))
+        return
+    for item in open_ones:
+        print(f"{item.key:<32} {item.message}")
+    for note in comparison.notes:
+        print(note, file=sys.stderr)
+    if settled:
+        print(f"Saved {len(settled)} change(s) to {args.config}.")
+    elif open_ones:
+        print("Nothing changed. Use --accept KEY, --accept all or --ignore KEY.")
+    else:
+        print(f"{args.config} matches Hue and Zigbee2MQTT.")
 
 
 def _init(args: argparse.Namespace) -> None:
     if args.output and args.output.exists():
-        raise ValueError(f"{args.output} already exists. Choose a new --output path.")
-    if args.inventory:
-        inventory = json.loads(args.inventory.read_text(encoding="utf-8-sig"))
-    else:
-        inventory = _run(discover(include_hue=True))
+        raise ValueError(f"{args.output} already exists. Use circadia sync or another --output.")
+    inventory = _inventory(args)
     location = None
     if args.location:
         location = Location(latitude=args.location[0], longitude=args.location[1])
@@ -232,17 +365,18 @@ def _init(args: argparse.Namespace) -> None:
     )
     if args.output:
         args.output.parent.mkdir(exist_ok=True, parents=True)
-        with args.output.open("x", encoding="utf-8") as handle:
-            handle.write(result.yaml)
+        with args.output.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(result.text)
     if args.json:
-        print(json.dumps({"rooms": result.rooms, "warnings": result.warnings, "yaml": result.yaml}))
+        report = {"rooms": result.rooms, "warnings": result.warnings, "yaml": result.text}
+        print(json.dumps(report, ensure_ascii=False))
         return
     for warning in result.warnings:
         print(warning, file=sys.stderr)
     if args.output:
         print(f"Created {args.output} for {', '.join(result.rooms)}")
     else:
-        print(result.yaml, end="")
+        print(result.text, end="")
 
 
 def _choose_room(label: str, rooms: tuple[str, ...], default: str | None) -> str | None:
@@ -252,7 +386,7 @@ def _choose_room(label: str, rooms: tuple[str, ...], default: str | None) -> str
         print(f"Room [{default or 'skip'}], '-' to skip: ", file=sys.stderr, end="", flush=True)
         answer = sys.stdin.readline()
         if not answer:
-            raise ValueError("Setup cancelled. No plan written.")
+            raise ValueError("Cancelled. Nothing was written.")
         name = answer.strip()
         if not name:
             return default
@@ -262,14 +396,17 @@ def _choose_room(label: str, rooms: tuple[str, ...], default: str | None) -> str
             return rooms[int(name) - 1]
         if name in rooms:
             return name
-        print("Enter a listed number or room alias.", file=sys.stderr)
+        print("Enter a listed number or room name.", file=sys.stderr)
 
 
 def _execute(config: Config, args: argparse.Namespace) -> None:
     if args.command == "check":
         if args.json:
-            _print({"valid": True, "rooms": list(config.rooms)}, True)
+            hints = _records(config.hints)
+            _print({"valid": True, "rooms": list(config.rooms), "hints": hints}, True)
         else:
+            for hint in config.hints:
+                print(hint)
             print(f"Valid configuration for {', '.join(config.rooms)}")
     elif args.command == "replay":
         _run(replay(config, args.trace, args.start))
@@ -278,23 +415,33 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
             serve(
                 config,
                 args.simulate_lights,
-                config_path=args.config,
+                path=args.config,
                 learn=args.learn,
                 history_dir=args.history_dir,
             )
         )
+    elif args.command == "show":
+        _check_room(config, args.room)
+        day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
+        report = overview(config, args.room, day)
+        if args.json:
+            _print(report, True)
+        else:
+            print(render(report), end="")
     else:
         _print(_room_report(config, args), args.json)
 
 
+def _check_room(config: Config, room: str) -> None:
+    if room not in config.rooms:
+        raise ValueError(f"Unknown room {room}. Automated rooms: {', '.join(config.rooms)}")
+
+
 def _room_report(config: Config, args: argparse.Namespace) -> Mapping[str, object]:
-    if args.room not in config.rooms:
-        raise ValueError(f"Unknown room {args.room}")
+    _check_room(config, args.room)
     if args.command == "explain":
         return _run(explain(config, args.room))
     day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
-    if args.command == "plan":
-        return plan(config, args.room, day)
     if args.lux is not None and (not isfinite(args.lux) or args.lux < 0):
         raise ValueError("--lux must be a finite nonnegative number")
     if args.at.tzinfo is not None:
@@ -336,6 +483,7 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         "manual_lights": "Keep the adjusted lamps. Other lamps follow the room plan.",
         "manual_off": "Keep the lights off until vacancy, override expiry or explicit resume.",
         "paused": "Automatic scene changes are paused.",
+        "hands_off": "The schedule leaves the lamps to you.",
         "bridge_offline": "The Zigbee bridge is unavailable. Leave the lamps alone.",
         "vacant": "The room is empty.",
         "unknown_presence": "Waiting for fresh activity reports.",
@@ -374,7 +522,9 @@ def _describe_decision(report: Mapping[str, object]) -> None:
     _describe_lamps(report)
     lux = report.get("ambient_lux", report.get("lux"))
     reading = f"{lux} lx" if lux is not None else "unknown"
-    print(f"Daylight                {reading} (threshold {report['threshold_lux']} lx)")
+    threshold = report["threshold_lux"]
+    limit = "ignored" if threshold is None else f"threshold {threshold:g} lx"
+    print(f"Daylight                {reading} ({limit})")
     upcoming = report.get("next_schedule_change")
     if isinstance(upcoming, dict):
         print(f"Next scheduled scene    {upcoming['scene']} at {upcoming['at']}")

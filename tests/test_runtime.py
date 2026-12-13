@@ -1,13 +1,15 @@
 import asyncio
+from collections.abc import Callable, Coroutine, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-import yaml
+from homes import write_example
 
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
+from circadia.adapters.zigbee import ZigbeeLink
 from circadia.application import Engine, RoomInbox
 from circadia.config import MqttSettings, load
 from circadia.domain import (
@@ -22,71 +24,128 @@ from circadia.domain import (
 from circadia.runtime import serve
 from circadia.simulation import VirtualClock
 
+ROOM = "study"
+CHAIR = "0x0000000000000002"
+
+
+class Service:
+    """Run the service on virtual time, without a broker. The test sends the events itself."""
+
+    def __init__(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.path = path
+        self.reloads: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
+        self.commands: list[object] = []
+        config = load(path)
+        self.clock = VirtualClock(datetime(2026, 11, 29, 12, tzinfo=UTC), ZoneInfo(config.timezone))
+
+        def record(_log: JsonLog, kind: str, _room: str, **fields: object) -> None:
+            if kind.startswith("config_reload"):
+                self.reloads.put_nowait((kind, fields.get("error")))
+            if kind == "command":
+                self.commands.append(fields["command"])
+
+        async def idle(*_args: object) -> None:
+            await asyncio.Event().wait()
+
+        monkeypatch.setenv("MQTT_USERNAME", "test")
+        monkeypatch.setenv("MQTT_PASSWORD", "test")
+        monkeypatch.setattr("circadia.runtime.SystemClock", lambda _zone: self.clock)
+        monkeypatch.setattr(JsonLog, "record", record)
+        monkeypatch.setattr(ZigbeeLink, "run", idle)
+        self._monkeypatch = monkeypatch
+
+    async def run(self, drive: Callable[[Engine], Coroutine[object, object, None]]) -> None:
+        async def run_gateway(
+            _gateway: MqttGateway, engine: Engine, _inbox: RoomInbox, _settings: MqttSettings
+        ) -> None:
+            await drive(engine)
+
+        self._monkeypatch.setattr(MqttGateway, "run", run_gateway)
+        service = serve(load(self.path), simulate_lights=True, path=self.path)
+        await asyncio.wait_for(service, 14)
+
+    async def reload(self, entries: Mapping[str, object]) -> tuple[str, object]:
+        """Rewrite the file and return what the service made of it."""
+        write_example(self.path.parent, "circadia", entries)
+        return await asyncio.wait_for(self.reloads.get(), 4)
+
+
+async def enter(engine: Engine, room: str, sensor: str) -> None:
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
+    for known in engine.policy(room).sensors:
+        await engine.handle(room, SensorAvailabilityEvent(known, online=True))
+    await engine.handle(room, SensorReportEvent(sensor, True, 20))
+
 
 async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path = tmp_path / "circadia.yaml"
-    data = load(Path("config/circadia.yaml")).model_dump(mode="json")
-    room = "study"
-    data["rooms"][room]["timeout"] = 30
-    path.write_text(yaml.safe_dump(data), encoding="utf-8")
-    config = load(path)
-    presence = next(iter(config.policies()[room].presence))
-    clock = VirtualClock(datetime(2026, 11, 29, 12, tzinfo=UTC), ZoneInfo(config.timezone))
-    reloads: asyncio.Queue[str] = asyncio.Queue()
-    commands: list[object] = []
+    short = {"rooms/study/vacant_after": "30s"}
+    service = Service(write_example(tmp_path, "circadia", short), monkeypatch)
+    commands = service.commands
 
-    def record(_log: JsonLog, kind: str, _room: str, **fields: object) -> None:
-        if kind.startswith("config_reload"):
-            reloads.put_nowait(kind)
-        if kind == "command":
-            commands.append(fields["command"])
+    async def drive(engine: Engine) -> None:
+        await enter(engine, ROOM, CHAIR)
+        assert commands == [ApplyScene("bright")]
+        await engine.handle(ROOM, ManualLightChangeEvent())
 
-    async def idle(*_args: object) -> None:
-        await asyncio.Event().wait()
+        plan = {**short, "rooms/study/schedule": {"06:30": "abendrot", "18:30": "skip"}}
+        kind, error = await service.reload(plan)
+        assert kind == "config_reload_rejected"
+        assert 'rooms.study.schedule.06:30: There is no scene "abendrot".' in str(error)
 
-    async def drive(
-        _gateway: MqttGateway, engine: Engine, _inbox: RoomInbox, _settings: MqttSettings
-    ) -> None:
-        await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
-        for sensor in config.rooms[room].sensors:
-            await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
-        await engine.handle(room, SensorReportEvent(presence, True, 20))
-        assert commands == [ApplyScene("day")]
-        await engine.handle(room, ManualLightChangeEvent())
+        scene = "00000000-0000-4000-8000-00000000002{}"
+        first = {**plan, "rooms/study/hue_scenes": {"abendrot": scene.format(0)}}
+        assert await service.reload(first) == ("config_reloaded", None)
+        await engine.handle(ROOM, TickEvent())
+        assert engine.states[ROOM].manual_override and commands == [ApplyScene("bright")]
 
-        data["rooms"][room]["schedule"] = {"00:00": "abendrot"}
-        data["rooms"][room]["replace_schedule"] = True
-        path.write_text(yaml.safe_dump(data), encoding="utf-8")
-        assert await asyncio.wait_for(reloads.get(), 4) == "config_reload_rejected"
-
-        data["scenes"]["abendrot"] = {"hue_scene_id": "00000000-0000-4000-8000-000000000020"}
-        path.write_text(yaml.safe_dump(data), encoding="utf-8")
-        assert await asyncio.wait_for(reloads.get(), 4) == "config_reloaded"
-        await engine.handle(room, TickEvent())
-        assert engine.states[room].manual_override and commands == [ApplyScene("day")]
-
-        await engine.handle(room, SensorReportEvent(presence, False))
-        clock.seconds = 30
-        await engine.handle(room, TickEvent())
-        await engine.handle(room, SensorReportEvent(presence, True))
-        expected = [ApplyScene("day"), TurnOff(), ApplyScene("abendrot")]
+        await engine.handle(ROOM, SensorReportEvent(CHAIR, False))
+        service.clock.seconds = 30
+        await engine.handle(ROOM, TickEvent())
+        await engine.handle(ROOM, SensorReportEvent(CHAIR, True))
+        expected = [ApplyScene("bright"), TurnOff(), ApplyScene("abendrot")]
         assert commands == expected
 
-        data["scenes"]["abendrot"]["hue_scene_id"] = "00000000-0000-4000-8000-000000000021"
-        path.write_text(yaml.safe_dump(data), encoding="utf-8")
-        assert await asyncio.wait_for(reloads.get(), 4) == "config_reloaded"
+        second = {**plan, "rooms/study/hue_scenes": {"abendrot": scene.format(1)}}
+        assert await service.reload(second) == ("config_reloaded", None)
         assert commands == expected
-        await engine.handle(room, TickEvent())
+        await engine.handle(ROOM, TickEvent())
         assert commands == [*expected, ApplyScene("abendrot")]
 
-    monkeypatch.setenv("MQTT_USERNAME", "test")
-    monkeypatch.setenv("MQTT_PASSWORD", "test")
-    monkeypatch.setattr("circadia.runtime.SystemClock", lambda _zone: clock)
-    monkeypatch.setattr(JsonLog, "record", record)
-    monkeypatch.setattr(MqttGateway, "run", drive)
-    # The test drives the engine itself, without sensors or the deadline checks they carry.
-    monkeypatch.setattr("circadia.runtime.follow_zigbee", idle)
-    await asyncio.wait_for(serve(config, simulate_lights=True, config_path=path), 14)
+    await service.run(drive)
     assert commands[-1] == ApplyScene("abendrot")
+
+
+async def test_rooms_lamps_and_sensors_change_without_a_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = Service(write_example(tmp_path, "circadia"), monkeypatch)
+    radar = "0x0000000000000009"
+    bath = {
+        "lamps": {"mirror": {"hue": "00000000-0000-4000-8000-000000000009"}},
+        "sensors": {"radar": {"zigbee": radar, "detects": "presence"}},
+    }
+
+    async def drive(engine: Engine) -> None:
+        kind, _ = await service.reload({"rooms/bath": bath, "rooms/kitchen": None})
+        assert kind == "config_reloaded"
+        assert engine.states.keys() == {"hallway", "study", "bath"}
+        await enter(engine, "bath", radar)
+        assert service.commands == [ApplyScene("bright")]
+
+    await service.run(drive)
+    assert service.reloads.empty()
+
+
+async def test_another_timezone_needs_a_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = Service(write_example(tmp_path, "circadia"), monkeypatch)
+    outcomes: list[tuple[str, object]] = []
+
+    async def drive(_engine: Engine) -> None:
+        outcomes.append(await service.reload({"timezone": "UTC"}))
+
+    await service.run(drive)
+    assert outcomes == [("config_reload_rejected", "Restart to change the timezone")]

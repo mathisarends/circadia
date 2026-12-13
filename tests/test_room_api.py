@@ -20,12 +20,12 @@ CONFIG = Path("config/circadia.yaml")
 def test_nonretained_intent_and_schema() -> None:
     requests = RequestDecoder(load(CONFIG))
     topic = "circadia/rooms/hallway/intent"
-    msg = b'{"action":"scene","scene":"day"}'
+    msg = b'{"action":"scene","scene":"bright"}'
     events = requests.decode(topic, msg)
-    assert events == [("hallway", SceneRequestedEvent("day"))]
+    assert events == [("hallway", SceneRequestedEvent("bright"))]
     _, event = events[0]
     assert event.kind is EventKind.SCENE_REQUESTED
-    assert json.loads(encode(event)) == {"kind": "scene_requested", "scene": "day"}
+    assert json.loads(encode(event)) == {"kind": "scene_requested", "scene": "bright"}
     assert requests.decode(topic, b'{"action":"set_override"}') == [
         ("hallway", PauseAutomaticScenesEvent())
     ]
@@ -36,8 +36,8 @@ def test_nonretained_intent_and_schema() -> None:
     assert requests.decode("circadia/rooms/intent", msg) == []
     assert requests.decode("circadia/rooms/hallway/extra/intent", msg) == []
     with pytest.raises(ValueError, match="Unknown scene"):
-        requests.decode(topic, msg.replace(b"day", b"dawn"))
+        requests.decode(topic, msg.replace(b"bright", b"dawn"))
     with pytest.raises(ValidationError):
         requests.decode(topic, b'{"action":"unknown"}')
     with pytest.raises(ValueError, match="Unexpected scene"):
-        requests.decode(topic, b'{"action":"set_override","scene":"day"}')
+        requests.decode(topic, b'{"action":"set_override","scene":"bright"}')

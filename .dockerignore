@@ -5,6 +5,15 @@
 !circadia/
 !circadia/**
 !config/
+!config/circadia.schema.json
 !config/circadia.yaml
 !config/ambient.yaml
-!config/circadia.schema.json
+!dashboard/
+dashboard/**
+!dashboard/index.html
+!dashboard/package.json
+!dashboard/package-lock.json
+!dashboard/tsconfig.json
+!dashboard/src/
+!dashboard/src/**
+**/__pycache__/

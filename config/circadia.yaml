@@ -1,29 +1,44 @@
-# yaml-language-server: $schema=./circadia.schema.json
+# yaml-language-server: $schema=circadia.schema.json
+# Example hardware IDs. Replace them, or let circadia init write this file.
 timezone: Europe/Berlin
-defaults:
-  timeout: 120
-  override_timeout: 1800
-  daylight: 150
+
+# One light for every lamp of a room. Both values run from 0 to 100.
 scenes:
-  day: {brightness: 85, kelvin: 4500}
-  evening: {brightness: 45, kelvin: 2700}
-  night: {brightness: 10, kelvin: 2200}
-schedule:
-  "06:30": day
-  "18:30": evening
-  "23:00": night
+  bright: {brightness: 85, warmth: 20}
+  warm: {brightness: 45, warmth: 63}
+  dim: {brightness: 10, warmth: 87}
+
+# Every room follows this unless it says otherwise.
+defaults:
+  schedule:
+    06:30: bright
+    18:30: warm
+    23:00: dim
+  vacant_after: 2m
+
 rooms:
   hallway:
-    light: 00000000-0000-4000-8000-000000000001
-    timeout: 30
+    name: Hallway
+    dark_below_lux: 150
+    lamps:
+      ceiling: {hue: 00000000-0000-4000-8000-000000000001}
     sensors:
-      "0x0000000000000001": {role: motion}
+      door: {zigbee: "0x0000000000000001", detects: motion}
+    vacant_after: 30s
+
   study:
-    light: 00000000-0000-4000-8000-000000000002
+    name: Study
+    dark_below_lux: 150
+    lamps:
+      desk: {hue: 00000000-0000-4000-8000-000000000002}
     sensors:
-      "0x0000000000000002": {role: presence}
-      "0x0000000000000003": {role: motion}
+      chair: {zigbee: "0x0000000000000002", detects: presence}
+      door: {zigbee: "0x0000000000000003", detects: motion}
+
   kitchen:
-    light: 00000000-0000-4000-8000-000000000003
+    name: Kitchen
+    dark_below_lux: 150
+    lamps:
+      ceiling: {hue: 00000000-0000-4000-8000-000000000003}
     sensors:
-      "0x0000000000000004": {role: presence}
+      radar: {zigbee: "0x0000000000000004", detects: presence}

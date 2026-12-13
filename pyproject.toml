@@ -21,6 +21,11 @@ dependencies = [
 [project.scripts]
 circadia = "circadia.cli:main"
 
+[project.optional-dependencies]
+dashboard = [
+    "aiohttp>=3.13,<4",
+]
+
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
@@ -39,6 +44,7 @@ dev = [
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
     "smelt-cli==0.21.0",
+    "aiohttp>=3.13,<4",
 ]
 
 [tool.ruff]

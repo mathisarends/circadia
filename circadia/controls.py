@@ -99,7 +99,7 @@ class AdaptivePlan:
     phases: tuple[tuple[str, Bounds], ...]
     interval_seconds: float
     hysteresis_lux: float
-    native_scenes: frozenset[str]
+    exempt_scenes: frozenset[str]
 
 
 @dataclass(frozen=True)

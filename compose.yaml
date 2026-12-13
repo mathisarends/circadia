@@ -1,4 +1,18 @@
 services:
+  dashboard:
+    profiles: [dashboard]
+    build:
+      context: .
+      target: dashboard
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:${CIRCADIA_DASHBOARD_PORT:-8765}:8765"
+    volumes:
+      - ${CIRCADIA_CONFIG_DIR:-./config/preview}:/app/config/preview:ro
+
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped
@@ -21,7 +35,7 @@ services:
       MQTT_USERNAME: circadia
       MQTT_PASSWORD: ${MQTT_PASSWORD:-}
     volumes:
-      - ${CIRCADIA_CONFIG:-./config/circadia.yaml}:/app/config/circadia.yaml:ro
+      - ${CIRCADIA_CONFIG_DIR:-./config}:/app/config:ro
     depends_on: [mosquitto]
     logging:
       driver: json-file

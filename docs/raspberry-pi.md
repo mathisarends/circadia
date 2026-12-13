@@ -5,13 +5,13 @@ These steps use Docker Compose on Linux and were written with a Pi called `jarvi
 ## 1. Prepare the local files
 
 ```sh
-mkdir -p local/zigbee2mqtt
+mkdir -p local/zigbee2mqtt local/home
 cp .env.example .env
 chmod 600 .env
-cp config/circadia.yaml local/rooms.yaml
+cp config/circadia.yaml local/home/
 ```
 
-Put your own devices in `local/rooms.yaml` and set `CIRCADIA_CONFIG=./local/rooms.yaml` in `.env`. If you already have MQTT, Zigbee2MQTT and Hue running, you can skip copying the example YAML and [generate the plan](configuration.md#generate-your-first-plan) instead. If you only want to look around first, you can leave both as they are.
+Put your own devices in `local/home/circadia.yaml` and set `CIRCADIA_CONFIG_DIR=./local/home` in `.env`. If you already have MQTT, Zigbee2MQTT and Hue running, you can skip copying the example and [generate the file](configuration.md#generate-the-file) instead. If you only want to look around first, you can leave everything as it is.
 
 ## 2. Create the MQTT users
 
@@ -74,11 +74,15 @@ For each sensor model, record its inventory entry, availability and telemetry wh
 ## 6. Take it for a walk
 
 After pairing, you can import the inventory from the host with
-`uv run --env-file .env circadia init --interactive --output local/discovered.yaml`.
-Review the draft, set `CIRCADIA_CONFIG=./local/discovered.yaml` in `.env` and
+`uv run --env-file .env circadia init --interactive --output local/discovered/circadia.yaml`.
+Review the draft, set `CIRCADIA_CONFIG_DIR=./local/discovered` in `.env` and
 recreate the engine with the same Compose files. At dusk,
 [calibrate daylight](configuration.md#calibrate-daylight) against that file.
-Recreate the engine after applying a calibration to refresh the single-file mount.
+
+Compose mounts the folder, so the engine adopts later changes to the file while it runs.
+This includes lamps and sensors that you add with
+[`circadia sync`](configuration.md#keep-up-with-your-hardware). Look for
+`config_reloaded` in the logs.
 
 Start with a single room:
 

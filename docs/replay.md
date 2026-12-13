@@ -7,8 +7,8 @@ To try out disturbances, a line can carry one of these instead of a message:
 | Line | What happens |
 | --- | --- |
 | `{"at":20,"manual":{"room":"study","on":false}}` | Someone changes the light themselves. Leave out `on` for a change of brightness or color. |
-| `{"at":21,"manual":{"room":"wohnzimmer","light":"stehlampe","properties":["brightness"]}}` | Protect a lamp by name or UUID. The optional `on` describes the whole room after the change. Use `false` only when all lamps are off. |
-| `{"at":25,"connectivity":{"light":"stehlampe","online":false}}` | Hue reports a loss of contact with one lamp. Use its configured name or UUID and send `"online":true` when it returns. If every lamp in the room is offline, writes to that room fail. |
+| `{"at":21,"manual":{"room":"wohnzimmer","light":"stehlampe","properties":["brightness"]}}` | Protect a lamp by its name or its Hue ID. The optional `on` describes the whole room after the change. Use `false` only when all lamps are off. |
+| `{"at":25,"connectivity":{"room":"wohnzimmer","light":"stehlampe","online":false}}` | Hue reports a loss of contact with one lamp. Name the lamp as above and send `"online":true` when it returns. If every lamp in the room is offline, writes to that room fail. |
 | `{"at":30,"lights":"unavailable"}` | Every light command fails until a line with `"lights":"available"`. |
 
 [disturbances.jsonl](../examples/disturbances.jsonl) shows both. [outage.jsonl](../examples/outage.jsonl) and [scene_request.jsonl](../examples/scene_request.jsonl) show how the lights recover:
@@ -25,7 +25,7 @@ The output is one JSON event per line, with a summary of successful light comman
 uv run circadia --config config/zones.yaml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
 ```
 
-The [room plan](../config/zones.yaml) uses two presence sensors. Follow the
+The [zone example](../config/zones.yaml) uses two presence sensors. Follow the
 [recording](../examples/zones.jsonl) in seconds from the start.
 
 | Second | What changes |
@@ -48,7 +48,7 @@ with manual choices in `lamp_rules`.
 
 ## External modes and changing daylight
 
-Use the [studio plan](../config/adaptive.yaml) for both recordings.
+Use the [studio example](../config/adaptive.yaml) for both recordings.
 
 ```sh
 uv run circadia --config config/adaptive.yaml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00

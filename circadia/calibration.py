@@ -1,22 +1,18 @@
 """Estimate the daylight gate at a resident's chosen switch-on point."""
 
 import asyncio
-import os
-import stat
+from collections.abc import Mapping
 from contextlib import aclosing
 from datetime import UTC, datetime
-from difflib import unified_diff
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import median
-from tempfile import NamedTemporaryFile
 from typing import Any, TypedDict
 
-import yaml
-
 from circadia.adapters.diagnostics import room_reports
-from circadia.config import Config, DaylightRule, MqttSettings, parse_config
+from circadia.config import MqttSettings
 from circadia.domain import Policy
+from circadia.files import HomeFile
 from circadia.learning import Estimate, estimate
 
 # Converting monotonic time to UTC on each publication can move the same sample slightly.
@@ -44,24 +40,17 @@ def review_history(
 ) -> Review:
     if apply and reset:
         raise ValueError("Choose either apply or reset")
-    original = path.read_bytes()
-    config = parse_config(original.decode("utf-8-sig"))
-    report = estimate(config, directory, room, reset=reset)
-    source = original.decode("utf-8")
-    updated = source
+    file = HomeFile(path)
+    report = estimate(file.config, directory, room, reset=reset)
     below, buffer = report["below_lux"], report["hysteresis_lux"]
     if below is not None and buffer is not None:
-        updated = _daylight_edit(updated, config, room, below, buffer)
+        file.change(_daylight(file, room, below, buffer))
     seconds = report["vacancy_seconds"]
-    if seconds is not None:
-        updated = _vacancy_edit(updated, parse_config(updated), room, seconds)
-    diff = "".join(
-        unified_diff(
-            source.splitlines(True), updated.splitlines(True), fromfile=path.name, tofile=path.name
-        )
-    )
+    if seconds is not None and seconds != file.config.rooms[room].settings.vacant_after:
+        file.change({("rooms", room, "vacant_after"): f"{seconds}s"})
+    diff = file.diff()
     if apply and diff:
-        _replace(path, original, updated.encode("utf-8"))
+        file.save()
     return {**report, "diff": diff, "applied": apply and bool(diff), "reset": reset}
 
 
@@ -74,14 +63,14 @@ async def calibrate(
     timeout_seconds: float,
     apply: bool,
 ) -> Calibration:
-    original = await asyncio.to_thread(path.read_bytes)
-    config = parse_config(original.decode("utf-8-sig"))
-    if room not in config.rooms:
+    file = await asyncio.to_thread(HomeFile, path)
+    if room not in file.config.rooms:
         raise ValueError(f"Unknown room {room}")
     if samples < 1 or not isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError("Use a positive sample count and timeout")
-    policy = config.policies()[room]
+    previous = file.config.rooms[room].settings.dark_below_lux
     if readings is None:
+        policy = file.config.rooms[room].policy
         readings = await _measure(room, policy, samples, timeout_seconds)
     if not readings or any(not isfinite(lux) or lux < 0 for lux in readings):
         raise ValueError("Use finite, non-negative lux readings")
@@ -95,13 +84,13 @@ async def calibrate(
     threshold = int(level) + 1
     buffer = ceil(max(1, level * 0.10, 3 * deviation))
     if apply:
-        updated = _daylight_edit(original.decode("utf-8"), config, room, threshold, buffer)
-        await asyncio.to_thread(_replace, path, original, updated.encode("utf-8"))
+        file.change(_daylight(file, room, threshold, buffer))
+        await asyncio.to_thread(file.save)
     return {
         "room": room,
         "samples": len(readings),
         "median_lux": level,
-        "previous_below_lux": policy.daylight,
+        "previous_below_lux": previous,
         "below_lux": threshold,
         "hysteresis_lux": buffer,
         "applied": apply,
@@ -124,7 +113,9 @@ async def _measure(room: str, policy: Policy, count: int, timeout_seconds: float
                 if source is None and sensor not in policy.sensors:
                     raise ValueError("Unknown daylight sensor. Check the running configuration.")
                 if source is not None and sensor != source:
-                    raise ValueError("Mixed daylight sources. Set daylight.sensor and try again.")
+                    raise ValueError(
+                        "Several sensors report daylight. Choose one with daylight_from."
+                    )
                 at, reading = _sample(state, policy.ambient.max_age_seconds)
                 if previous is not None and (at - previous).total_seconds() <= _SAME_SAMPLE_SECONDS:
                     continue
@@ -156,73 +147,14 @@ def _sample(state: dict[str, Any], max_age_seconds: float) -> tuple[datetime, fl
     return at, lux
 
 
-def _vacancy_edit(source: str, config: Config, room: str, seconds: int) -> str:
-    current = config.rooms[room]
-    key = "timeout" if current.timeout is not None else "vacant_after"
-    rooms = {**config.rooms, room: current.model_copy(update={key: seconds})}
-    root = yaml.compose(source, Loader=yaml.SafeLoader)
-    target = _get(_get(root, "rooms"), room)
-    updated = _patch(source, target, {key: f"{seconds}s"})
-    if parse_config(updated) != config.model_copy(update={"rooms": rooms}):
-        raise ValueError("Edit would affect other settings. Apply the preview manually.")
-    return updated
-
-
-def _daylight_edit(source: str, config: Config, room: str, below: int, buffer: int) -> str:
-    current = config.rooms[room]
-    daylight = current.daylight if current.daylight is not None else config.defaults.daylight
-    fields = daylight.model_dump(exclude_unset=True) if isinstance(daylight, DaylightRule) else {}
-    fields.update(below_lux=below, hysteresis_lux=buffer)
-    rule = DaylightRule.model_validate(fields)
-    rooms = {**config.rooms, room: current.model_copy(update={"daylight": rule})}
-    root = yaml.compose(source, Loader=yaml.SafeLoader)
-    target = _get(_get(root, "rooms"), room)
-    existing = _get(target, "daylight")
-    if isinstance(existing, yaml.MappingNode):
-        source = _patch(source, existing, {"below_lux": str(below), "hysteresis_lux": str(buffer)})
-    else:
-        inline = yaml.safe_dump(fields, default_flow_style=True, sort_keys=False, width=1000)
-        source = _patch(source, target, {"daylight": inline.strip()})
-    if parse_config(source) != config.model_copy(update={"rooms": rooms}):
-        raise ValueError("Edit would affect other settings. Apply the preview manually.")
-    return source
-
-
-def _get(node: yaml.Node | None, key: str) -> yaml.Node | None:
-    if not isinstance(node, yaml.MappingNode):
-        raise ValueError("Cannot locate the room mapping. Apply the preview manually.")
-    return next((value for name, value in node.value if name.value == key), None)
-
-
-def _patch(source: str, node: yaml.Node | None, updates: dict[str, str]) -> str:
-    # YAML source marks keep comments, quoting, line endings and unrelated keys byte-identical.
-    if not isinstance(node, yaml.MappingNode) or not node.value:
-        raise ValueError("Cannot locate the daylight rule. Apply the preview manually.")
-    edits: list[tuple[int, int, str]] = []
-    first = node.value[0][0].start_mark
-    newline = "\r\n" if "\r\n" in source else "\n"
-    separator = ", " if node.flow_style else newline + " " * first.column
-    for key, text in updates.items():
-        old = _get(node, key)
-        if old is None:
-            edits.append((first.index, first.index, f"{key}: {text}{separator}"))
-        else:
-            edits.append((old.start_mark.index, old.end_mark.index, text))
-    for start, end, text in sorted(edits, reverse=True):
-        source = source[:start] + text + source[end:]
-    return source
-
-
-def _replace(path: Path, original: bytes, updated: bytes) -> None:
-    if path.is_symlink():
-        raise ValueError("Use the real configuration path for --apply")
-    with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-        temp = Path(handle.name)
-    try:
-        temp.write_bytes(updated)
-        temp.chmod(stat.S_IMODE(path.stat().st_mode))
-        if path.read_bytes() != original:
-            raise ValueError("Configuration changed during calibration. Please try again.")
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
+def _daylight(
+    file: HomeFile, room: str, below: int, buffer: int
+) -> Mapping[tuple[str, ...], object]:
+    """The entries that have to change."""
+    settings = file.config.rooms[room].settings
+    changes: dict[tuple[str, ...], object] = {}
+    if settings.dark_below_lux != below:
+        changes["rooms", room, "dark_below_lux"] = below
+    if settings.hysteresis_lux != buffer:
+        changes["rooms", room, "hysteresis_lux"] = buffer
+    return changes

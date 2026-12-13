@@ -17,6 +17,7 @@ class _ManualChange(BaseModel):
 
 class _Connectivity(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    room: str
     light: str
     online: bool
 

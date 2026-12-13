@@ -1,59 +1,68 @@
-# yaml-language-server: $schema=./circadia.schema.json
-# Example hardware IDs. Replace them with the output of circadia discover --hue.
+# yaml-language-server: $schema=circadia.schema.json
+# Example hardware IDs. Replace them, or let circadia init write this file.
 timezone: Europe/Berlin
 location: {latitude: 52.52, longitude: 13.405}
 
 phases:
-  day: "06:30"
+  day: 06:30
   evening: sunset
-  night: "23:00"
+  night: 23:00
 
+# One light for every lamp of a room. Both values run from 0 to 100.
+scenes:
+  hell: {brightness: 85, warmth: 28}
+  warm: {brightness: 40, warmth: 67}
+  orientierung: {brightness: 5, warmth: 87}
+
+# Every room follows this unless it says otherwise.
 defaults:
-  timeout: 2m
-  manual_override: until_vacant
-  transitions: {enter: 200ms, leave: 8s, phase_change: 15m}
+  schedule:
+    day: hell
+    evening: warm
+    night: orientierung
+  vacant_after: 2m
+  transitions: {enter: 200ms, phase_change: 15m, leave: 8s}
 
 rooms:
   wohnzimmer:
-    motion: [eingang]
-    presence: [sofa, esstisch]
-    daylight: {sensor: fenster, below_lux: 100, max_age: 5m, hysteresis_lux: 15}
+    name: Wohnzimmer
+    hue_room: 00000000-0000-4000-8000-000000000010
+    dark_below_lux: 100
+    hysteresis_lux: 15
+    lamps:
+      stehlampe: {hue: 00000000-0000-4000-8000-000000000001}
+      tv_licht: {hue: 00000000-0000-4000-8000-000000000002}
+      decke: {hue: 00000000-0000-4000-8000-000000000003}
+    sensors:
+      eingang: {zigbee: "0x0000000000000001", detects: motion}
+      sofa: {zigbee: "0x0000000000000002", detects: presence}
+      esstisch: {zigbee: "0x0000000000000003", detects: presence}
+      fenster: {zigbee: "0x0000000000000004", detects: daylight}
+
     vacant_after: 5m
-    lights: [stehlampe, tv_licht, decke]
-    scenes: {day: hell, evening: abendrot, night: orientierung}
-    modes: {movie: kino}
+    schedule:
+      evening: abendrot
+    modes:
+      movie: kino
+    # Lamps that a scene leaves out are off.
+    scenes:
+      abendrot:
+        stehlampe: {brightness: 35, warmth: 76}
+        tv_licht: {brightness: 20, color: "#FF914D"}
+      kino:
+        tv_licht: {brightness: 10, color: "#FF914D"}
+
   flur:
-    motion: [flur_tuer]
-    light: flurlicht
-    daylight: {below_lux: 80, max_age: 2m}
+    name: Flur
+    hue_room: 00000000-0000-4000-8000-000000000011
+    dark_below_lux: 80
+    max_age: 2m
+    lamps:
+      flurlicht: {hue: 00000000-0000-4000-8000-000000000004}
+    sensors:
+      tuer: {zigbee: "0x0000000000000005", detects: motion}
+
     vacant_after: 30s
     transitions: {leave: 3s}
-    scenes: {day: hell, evening: warm, night: orientierung}
     schedule:
-      "22:00": orientierung
-
-scenes:
-  hell: {brightness: 85, kelvin: 4000}
-  warm: {brightness: 40, kelvin: 2600}
-  orientierung: {brightness: 5, kelvin: 2200}
-  abendrot:
-    stehlampe: {brightness: 35, kelvin: 2400}
-    tv_licht: {brightness: 20, color: "#FF914D"}
-    decke: {power: false}
-  kino:
-    stehlampe: {power: false}
-    tv_licht: {brightness: 10, color: "#FF914D"}
-    decke: {power: false}
-
-devices:
-  eingang: {ieee: "0x0000000000000001"}
-  sofa: {ieee: "0x0000000000000002"}
-  esstisch: {ieee: "0x0000000000000003"}
-  fenster: {ieee: "0x0000000000000004"}
-  flur_tuer: {ieee: "0x0000000000000005"}
-
-lights:
-  stehlampe: 00000000-0000-4000-8000-000000000001
-  tv_licht: 00000000-0000-4000-8000-000000000002
-  decke: 00000000-0000-4000-8000-000000000003
-  flurlicht: 00000000-0000-4000-8000-000000000004
+      22:00: orientierung

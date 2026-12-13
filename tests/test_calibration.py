@@ -1,5 +1,5 @@
-import asyncio
 import json
+import os
 import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from homes import edited, write_example
 
 from circadia.calibration import calibrate
 from circadia.cli import main
@@ -45,9 +46,8 @@ def publish(monkeypatch: pytest.MonkeyPatch, states: list[dict[str, Any]]) -> No
 def test_preview_then_apply_to_one_room_preserves_human_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "rooms.yaml"
-    original = AMBIENT.read_bytes()
-    path.write_bytes(original)
+    original = edited("ambient")
+    path = write_example(tmp_path, "ambient")
     before = load(path)
     args = [
         "circadia",
@@ -73,20 +73,20 @@ def test_preview_then_apply_to_one_room_preserves_human_settings(
         "hysteresis_lux": 6,
         "applied": False,
     }
-    assert path.read_bytes() == original
+    assert path.read_text(encoding="utf-8") == original
     monkeypatch.setattr(sys, "argv", [*args, "--apply"])
     main()
-    assert json.loads(capsys.readouterr().out)["applied"]
+    saved = json.loads(capsys.readouterr().out)
+    assert saved["applied"] and saved["previous_below_lux"] == 100
     result = load(path)
     assert result.policies()[ROOM].daylight == 51
     assert result.policies()[ROOM].ambient.hysteresis_lux == 6
     assert result.policies()[ROOM].ambient.sensor == SENSOR
     assert result.policies()[ROOM].ambient.max_age_seconds == 300
-    assert result.rooms["flur"] == before.rooms["flur"]
-    assert result.can_reload_plan_from(before)
-    assert path.read_bytes() == original.replace(b"below_lux: 100", b"below_lux: 51").replace(
-        b"hysteresis_lux: 15", b"hysteresis_lux: 6"
-    )
+    assert result.home.rooms["flur"] == before.home.rooms["flur"]
+    assert path.read_text(encoding="utf-8") == original.replace(
+        "dark_below_lux: 100", "dark_below_lux: 51"
+    ).replace("hysteresis_lux: 15", "hysteresis_lux: 6")
 
 
 async def test_live_samples_deduplicate_and_resist_one_outlier(
@@ -108,7 +108,7 @@ async def test_live_samples_deduplicate_and_resist_one_outlier(
         ({"ambient_lux": True}, "invalid"),
         ({"ambient_at": "2021-01-01T00:00:00+00:00"}, "Stale"),
         ({"ambient_at": "2121-01-01T00:00:00+00:00"}, "future"),
-        ({"ambient_sensor": "other"}, "Mixed"),
+        ({"ambient_sensor": "other"}, "Several sensors report daylight"),
         ({"light_on": True}, "confirmed off"),
         ({"light_on": None}, "confirmed off"),
         ({"fading_until": "now"}, "fade"),
@@ -120,9 +120,8 @@ async def test_live_samples_deduplicate_and_resist_one_outlier(
 async def test_live_ineligible_reading_never_writes(
     change: dict[str, Any], error: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    path = tmp_path / "test.yaml"
-    original = await asyncio.to_thread(AMBIENT.read_bytes)
-    path.write_bytes(original)
+    path = write_example(tmp_path, "ambient")
+    original = path.read_bytes()
     publish(monkeypatch, [{**observation(), **change}])
     with pytest.raises(ValueError, match=error):
         await calibrate(path, ROOM, readings=None, samples=1, timeout_seconds=2, apply=True)
@@ -135,22 +134,11 @@ async def test_unreliable_measurements_are_rejected(values: list[float]) -> None
         await calibrate(AMBIENT, ROOM, readings=values, samples=1, timeout_seconds=1, apply=False)
 
 
-@pytest.mark.parametrize("rule", ["150", "{below_lux: 150, max_age: 45s}"])
-async def test_inherited_settings_are_localized_and_drive_real_decisions(
-    tmp_path: Path, rule: str
-) -> None:
-    path = tmp_path / "rooms.yaml"
-    source = await asyncio.to_thread(Path("config/circadia.yaml").read_text, encoding="utf-8")
-    path.write_text(source.replace("daylight: 150", f"daylight: {rule}"), encoding="utf-8")
-    before = load(path)
+async def test_calibrating_one_room_drives_real_decisions_there_only(tmp_path: Path) -> None:
+    path = write_example(tmp_path, "circadia")
     await calibrate(path, "hallway", readings=[75], samples=1, timeout_seconds=1, apply=True)
     config = load(path)
-    assert config.defaults == before.defaults
     assert config.policies()["study"].daylight == 150
-    assert (
-        config.policies()["hallway"].ambient.max_age_seconds
-        == before.policies()["hallway"].ambient.max_age_seconds
-    )
     now = datetime.now(UTC)
     for lux, reason in [(75, "occupied"), (76, "daylight")]:
         result = await simulate(config, "hallway", Visit(now.date(), now.time(), lux, None, False))
@@ -158,8 +146,7 @@ async def test_inherited_settings_are_localized_and_drive_real_decisions(
 
 
 async def test_concurrent_edit_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    path = tmp_path / "rooms.yaml"
-    path.write_bytes(await asyncio.to_thread(AMBIENT.read_bytes))
+    path = write_example(tmp_path, "ambient")
 
     async def edit(_room: str, _settings: MqttSettings) -> AsyncIterator[dict[str, Any]]:
         path.write_text("# user edited this", encoding="utf-8")
@@ -168,42 +155,7 @@ async def test_concurrent_edit_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     monkeypatch.setattr("circadia.calibration.room_reports", edit)
-    with pytest.raises(ValueError, match="changed during"):
+    with pytest.raises(ValueError, match="changed in the meantime"):
         await calibrate(path, ROOM, readings=None, samples=1, timeout_seconds=1, apply=True)
     assert path.read_text(encoding="utf-8") == "# user edited this"
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        ("150", "{below_lux: 51, hysteresis_lux: 5}"),
-        ("{below_lux: 80}", "{hysteresis_lux: 5, below_lux: 51}"),
-        ("\r\n      below_lux: 70", "\r\n      hysteresis_lux: 5\r\n      below_lux: 51"),
-    ],
-)
-def test_targeted_yaml_update_preserves_every_other_byte(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str, after: str
-) -> None:
-    path = tmp_path / "home.yaml"
-    source = AMBIENT.read_text(encoding="utf-8").replace("\n", "\r\n")
-    field = "{below_lux: 80, max_age: 2m}"
-    path.write_bytes(source.replace(field, before + "  # Flur").encode("utf-8-sig"))
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["circadia", "--config", str(path), "calibrate", "flur", "--lux", "50", "--apply"],
-    )
-    main()
-    expected = source.replace(field, after + "  # Flur")
-    assert path.read_bytes() == expected.encode("utf-8-sig")
-
-
-async def test_shared_yaml_anchor_cannot_modify_another_room(tmp_path: Path) -> None:
-    path = tmp_path / "shared.yaml"
-    source = await asyncio.to_thread(Path("config/circadia.yaml").read_text, encoding="utf-8")
-    source = source.replace("daylight: 150", "daylight: &gate {below_lux: 150}")
-    source = source.replace("  study:", "  study:\n    daylight: *gate")
-    path.write_text(source, encoding="utf-8")
-    with pytest.raises(ValueError, match="affect other settings"):
-        await calibrate(path, "study", readings=[46], samples=1, timeout_seconds=1, apply=True)
-    assert path.read_text(encoding="utf-8") == source
+    assert os.listdir(tmp_path) == [path.name]

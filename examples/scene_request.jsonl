@@ -3,6 +3,6 @@
 {"at":0,"topic":"zigbee2mqtt/kitchen_presence/availability","payload":{"state":"online"},"retained":true}
 {"at":1,"topic":"zigbee2mqtt/kitchen_presence","payload":{"presence":false}}
 {"at":10,"lights":"unavailable"}
-{"at":11,"topic":"circadia/rooms/kitchen/intent","payload":{"action":"scene","scene":"evening"}}
+{"at":11,"topic":"circadia/rooms/kitchen/intent","payload":{"action":"scene","scene":"warm"}}
 {"at":14,"lights":"available"}
 {"at":1900}

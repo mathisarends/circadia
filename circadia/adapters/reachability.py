@@ -45,6 +45,14 @@ class Reachability:
     def available(self, light: UUID) -> bool:
         return light not in self._offline
 
+    def forget(self, light: UUID) -> None:
+        """Drop what is known about a lamp that left its room."""
+        self._last.pop(light, None)
+        self._settling.pop(light, None)
+        self._offline.discard(light)
+        for lights in self._devices.values():
+            lights.discard(light)
+
     def limit_levels(self, light: UUID, update: LightUpdate) -> None:
         """Constrain a lamp's adaptive target to its most recent Hue capabilities."""
         device = self._inventory.get(light)

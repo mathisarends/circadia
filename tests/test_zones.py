@@ -5,13 +5,14 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
+from homes import Entries, example
 from hueify import Hue
 
 from circadia.adapters.hue import HueLights
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.room_api import state_payload
 from circadia.application import Engine, LightUnavailable
-from circadia.config import Config, parse_config
+from circadia.config import Config
 from circadia.domain import (
     ApplyScene,
     LightAvailabilityEvent,
@@ -27,11 +28,10 @@ from circadia.domain import (
 from circadia.replay import replay
 from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
-PLAN = Path("config/zones.yaml").read_text(encoding="utf-8")
-HOME = parse_config(PLAN)
+HOME = example("zones")
 ROOM = "wohnzimmer"
-SOFA = HOME.devices["sofa"].ieee
-TABLE = HOME.devices["esstisch"].ieee
+SOFA = HOME.rooms[ROOM].settings.sensors["sofa"].zigbee
+TABLE = HOME.rooms[ROOM].settings.sensors["esstisch"].zigbee
 FLOOR, PENDANT, CEILING, WALL = map(str, HOME.lights_for(ROOM))
 START = datetime.fromisoformat("2026-12-12T20:00:00+01:00")
 
@@ -67,14 +67,14 @@ async def test_two_occupants_share_a_light_and_release_their_own_lamps(
     ]
     assert [at for at, _ in timeline] == ["00:01", "00:11", "00:15", "00:25", "01:10"]
     first, sofa, both, again, off = [cmd for _, cmd in timeline]
-    assert first == {"action": "apply_scene", "scene": "evening", "transition_seconds": 0.5}
+    assert first == {"action": "apply_scene", "scene": "abend", "transition_seconds": 0.5}
     assert sofa["only"] == sorted([FLOOR, CEILING])
-    assert sofa["zones"][CEILING] == {"rule": "sofa.lesen", "scene": "leselicht"}
+    assert sofa["zones"][CEILING] == {"rule": "sofa.leselicht", "scene": "leselicht"}
     assert both["only"] == sorted([PENDANT, CEILING])
-    assert both["zones"][CEILING]["rule"] == "tisch.essen"
-    assert both["zones"][FLOOR]["rule"] == "sofa.lesen"
+    assert both["zones"][CEILING]["rule"] == "esstisch.tischlicht"
+    assert both["zones"][FLOOR]["rule"] == "sofa.leselicht"
     assert again["only"] == both["only"] and again["protected"] == [FLOOR]
-    assert again["zones"][CEILING]["rule"] == "sofa.lesen"
+    assert again["zones"][CEILING]["rule"] == "sofa.leselicht"
     assert PENDANT not in again["zones"] and WALL not in both["zones"]
     assert off == {"action": "turn_off", "scene": None, "transition_seconds": 3}
 
@@ -85,8 +85,8 @@ async def test_manual_lamp_wins_over_mode_then_dwell_and_phase_resume() -> None:
     clock.seconds = 10
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock) == {
-        FLOOR: "sofa.lesen",
-        CEILING: "sofa.lesen",
+        FLOOR: "sofa.leselicht",
+        CEILING: "sofa.leselicht",
         PENDANT: "schedule",
         WALL: "schedule",
     }
@@ -96,13 +96,13 @@ async def test_manual_lamp_wins_over_mode_then_dwell_and_phase_resume() -> None:
     assert rules(engine, clock)[FLOOR] == "manual"
     assert rules(engine, clock)[CEILING] == "mode.movie"
     await engine.handle(ROOM, ModeEvent(None))
-    assert rules(engine, clock)[CEILING] == "sofa.lesen"
+    assert rules(engine, clock)[CEILING] == "sofa.leselicht"
     await engine.handle(ROOM, ResumeAutomaticScenesEvent())
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[FLOOR] == "sofa.lesen"
+    assert rules(engine, clock)[FLOOR] == "sofa.leselicht"
     clock.seconds = 3 * 3600
     await engine.handle(ROOM, TickEvent())
-    assert lights.commands[-1] == (ROOM, ApplyScene("night", 300))
+    assert lights.commands[-1] == (ROOM, ApplyScene("nachtlicht", 300))
     assert set(rules(engine, clock).values()) == {"schedule"}
 
 
@@ -117,7 +117,7 @@ async def test_daylight_manual_off_and_failed_write_never_claim_zone_success() -
     lights.available = True
     clock.seconds = 5
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[CEILING] == "tisch.essen"
+    assert rules(engine, clock)[CEILING] == "esstisch.tischlicht"
     await engine.handle(ROOM, ManualLightChangeEvent(False, PENDANT, frozenset({"power"})))
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     clock.seconds = 30
@@ -145,16 +145,15 @@ async def test_reloading_an_active_recipe_and_removing_a_zone_respects_a_manual_
     clock.seconds = 10
     await engine.handle(ROOM, TickEvent())
     await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})))
-    edited = parse_config(PLAN.replace("brightness: 10", "brightness: 30"))
-    engine.update_policies(edited.policies(), changed_scenes={"leselicht"})
+    brighter = {f"rooms/{ROOM}/scenes/leselicht/decke/brightness": 30}
+    edited = example("zones", brighter)
+    engine.update_policies(edited.policies(), changed_scenes={ROOM: {"leselicht"}})
     await engine.handle(ROOM, TickEvent())
     edited_command = lights.commands[-1][1]
     assert isinstance(edited_command, ApplyScene) and edited_command.protected == {FLOOR}
-    data = edited.model_dump()
-    data["rooms"][ROOM]["zones"].pop("sofa")
-    removed = Config.model_validate(data)
-    assert HOME.can_reload_plan_from(removed)
-    engine.update_policies(removed.policies(), changed_scenes=set())
+    table = [{"at": "esstisch", "scene": "tischlicht"}]
+    removed = example("zones", {**brighter, f"rooms/{ROOM}/rules": table})
+    engine.update_policies(removed.policies(), changed_scenes={})
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[CEILING] == "schedule"
     assert rules(engine, clock)[FLOOR] == "manual"
@@ -163,13 +162,14 @@ async def test_reloading_an_active_recipe_and_removing_a_zone_respects_a_manual_
 
 
 async def test_solar_phase_is_independent_of_room_schedule_at_midnight() -> None:
-    source = PLAN.replace('evening: "18:00", night: "23:00"', 'evening: sunset, night: "01:00"')
-    config = parse_config(source + "\nlocation: {latitude: 52.52, longitude: 13.405}\n")
+    location = {"latitude": 52.52, "longitude": 13.405}
+    plan = {"location": location, "phases/evening": "sunset", "phases/night": "01:00"}
+    config = example("zones", plan)
     engine, clock, _ = await ready(config)
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     clock.seconds = 4 * 3600
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[FLOOR] == "sofa.lesen"
+    assert rules(engine, clock)[FLOOR] == "sofa.leselicht"
     clock.seconds += 3600
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[FLOOR] == "schedule"
@@ -188,19 +188,17 @@ async def test_zone_dwell_restarts_after_outage_and_empty_visits() -> None:
     assert rules(engine, clock)[FLOOR] == "schedule"
     clock.seconds += 10
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[FLOOR] == "sofa.lesen"
+    assert rules(engine, clock)[FLOOR] == "sofa.leselicht"
     for sensor in (SOFA, TABLE):
         await engine.handle(ROOM, SensorReportEvent(sensor, False))
     clock.seconds += 30
     await engine.handle(ROOM, TickEvent())
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
-    assert lights.commands[-1] == (ROOM, ApplyScene("evening", 0.5))
+    assert lights.commands[-1] == (ROOM, ApplyScene("abend", 0.5))
 
 
 async def test_motion_zone_expires_independently_while_other_zone_remains_occupied() -> None:
-    config = parse_config(
-        PLAN.replace("presence: [sofa, esstisch]", "presence: [sofa]\n    motion: [esstisch]")
-    )
+    config = example("zones", {f"rooms/{ROOM}/sensors/esstisch/detects": "motion"})
     engine, clock, _ = await ready(config)
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     await engine.handle(ROOM, SensorReportEvent(TABLE, True))
@@ -208,42 +206,72 @@ async def test_motion_zone_expires_independently_while_other_zone_remains_occupi
     await engine.handle(ROOM, SensorReportEvent(TABLE, True))
     clock.seconds = 49
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[CEILING] == "tisch.essen"
+    assert rules(engine, clock)[CEILING] == "esstisch.tischlicht"
     clock.seconds += 1
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[CEILING] == "sofa.lesen"
+    assert rules(engine, clock)[CEILING] == "sofa.leselicht"
 
 
 @pytest.mark.parametrize(
-    ("before", "after", "error"),
+    ("rule", "entries", "error"),
     [
-        ("sensors: [sofa]", "sensors: [missing]", "unknown sensor"),
-        ("sensors: [sofa]", "sensors: [sofa, sofa]", "distinct motion"),
-        ("lights: [pendel, decke]", "lights: [wand, unknown]", "distinct named"),
-        ("priority: 20", "priority: 10", "same priority"),
-        ("phases: [evening]", "phases: [dusk]", "unknown phases"),
-        ("scene: leselicht", "scene: fehlt", "preset or lamp recipe"),
-        ("scene: tischlicht", "scene: leselicht", "covering its zone"),
-        ("after: 10s", "after: -1", "greater than or equal to 0"),
+        ({"at": "sofas"}, {}, 'no spot "sofas" in this room. Did you mean "sofa"'),
+        ({"phases": ["dusk"]}, {}, 'no phase "dusk"'),
+        ({"scene": "fehlt"}, {}, 'no scene "fehlt"'),
+        ({"scene": "off"}, {}, "No lamp stands at sofa"),
+        ({"scene": "abendrot"}, {}, "A rule cannot use a Hue scene"),
+        ({}, {"sensors/sofa/spot": None}, "No motion or presence sensor watches sofa"),
+        ({"after": -1}, {}, "Write a duration with its unit"),
     ],
 )
-def test_invalid_or_ambiguous_rules_fail_validation(before: str, after: str, error: str) -> None:
+def test_rules_need_a_spot_a_sensor_and_lamps(rule: Entries, entries: Entries, error: str) -> None:
+    changes = {
+        "hue_scenes/abendrot": "00000000-0000-4000-8000-000000000020",
+        "rules": [{"at": "sofa", "scene": "leselicht", **rule}],
+        **entries,
+    }
     with pytest.raises(ValueError, match=error):
-        parse_config(PLAN.replace(before, after))
+        example("zones", {f"rooms/{ROOM}/{path}": value for path, value in changes.items()})
 
 
-async def test_disjoint_phases_can_share_priority_even_with_the_same_baseline() -> None:
-    source = PLAN.replace("priority: 20", "priority: 10, phases: [night]")
-    config = parse_config(source.replace("    modes:", "    scenes: {night: evening}\n    modes:"))
+async def test_a_shared_scene_only_lights_the_lamps_at_the_spot() -> None:
+    config = example(
+        "zones",
+        {
+            f"rooms/{ROOM}/lamps/stehlampe/spot": "sofa",
+            f"rooms/{ROOM}/rules": [{"at": "sofa", "scene": "hell"}],
+        },
+    )
+    engine, clock, _ = await ready(config)
+    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    assert rules(engine, clock) == {
+        FLOOR: "sofa.hell",
+        PENDANT: "schedule",
+        CEILING: "schedule",
+        WALL: "schedule",
+    }
+
+
+async def test_the_topmost_rule_of_the_current_phase_wins() -> None:
+    config = example(
+        "zones",
+        {
+            f"rooms/{ROOM}/schedule/night": "abend",
+            f"rooms/{ROOM}/rules": [
+                {"at": "esstisch", "scene": "tischlicht", "phases": ["night"]},
+                {"at": "sofa", "scene": "leselicht", "after": "10s", "phases": ["evening"]},
+            ],
+        },
+    )
     engine, clock, _ = await ready(config)
     for sensor in (SOFA, TABLE):
         await engine.handle(ROOM, SensorReportEvent(sensor, True))
     clock.seconds = 15
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[CEILING] == "sofa.lesen"
+    assert rules(engine, clock)[CEILING] == "sofa.leselicht"
     clock.seconds = 3 * 3600
     await engine.handle(ROOM, TickEvent())
-    assert rules(engine, clock)[CEILING] == "tisch.essen"
+    assert rules(engine, clock)[CEILING] == "esstisch.tischlicht"
     assert rules(engine, clock)[FLOOR] == "schedule"
 
 
@@ -289,10 +317,14 @@ async def test_zone_writes_only_changed_lamps_and_restores_the_baseline(
 async def test_native_baseline_covers_zone_lights_without_recalling_over_a_winner(
     monkeypatch: pytest.MonkeyPatch, partial: bool
 ) -> None:
-    data = HOME.model_dump()
     scene_id = "00000000-0000-4000-8000-000000000020"
-    data["scenes"]["evening"] = {"hue_scene_id": scene_id}
-    config = Config.model_validate(data)
+    config = example(
+        "zones",
+        {
+            f"rooms/{ROOM}/hue_scenes": {"abendrot": scene_id},
+            f"rooms/{ROOM}/schedule/evening": "abendrot",
+        },
+    )
     engine, clock, lights = await ready(config)
     await engine.handle(ROOM, SensorReportEvent(TABLE, True))
     writes: dict[str, dict[str, object]] = {}
@@ -325,7 +357,7 @@ async def test_native_baseline_covers_zone_lights_without_recalling_over_a_winne
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         lamps = HueLights(hue, config, clock)
         if partial:
-            with pytest.raises(LightUnavailable, match="zone lights"):
+            with pytest.raises(LightUnavailable, match="lamps of all rules"):
                 await lamps.apply(*lights.commands[-1])
             assert not writes
         else:

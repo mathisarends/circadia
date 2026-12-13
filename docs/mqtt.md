@@ -27,13 +27,13 @@ Circadia queues up to 256 live reports while z2mify replays a session. If the re
 | --- | --- |
 | `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight. A failed write is retried for up to a minute, unless a newer choice replaces it or the scene changes |
 | `{"action":"off"}` | Switch off the room and keep that choice for the visit under the default manual override policy |
-| `{"action":"set_override"}` | Pause automatic scene changes in the room for the configured duration |
+| `{"action":"set_override"}` | Pause automatic scene changes in the room for `pause_for` |
 | `{"action":"clear_override"}` | Resume automatic scene changes early |
 | `{"action":"mode","mode":"movie"}` | Select a configured mode for this room. It takes effect when the room is occupied, subject to manual choices |
 | `{"action":"mode","mode":null}` | Return to the room schedule |
 | `{"action":"context","source":"tv","state":"playing"}` | Report a named external state to the room. The configured mapping selects or releases a temporary mode |
 
-For the [ambient example](../config/ambient.yaml), send mode changes to `circadia/rooms/wohnzimmer/intent`. An explicit mode lasts until another mode request, removal from the plan or service restart. It clears pending context signals and ignores new ones until released.
+For the [ambient example](../config/ambient.yaml), send mode changes to `circadia/rooms/wohnzimmer/intent`. An explicit mode lasts until another mode request, removal from the configuration or service restart. It clears pending context signals and ignores new ones until released.
 
 For [temporary modes](configuration.md#external-modes) send non-retained JSON to
 `circadia/rooms/studio/intent`. A client or integration translates device events
@@ -56,7 +56,7 @@ Scenes must exist in the configuration. A scene request requires the Zigbee brid
 | Topic | Message |
 | --- | --- |
 | `circadia/status` | Retained `online` once connected, subscribed and every room's state is published, otherwise `offline` (also the Last Will) |
-| `circadia/rooms/<room>/state` | Retained JSON with the room's current state |
+| `circadia/rooms/<room>/state` | Retained JSON with the room's current state. Cleared when the running service drops the room from its configuration |
 
 A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and `battery`. The `bridge` and `online` fields report the Zigbee bridge and the set of online sensors. Times are in UTC, and unknown values are `null`.
 
@@ -68,8 +68,8 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
 | `manual_override` / `manual_until` | A manual choice has priority. The optional time limit can expire before vacancy. |
 | `manual_lights` | Individual holds by Hue light UUID, including reported `properties`, UTC `until` (or null) and `release`. A lamp hold alone leaves the room-wide `manual_override` false. The reason is `manual_lights` during normal occupancy. |
-| `lamp_rules` | The winning `rule` and `scene` by light UUID. Examples include `schedule`, `sofa.lesen`, `mode.movie` and `manual`. A null scene means there is no confirmed scene for that lamp. Check `unreachable_lights` separately. |
-| `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment. |
+| `lamp_rules` | The winning `rule` and `scene` by light UUID. Examples include `schedule`, `mode.movie`, `manual` and `sofa.leselicht` for a rule at the sofa. A null scene means there is no confirmed scene for that lamp. Check `unreachable_lights` separately. |
+| `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment, `hands_off` a schedule entry or mode that leaves the lamps to you. |
 | `mode_source` / `mode_expires_at` | Winning external source and UTC deadline including a pending release. Explicit modes show `intent` and no deadline. |
 | `adaptive_brightness` / `adaptive_kelvin` / `adaptive_at` | Last confirmed adaptive targets and timestamp of the last independent daylight sample. Kelvin applies only to white recipes that specify it. |
 | `unreachable_lights` | Hue light UUIDs whose devices have reported a connectivity loss. `explain` shows their configured aliases where available. Power reports can be stale during the outage. |
