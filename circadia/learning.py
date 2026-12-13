@@ -31,6 +31,7 @@ _MIN_VISITS = 6
 _SETTLE_SECONDS = 3
 _PAIR_SECONDS = 60
 _CHOICE_SECONDS = 30
+_RETURN_SECONDS = 30
 
 
 class Estimate(TypedDict):
@@ -163,9 +164,9 @@ class _History:
                 (self.room, self._key(policy)),
             ).fetchall()
 
-    def save(self, visit: "_Visit", day: int) -> None:
+    def save(self, visit: "_Visit", day: int) -> int | None:
         with self._open(day) as db:
-            db.execute(
+            saved = db.execute(
                 "INSERT INTO visits VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     self.room,
@@ -185,6 +186,11 @@ class _History:
                 "ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
                 (self.room, _MAX_VISITS),
             )
+            return saved.lastrowid
+
+    def extend_gap(self, row: int, gap: float, day: int) -> None:
+        with self._open(day) as db:
+            db.execute("UPDATE visits SET gap=? WHERE rowid=? AND room=?", (gap, row, self.room))
 
     def _key(self, policy: Policy) -> str:
         # Keep raw IEEE addresses and Hue identifiers out of the database.
@@ -215,10 +221,12 @@ class _Collector:
         self._history = history
         self._log = log
         self._visit: _Visit | None = None
+        self._ended: _Ended | None = None
 
     async def record(self, observation: Observation) -> None:
         state = observation.after
         if state.occupied and not observation.before.occupied:
+            await self._returned(observation)
             self._visit = _Visit.begin(observation)
         visit = self._visit
         if visit is None:
@@ -227,8 +235,29 @@ class _Collector:
         if state.occupied:
             return
         self._visit = None
+        day = observation.local.date().toordinal()
         try:
-            await asyncio.to_thread(self._history.save, visit, observation.local.date().toordinal())
+            row = await asyncio.to_thread(self._history.save, visit, day)
+        except (ValueError, OSError) as exc:
+            self._log.record("learning_error", self._history.room, error=str(exc))
+            return
+        if row is not None and visit.quality == "clean" and visit.gap_start is not None:
+            self._ended = _Ended(row, visit, visit.gap_start, observation.elapsed)
+
+    async def _returned(self, observation: Observation) -> None:
+        """Count an immediate return as a gap that the countdown was too short to cover."""
+        ended, self._ended = self._ended, None
+        if (
+            ended is None
+            or observation.before.occupied is None
+            or observation.elapsed - ended.at > _RETURN_SECONDS
+            or not ended.visit.reliable(observation)
+        ):
+            return
+        gap = round(observation.elapsed - ended.gap_start, 1)
+        day = observation.local.date().toordinal()
+        try:
+            await asyncio.to_thread(self._history.extend_gap, ended.row, gap, day)
         except (ValueError, OSError) as exc:
             self._log.record("learning_error", self._history.room, error=str(exc))
 
@@ -262,9 +291,24 @@ class _Visit:
                 visit.sensor = sample.sensor
         return visit
 
+    def reliable(self, obs: Observation) -> bool:
+        state = obs.after
+        return (
+            self.policy is obs.policy
+            and zigbee_ready(obs.policy, state)
+            and (
+                not self.policy.ambient.sensor or self.policy.ambient.sensor in state.online_sensors
+            )
+            and (not self.sensor or self.sensor in state.online_sensors)
+            and not state.context.unreachable_lights
+            and state.context.recovery is None
+            and state.automatic_scene_retry_at is None
+            and state.turn_off_retry_at is None
+        )
+
     def observe(self, obs: Observation) -> None:
         state = obs.after
-        if not self._reliable(obs):
+        if not self.reliable(obs):
             self.quality = "unreliable"
         elif self.quality == "clean":
             if state.context.mode or state.automatic_scenes_paused_until is not None:
@@ -282,21 +326,6 @@ class _Visit:
         if isinstance(obs.event, SensorReportEvent):
             self._activity(obs.event, obs.elapsed, state.context.leaving)
             self._pair(obs.event, obs.elapsed)
-
-    def _reliable(self, obs: Observation) -> bool:
-        state = obs.after
-        return (
-            self.policy is obs.policy
-            and zigbee_ready(obs.policy, state)
-            and (
-                not self.policy.ambient.sensor or self.policy.ambient.sensor in state.online_sensors
-            )
-            and (not self.sensor or self.sensor in state.online_sensors)
-            and not state.context.unreachable_lights
-            and state.context.recovery is None
-            and state.automatic_scene_retry_at is None
-            and state.turn_off_retry_at is None
-        )
 
     def _manual(self, obs: Observation) -> None:
         self.quality = "manual"
@@ -333,3 +362,13 @@ class _Visit:
         if self.settled_at is not None and self.settled_at <= at <= self.start + _PAIR_SECONDS:
             self.gain = round(event.lux - self.lux, 1)
             self.settled_at = None
+
+
+@dataclass(frozen=True)
+class _Ended:
+    """A saved visit whose occupant may still turn out to be in the room."""
+
+    row: int
+    visit: _Visit
+    gap_start: float
+    at: float

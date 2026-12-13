@@ -143,8 +143,11 @@ and its retention policy are separate.
   each visit helps estimate the countdown. At least six visits with gaps
   are required. High median absolute deviation or an outlying long gap
   blocks the estimate. A margin is added to the longest gap, with a minimum
-  countdown of 15 seconds. The observation can only see gaps shorter than
-  the current countdown. Visit length excludes the final countdown.
+  countdown of 15 seconds. Activity within 30 seconds after the countdown ran
+  out suggests someone was still there. It extends the gap of the visit that
+  just ended, so repeated early switch-offs lengthen the countdown and
+  an isolated outlier blocks the estimate. Longer absences count as new visits.
+  Visit length excludes the final countdown.
 
 ## Write a plan by hand
 

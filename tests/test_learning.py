@@ -45,7 +45,7 @@ async def study(directory: Path, days_ago: int = 0) -> tuple[Engine, VirtualCloc
 
 
 async def visit(engine: Engine, clock: VirtualClock, lux: int, gap: int = 12) -> None:
-    clock.seconds += 10
+    clock.seconds += 60  # Longer than a quick return
     await engine.handle(ROOM, SensorReportEvent(WINDOW, None, lux))
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     clock.seconds += 1
@@ -132,6 +132,52 @@ async def test_abstain_on_sparse_noisy_and_replaced_hardware(tmp_path: Path) -> 
     for identifier in (WINDOW, str(CONFIG.lights["reading"])):
         path.write_text(PLAN.replace(identifier, identifier[:-1] + "9"), encoding="utf-8")
         assert review_history(path, ROOM, tmp_path)["visits"] == 0
+
+
+@pytest.mark.parametrize(
+    ("returns_after", "vacancy", "reason"),
+    [
+        ([5] * 6, 44, "Longest observed gap"),
+        ([40] * 6, 17, "Longest observed gap"),
+        ([5, 40, 40, 40, 40, 40], None, "Inconsistent"),
+    ],
+)
+async def test_quick_returns_extend_the_observed_gap(
+    tmp_path: Path, returns_after: list[int], vacancy: int | None, reason: str
+) -> None:
+    path = tmp_path / "rooms.yaml"
+    path.write_text(PLAN, encoding="utf-8")
+    engine, clock = await study(tmp_path)
+    for delay in returns_after:
+        await visit(engine, clock, 20)
+        assert engine.states[ROOM].light_on is False
+        clock.seconds += delay
+        await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+        await engine.handle(ROOM, SensorReportEvent(SOFA, False))
+        clock.seconds += 30
+        await engine.handle(ROOM, TickEvent())
+        clock.seconds += 60
+    report = review_history(path, ROOM, tmp_path)
+    assert report["visits"] == 12 and report["gap_samples"] == 6
+    assert report["vacancy_seconds"] == vacancy
+    assert reason in report["vacancy_reason"]
+
+
+async def test_return_after_a_sensor_outage_is_not_a_gap(tmp_path: Path) -> None:
+    path = tmp_path / "rooms.yaml"
+    path.write_text(PLAN, encoding="utf-8")
+    engine, clock = await study(tmp_path)
+    for _ in range(6):
+        await visit(engine, clock, 20)
+        await engine.handle(ROOM, SensorAvailabilityEvent(SOFA, False))
+        clock.seconds += 5
+        await engine.handle(ROOM, SensorAvailabilityEvent(SOFA, True))
+        await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+        await engine.handle(ROOM, SensorReportEvent(SOFA, False))
+        clock.seconds += 30
+        await engine.handle(ROOM, TickEvent())
+        clock.seconds += 60
+    assert review_history(path, ROOM, tmp_path)["vacancy_seconds"] == 17
 
 
 async def test_missing_sensor_fade_manual_change_and_early_choice(tmp_path: Path) -> None:
