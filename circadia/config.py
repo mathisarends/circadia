@@ -22,7 +22,7 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from circadia.controls import Source
+from circadia.controls import AdaptivePlan, Bounds, Source
 from circadia.domain import Daylight, Policy, Schedule, Transitions, scheduled_at
 from circadia.lighting import RoomRules, ZoneRule
 
@@ -187,6 +187,31 @@ class ContextSource(Model):
         return self
 
 
+class Limits(Model):
+    brightness: tuple[Brightness, Brightness]
+    kelvin: tuple[Kelvin, Kelvin]
+
+    @model_validator(mode="after")
+    def check_bounds(self) -> Self:
+        if self.brightness[0] > self.brightness[1] or self.kelvin[0] > self.kelvin[1]:
+            raise ValueError("Specify adaptive bounds in increasing order")
+        return self
+
+
+class Adaptive(Limits):
+    independent_sensor: Name = Field(description="Daylight sensor shielded from this room's lamps.")
+    target_lux: Lux = Field(gt=0)
+    phases: dict[Name, Limits] = Field(default_factory=dict)
+    interval: Duration = Field(default=10, ge=2)
+    hysteresis_lux: Lux = 5
+
+    @model_validator(mode="after")
+    def check_deadband(self) -> Self:
+        if self.hysteresis_lux >= self.target_lux:
+            raise ValueError("Adaptive hysteresis must be below target_lux")
+        return self
+
+
 class _WithSchedule(Model):
     schedule: Annotated[dict[WallTime, Name], Field(min_length=1)] | None = None
 
@@ -222,6 +247,7 @@ class Room(_WithSchedule):
     scenes: Annotated[dict[Name, Name], Field(default_factory=dict)]
     modes: Annotated[dict[Name, Name], Field(default_factory=dict)]
     contexts: dict[Name, ContextSource] = Field(default_factory=dict)
+    adaptive: Adaptive | None = None
     zones: dict[Name, Zone] = Field(default_factory=dict)
     replace_schedule: bool = False
 
@@ -367,6 +393,27 @@ class Config(_WithSchedule):
         for key, source in room.contexts.items():
             if any(mode and mode not in room.modes for mode in source.states.values()):
                 raise ValueError(f"rooms.{name}.contexts.{key} references unknown mode")
+        if room.adaptive:
+            rule = room.daylight if room.daylight is not None else self.defaults.daylight
+            if (
+                not isinstance(rule, DaylightRule)
+                or rule.sensor != room.adaptive.independent_sensor
+            ):
+                raise ValueError(f"rooms.{name}.adaptive requires an independent daylight.sensor")
+            if room.adaptive.phases.keys() - self.phases.keys():
+                raise ValueError(f"rooms.{name}.adaptive references unknown phases")
+
+    def _adaptive_plan(self, spec: Adaptive | None) -> AdaptivePlan | None:
+        if spec is None:
+            return None
+        return AdaptivePlan(
+            spec.target_lux,
+            Bounds(spec.brightness, spec.kelvin),
+            tuple((key, Bounds(v.brightness, v.kelvin)) for key, v in spec.phases.items()),
+            spec.interval,
+            spec.hysteresis_lux,
+            frozenset(key for key, value in self.scenes.items() if isinstance(value, HueScene)),
+        )
 
     def _zone_rules(self, name: str, room: Room) -> tuple[ZoneRule, ...]:
         if not room.zones:
@@ -474,7 +521,8 @@ class Config(_WithSchedule):
                 Source(key, tuple(spec.states.items()), spec.debounce, spec.ttl)
                 for key, spec in ordered
             ),
-            phase_at=self._phase_clock() if room.zones and self.phases else None,
+            adaptive=self._adaptive_plan(room.adaptive),
+            phase_at=self._phase_clock() if (room.zones or room.adaptive) and self.phases else None,
         )
 
     def _calendar(

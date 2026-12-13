@@ -1,0 +1,14 @@
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"sofa","ieee_address":"0x0000000000000001","definition":{"exposes":[{"type":"binary","name":"presence","property":"presence","access":1,"value_on":true,"value_off":false}]}},{"friendly_name":"window","ieee_address":"0x0000000000000002","definition":{"exposes":[{"type":"numeric","name":"illuminance","property":"illuminance","access":1}]}}]}
+{"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"}}
+{"at":0,"topic":"zigbee2mqtt/window","payload":{"illuminance":40}}
+{"at":1,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
+{"at":5,"topic":"zigbee2mqtt/window","payload":{"illuminance":41}}
+{"at":12,"topic":"zigbee2mqtt/window","payload":{"illuminance":10}}
+{"at":24,"topic":"zigbee2mqtt/window","payload":{"illuminance":280}}
+{"at":35,"manual":{"room":"studio","light":"reading","properties":["brightness"]}}
+{"at":46,"topic":"zigbee2mqtt/window/availability","payload":{"state":"offline"}}
+{"at":60,"topic":"zigbee2mqtt/window","payload":{"illuminance":0}}
+{"at":87,"topic":"zigbee2mqtt/window/availability","payload":{"state":"online"}}
+{"at":90,"topic":"zigbee2mqtt/window","payload":{"illuminance":5}}
+{"at":110,"topic":"zigbee2mqtt/window","payload":{"illuminance":1}}
+{"at":200}

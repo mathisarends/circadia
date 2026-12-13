@@ -1,6 +1,7 @@
-"""Monotonic deadlines for external modes."""
+"""Monotonic deadlines for external modes and independent daylight control."""
 
 from dataclasses import dataclass, replace
+from math import exp
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,97 @@ class Inputs:
         return Inputs(tuple(leases))
 
 
+@dataclass(frozen=True)
+class Levels:
+    brightness: float
+    kelvin: int
+
+
+@dataclass(frozen=True)
+class Bounds:
+    brightness: tuple[float, float]
+    kelvin: tuple[int, int]
+
+    def target(self, fraction: float) -> Levels:
+        low, high = self.brightness
+        warm, cool = self.kelvin
+        return Levels(
+            max(low, min(high, round(high - (high - low) * fraction, 1))),
+            round(warm + (cool - warm) * fraction),
+        )
+
+    def limit(self, desired: Levels, previous: Levels) -> Levels:
+        # Keep each step small even when a blind opens in one movement.
+        brightness = _step(previous.brightness, desired.brightness, 5)
+        kelvin = _step(previous.kelvin, desired.kelvin, 150)
+        return Levels(
+            max(self.brightness[0], min(self.brightness[1], round(brightness, 1))),
+            round(max(self.kelvin[0], min(self.kelvin[1], kelvin))),
+        )
+
+
+@dataclass(frozen=True)
+class AdaptivePlan:
+    target_lux: float
+    bounds: Bounds
+    phases: tuple[tuple[str, Bounds], ...]
+    interval_seconds: float
+    hysteresis_lux: float
+    native_scenes: frozenset[str]
+
+
+@dataclass(frozen=True)
+class DaylightControl:
+    at: float | None = None
+    lux: float = 0
+    filtered: float = 0
+    reference: float = 0
+    applied: Levels | None = None
+    next_at: float = 0
+
+    def observe(
+        self, plan: AdaptivePlan, lux: float, at: float, max_age_seconds: float
+    ) -> "DaylightControl":
+        if self.at is not None and at <= self.at:
+            return self
+        if self.at is None or at - self.at > max_age_seconds:
+            return replace(self, at=at, lux=lux, filtered=lux, reference=lux)
+        filtered, reference = self._smoothed(plan, at)
+        return replace(self, at=at, lux=lux, filtered=filtered, reference=reference)
+
+    def levels(
+        self, plan: AdaptivePlan, phase: str | None, now: float, max_age_seconds: float
+    ) -> Levels:
+        bounds = dict(plan.phases).get(phase, plan.bounds) if phase else plan.bounds
+        if self.at is None or now - self.at > max_age_seconds or now < self.next_at:
+            # Hold through sensor loss, still respecting an explicit change of phase.
+            if self.applied:
+                return bounds.limit(self.applied, self.applied)
+            return bounds.target(0)
+        _, reference = self._smoothed(plan, now)
+        desired = bounds.target(min(1, reference / plan.target_lux))
+        if self.applied is None:
+            return desired
+        return bounds.limit(desired, self.applied)
+
+    def confirm(
+        self, plan: AdaptivePlan, levels: Levels, now: float, *, next_at: float
+    ) -> "DaylightControl":
+        """Record written levels and the smoothed daylight they were chosen for."""
+        _, reference = self._smoothed(plan, now)
+        return replace(self, applied=levels, reference=reference, next_at=next_at)
+
+    def _smoothed(self, plan: AdaptivePlan, now: float) -> tuple[float, float]:
+        # A sensor that only reports changes goes quiet after a step. Its last reading
+        # still holds, so keep approaching it between reports.
+        if self.at is None:
+            return self.filtered, self.reference
+        weight = 1 - exp(-max(0, now - self.at) / plan.interval_seconds)
+        filtered = self.filtered + weight * (self.lux - self.filtered)
+        settled = abs(filtered - self.reference) < plan.hysteresis_lux
+        return filtered, self.reference if settled else filtered
+
+
 def _receive(rule: Source, old: Lease | None, state: str, at: float) -> Lease | None:
     requested = dict(rule.states)[state]
     if not requested and not old:
@@ -75,3 +167,7 @@ def _receive(rule: Source, old: Lease | None, state: str, at: float) -> Lease | 
     return Lease(
         rule.name, old.mode if old else None, requested, at + rule.debounce_seconds, expiry
     )
+
+
+def _step(start: float, end: float, delta: float) -> float:
+    return max(start - delta, min(start + delta, end))

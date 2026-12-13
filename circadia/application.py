@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
-from circadia.controls import Inputs
+from circadia.controls import DaylightControl, Inputs
 from circadia.domain import (
     ApplyScene,
     Event,
@@ -72,6 +72,8 @@ class Engine:
         self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
         self._changed_daylight: set[str] = set()
         self._changed_sources: set[str] = set()
+        self._changed_adaptation: set[str] = set()
+        self._changed_daylight_sensor: set[str] = set()
 
     def policy(self, room: str) -> Policy:
         return self._policies[room]
@@ -84,6 +86,10 @@ class Engine:
                 self._changed_daylight.add(room)
             if current.rules.sources != candidate.rules.sources:
                 self._changed_sources.add(room)
+            if current.rules.adaptive != candidate.rules.adaptive:
+                self._changed_adaptation.add(room)
+            if current.ambient.sensor != candidate.ambient.sensor:
+                self._changed_daylight_sensor.add(room)
         self._policies = policies
         for pending in self._changed_scenes.values():
             pending.update(changed_scenes)
@@ -112,6 +118,16 @@ class Engine:
                 self._changed_sources.remove(room)
                 mode = None if state.context.inputs.winner else state.context.mode
                 state = state.with_context(inputs=Inputs(), mode=mode)
+            if room in self._changed_daylight_sensor:
+                self._changed_daylight_sensor.remove(room)
+                state = state.with_context(control=replace(state.context.control, at=None))
+            if room in self._changed_adaptation:
+                self._changed_adaptation.remove(room)
+                # New settings continue from the confirmed levels and the last reading.
+                if policy.rules.adaptive is None:
+                    state = state.with_context(control=DaylightControl())
+                    if old.context.control.applied:
+                        state = replace(state, schedule_scene_at_last_write=None)
             state, command = decide(policy, state, event, now, local)
             if command is not None:
                 trigger = (
@@ -166,6 +182,16 @@ class Engine:
                 automatic_scene_retry_at=None,
             )
         if isinstance(command, ApplyScene):
+            control = state.context.control
+            plan = self._policies[room].rules.adaptive
+            if not command.levels or not plan:
+                control = replace(control, applied=None, next_at=0)
+            elif not command.only or command.levels != control.applied:
+                # Zone-only writes leave the independent daylight cadence alone.
+                pause_seconds = max(plan.interval_seconds, command.transition_seconds)
+                control = control.confirm(
+                    plan, command.levels, now, next_at=self._clock.elapsed() + pause_seconds
+                )
             return replace(
                 state,
                 context=replace(
@@ -173,6 +199,7 @@ class Engine:
                     fading_until=None,
                     recovery=None,
                     zones=replace(state.context.zones, applied=command.zones),
+                    control=control,
                 ),
                 light_on=True if power is None else power,
                 applied_scene=command.scene,
@@ -185,7 +212,12 @@ class Engine:
             else None
         )
         return replace(
-            state.with_context(fading_until=until, ambient=None, recovery=None),
+            state.with_context(
+                fading_until=until,
+                ambient=None,
+                recovery=None,
+                control=replace(state.context.control, applied=None, next_at=0),
+            ),
             light_on=False,
             applied_scene=None,
             automatic_scene_retry_at=None,

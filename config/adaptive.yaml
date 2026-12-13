@@ -21,6 +21,16 @@ rooms:
       tv: {states: {playing: movie, paused: null, stopped: null}, priority: 20, debounce: 3s, ttl: 30s}
       computer: {states: {active: work, locked: null}, priority: 10, ttl: 2m}
       bedtime: {states: {asleep: sleep, awake: null}, priority: 30, ttl: 8h}
+    adaptive:
+      independent_sensor: window
+      target_lux: 200
+      brightness: [25, 85]
+      kelvin: [3000, 4500]
+      interval: 10s
+      hysteresis_lux: 5
+      phases:
+        evening: {brightness: [10, 55], kelvin: [2200, 3000]}
+        night: {brightness: [3, 10], kelvin: [2000, 2200]}
 scenes:
   day: {brightness: 85, kelvin: 4000}
   evening:

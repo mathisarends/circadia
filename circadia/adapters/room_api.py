@@ -55,6 +55,9 @@ class StatePayload(TypedDict):
     mode: str | None
     mode_source: str | None
     mode_expires_at: str | None
+    adaptive_brightness: float | None
+    adaptive_kelvin: int | None
+    adaptive_at: str | None
     manual_until: str | None
     manual_lights: dict[str, _ManualLamp]
     lamp_rules: dict[str, _LampRule]
@@ -128,6 +131,7 @@ def state_payload(
     paused_until = wall_time(state.automatic_scenes_paused_until)
     ambient = state.context.ambient
     winner = state.context.inputs.winner
+    levels = None if state.manual_override else state.context.control.applied
     source = winner.source if winner else None
     if state.context.mode and not winner:
         source = "intent"
@@ -137,6 +141,9 @@ def state_payload(
         "mode": state.context.mode,
         "mode_source": source,
         "mode_expires_at": wall_time(winner.ends_at if winner else None),
+        "adaptive_brightness": levels.brightness if levels else None,
+        "adaptive_kelvin": levels.kelvin if levels else None,
+        "adaptive_at": wall_time(state.context.control.at),
         "manual_until": wall_time(state.context.manual_until),
         "manual_lights": {
             hold.light: {

@@ -36,6 +36,7 @@ class Reachability:
         self._clock = clock
         self._rooms = rooms
         self._last: dict[UUID, LightUpdate] = {}
+        self._inventory: dict[UUID, Light] = {}
         self._devices: dict[UUID, set[UUID]] = {}
         self._links: dict[UUID, UUID] = {}
         self._offline: set[UUID] = set()
@@ -46,6 +47,26 @@ class Reachability:
 
     def available(self, light: UUID) -> bool:
         return light not in self._offline
+
+    def limit_levels(self, light: UUID, update: LightUpdate) -> None:
+        """Constrain a lamp's adaptive target to its most recent Hue capabilities."""
+        device = self._inventory.get(light)
+        if device is None:
+            return
+        if device.dimming is None:
+            update.dimming = None
+        elif update.dimming and device.dimming.min_dim_level is not None:
+            update.dimming.brightness = max(update.dimming.brightness, device.dimming.min_dim_level)
+        if device.color_temperature is None:
+            update.color_temperature = None
+        elif update.color_temperature and update.mirek is not None:
+            limits = device.color_temperature.mirek_schema
+            if limits:
+                update.color_temperature.mirek = max(
+                    limits.mirek_minimum, min(update.mirek, limits.mirek_maximum)
+                )
+        if device.color is None:
+            update.color = None
 
     def remember(self, light: UUID, update: Light | LightEvent | LightUpdate) -> None:
         # Hue events are partial. Keep only the writable steady state, never startup effects.
@@ -108,6 +129,7 @@ class Reachability:
         if lights.errors or links.errors:
             raise ValueError("Incomplete Hue connectivity snapshot")
         self._devices.clear()
+        self._inventory = {light.id: light for light in lights.data if light.id in self._rooms}
         for light in lights.data:
             if light.id in self._rooms:
                 self._devices.setdefault(light.owner.rid, set()).add(light.id)

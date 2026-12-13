@@ -1,5 +1,72 @@
 {
   "$defs": {
+    "Adaptive": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Brightness"
+            },
+            {
+              "$ref": "#/$defs/Brightness"
+            }
+          ],
+          "title": "Brightness",
+          "type": "array"
+        },
+        "kelvin": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Kelvin"
+            },
+            {
+              "$ref": "#/$defs/Kelvin"
+            }
+          ],
+          "title": "Kelvin",
+          "type": "array"
+        },
+        "independent_sensor": {
+          "$ref": "#/$defs/Name",
+          "description": "Daylight sensor shielded from this room's lamps."
+        },
+        "target_lux": {
+          "$ref": "#/$defs/circadia__config__Lux__2"
+        },
+        "phases": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Limits"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Phases",
+          "type": "object"
+        },
+        "interval": {
+          "$ref": "#/$defs/Duration",
+          "default": 10,
+          "ge": 2
+        },
+        "hysteresis_lux": {
+          "$ref": "#/$defs/circadia__config__Lux__1",
+          "default": 5
+        }
+      },
+      "required": [
+        "brightness",
+        "kelvin",
+        "independent_sensor",
+        "target_lux"
+      ],
+      "title": "Adaptive",
+      "type": "object"
+    },
     "Address": {
       "pattern": "^0x[0-9a-f]{16}$",
       "type": "string"
@@ -65,14 +132,14 @@
           "default": null
         },
         "below_lux": {
-          "$ref": "#/$defs/Lux"
+          "$ref": "#/$defs/circadia__config__Lux__1"
         },
         "max_age": {
           "$ref": "#/$defs/Seconds",
           "default": 300
         },
         "hysteresis_lux": {
-          "$ref": "#/$defs/Lux",
+          "$ref": "#/$defs/circadia__config__Lux__1",
           "default": 10
         }
       },
@@ -109,7 +176,7 @@
         "daylight": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Lux"
+              "$ref": "#/$defs/circadia__config__Lux__1"
             },
             {
               "$ref": "#/$defs/DaylightRule"
@@ -344,6 +411,45 @@
       "title": "LightingRule",
       "type": "object"
     },
+    "Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Brightness"
+            },
+            {
+              "$ref": "#/$defs/Brightness"
+            }
+          ],
+          "title": "Brightness",
+          "type": "array"
+        },
+        "kelvin": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Kelvin"
+            },
+            {
+              "$ref": "#/$defs/Kelvin"
+            }
+          ],
+          "title": "Kelvin",
+          "type": "array"
+        }
+      },
+      "required": [
+        "brightness",
+        "kelvin"
+      ],
+      "title": "Limits",
+      "type": "object"
+    },
     "Location": {
       "additionalProperties": false,
       "properties": {
@@ -366,10 +472,6 @@
       ],
       "title": "Location",
       "type": "object"
-    },
-    "Lux": {
-      "minimum": 0,
-      "type": "number"
     },
     "Name": {
       "pattern": "^[a-z][a-z0-9_-]*$",
@@ -516,7 +618,7 @@
         "daylight": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Lux"
+              "$ref": "#/$defs/circadia__config__Lux__1"
             },
             {
               "$ref": "#/$defs/DaylightRule"
@@ -568,6 +670,17 @@
           },
           "title": "Contexts",
           "type": "object"
+        },
+        "adaptive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Adaptive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "zones": {
           "additionalProperties": {
@@ -726,6 +839,15 @@
       ],
       "title": "Zone",
       "type": "object"
+    },
+    "circadia__config__Lux__1": {
+      "minimum": 0,
+      "type": "number"
+    },
+    "circadia__config__Lux__2": {
+      "exclusiveMinimum": 0,
+      "minimum": 0,
+      "type": "number"
     }
   },
   "additionalProperties": false,
