@@ -90,9 +90,8 @@ async def serve(
             if learn:
                 await start_learning(engine, config, learn, history_dir, log)
             inbox = RoomInbox(engine)
-            await lights.start(inbox.put)
             zigbee = follow_zigbee(config, mqtt_transport(settings), inbox.put, inbox.tick, log)
-            background = [inbox.run(), zigbee]
+            background = [inbox.run(), zigbee, lights.follow(inbox.put)]
             if config_path is not None:
                 background.append(_watch_plan(config_path, config, live, engine, log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))

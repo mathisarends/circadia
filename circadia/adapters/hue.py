@@ -1,25 +1,30 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from uuid import UUID
 
 import httpx2
-from hueify import Hueify
-from hueify.color import hex_to_rgb, kelvin_to_mirek, rgb_to_xy
-from hueify.errors import HueifyError
-from hueify.models import (
+from hueify import (
+    Color,
+    EventOverflowError,
+    Hue,
+    HueEvent,
+    HueifyError,
+    LightEvent,
+    StreamAuthenticationError,
+)
+from hueify.clip.models import (
     ColorState,
     ColorTemperatureState,
     DimmingState,
     DynamicsState,
-    HueApiResponse,
-    LightEvent,
     LightUpdate,
     OnState,
-    ResourceIdentifier,
     ResourceType,
+    ZigbeeConnectivityEvent,
 )
 from pydantic import ValidationError
 
@@ -37,9 +42,14 @@ from circadia.domain import (
     TurnOff,
 )
 
+_LOG = logging.getLogger(__name__)
+_INITIAL_RETRY_SECONDS = 1
+_MAX_RETRY_SECONDS = 30
+type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
+
 
 class HueLights:
-    def __init__(self, hue: Hueify, config: Config, clock: Clock) -> None:
+    def __init__(self, hue: Hue, config: Config, clock: Clock) -> None:
         self._hue = hue
         self._config = config
         self._clock = clock
@@ -49,32 +59,19 @@ class HueLights:
         self._expected_updates: dict[UUID, ExpectedUpdate] = {}
         self._reachability = Reachability(hue, clock, self._rooms_by_light)
 
-    async def start(
-        self, report: Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
-    ) -> None:
-        """Observe external adjustments and light connectivity independently."""
-
-        async def changed(event: LightEvent) -> None:
-            room = self._rooms_by_light.get(event.id)
-            properties = changed_properties(event)
-            if room is None or not properties:
-                return
-            if self._reachability.restarting(event.id):
-                return
-            echo = self._expected_updates.get(event.id)
-            if echo is not None and echo.matches(event, self._clock.elapsed()):
-                return
-            self._reachability.remember(event.id, event)
-            self._expected_updates.pop(event.id, None)
-            on = self._reachability.room_is_on(room)
-            if on is False and event.is_on is None:
-                # Final brightness feedback after power-off is not a new choice.
-                return
-            report(room, ManualLightChangeEvent(on, str(event.id), properties))
-
-        self._hue.on(ResourceType.LIGHT, changed)
-        self._reachability.watch(report, self._expected_updates)
-        await self._hue.start_stream()
+    async def follow(self, report: _Report) -> None:
+        """Report external adjustments and light connectivity until cancelled."""
+        async with asyncio.TaskGroup() as tasks:
+            observer: asyncio.Task[None] | None = None
+            async for status in self._hue.events.watch_connection():
+                if observer is not None:
+                    if status.connected:
+                        continue
+                    # An outage loses events. The next observer subscribes while the
+                    # stream is down and reads the current state once it is back.
+                    observer.cancel()
+                    await asyncio.wait([observer])
+                observer = tasks.create_task(self._observe(report))
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
@@ -94,6 +91,49 @@ class HueLights:
         except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
         return self._reachability.room_is_on(room)
+
+    async def _observe(self, report: _Report) -> None:
+        retry_seconds = _INITIAL_RETRY_SECONDS
+        while True:
+            try:
+                # A lamp's startup reports only make sense after its connectivity change,
+                # so one watch keeps both resource types in order.
+                async with self._hue.watch() as changes:
+                    await self._reachability.refresh(report, self._expected_updates)
+                    async for event in changes:
+                        self._handle(event, report)
+                return
+            except EventOverflowError:
+                _LOG.warning("Fell behind the Hue events. Reading the current state again.")
+            except StreamAuthenticationError:
+                # hueify logs the rejected key and gives up. A new watch tries again.
+                await asyncio.sleep(retry_seconds)
+                retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
+
+    def _handle(self, event: HueEvent, report: _Report) -> None:
+        match event:
+            case LightEvent():
+                self._light_changed(event, report)
+            case ZigbeeConnectivityEvent():
+                self._reachability.update(event, report)
+
+    def _light_changed(self, event: LightEvent, report: _Report) -> None:
+        room = self._rooms_by_light.get(event.id)
+        properties = changed_properties(event)
+        if room is None or not properties:
+            return
+        if self._reachability.restarting(event.id):
+            return
+        echo = self._expected_updates.get(event.id)
+        if echo is not None and echo.matches(event, self._clock.elapsed()):
+            return
+        self._reachability.remember(event.id, event)
+        self._expected_updates.pop(event.id, None)
+        on = self._reachability.room_is_on(room)
+        if on is False and event.is_on is None:
+            # Final brightness feedback after power-off is not a new choice.
+            return
+        report(room, ManualLightChangeEvent(on, str(event.id), properties))
 
     def _restore(
         self, available: tuple[UUID, ...], lights: frozenset[str], seconds: float
@@ -128,8 +168,8 @@ class HueLights:
         if isinstance(scene, HueScene):
             actions = await self._native_actions(scene.hue_scene_id, room)
             if actions.keys() <= eligible and not targets:
-                recall = self._hue.scenes.activate(scene.hue_scene_id, transition=seconds)
-                await self._write(actions, recall, seconds)
+                native = self._hue.scenes.by_id(scene.hue_scene_id)
+                await self._write(actions, native.activate(fade=seconds), seconds)
                 return
             # A native recall cannot exclude protected lights. Send only the
             # eligible scene actions, with the same fade and echo tracking.
@@ -168,7 +208,7 @@ class HueLights:
         raise LightUnavailable(f"Zone scene {name} has no setting for light {light}")
 
     async def _native_actions(self, scene_id: UUID, room: str) -> dict[UUID, LightUpdate]:
-        scene = await self._hue.scenes.get_one(scene_id)
+        scene = await self._hue.scenes.by_id(scene_id).read()
         targets = {entry.target.rid: entry.action for entry in scene.actions}
         if (
             not targets
@@ -186,19 +226,18 @@ class HueLights:
         # overwrite the next command in the room queue.
         writes = []
         for light, desired in targets.items():
-            writes.append(
-                self._write({light: desired}, self._hue.lights.apply(light, desired), seconds)
-            )
+            writes.append(self._write({light: desired}, self._send(light, desired), seconds))
         results = await asyncio.gather(*writes, return_exceptions=True)
         for result in results:
             if isinstance(result, BaseException):
                 raise result
 
+    async def _send(self, light: UUID, desired: LightUpdate) -> None:
+        response = await self._hue.clip.lights.update(light, desired)
+        response.raise_for_errors()
+
     async def _write(
-        self,
-        targets: dict[UUID, LightUpdate],
-        write: Awaitable[HueApiResponse[ResourceIdentifier]],
-        seconds: float,
+        self, targets: dict[UUID, LightUpdate], write: Awaitable[None], seconds: float
     ) -> None:
         sent = self._clock.elapsed()
         updates = {
@@ -207,9 +246,7 @@ class HueLights:
         }
         self._expected_updates.update(updates)
         try:
-            response = await write
-            if response.errors:
-                raise LightUnavailable(str(response.errors))
+            await write
         except BaseException:
             for light, expected in updates.items():
                 if self._expected_updates.get(light) is expected:
@@ -226,7 +263,7 @@ class HueLights:
 async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]:
     try:
         settings = HueSettings()
-        bridge = Hueify(bridge_ip=settings.bridge_ip, app_key=settings.app_key.get_secret_value())
+        bridge = Hue(bridge_ip=settings.bridge_ip, app_key=settings.app_key.get_secret_value())
     except ValidationError:
         raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
     async with bridge:
@@ -245,7 +282,7 @@ def _update(
     )
     if scene.kelvin is not None:
         kelvin = levels.kelvin if levels else scene.kelvin
-        desired.color_temperature = ColorTemperatureState(mirek=kelvin_to_mirek(kelvin))
+        desired.color_temperature = ColorTemperatureState(mirek=Color.from_kelvin(kelvin).mirek)
     if isinstance(scene, Lamp) and scene.color:
-        desired.color = ColorState(xy=rgb_to_xy(hex_to_rgb(scene.color)))
+        desired.color = ColorState(xy=Color.from_hex(scene.color).xy)
     return desired

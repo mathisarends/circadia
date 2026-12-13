@@ -6,9 +6,8 @@ from collections.abc import Callable, Mapping
 from uuid import UUID
 
 import httpx2
-from hueify import Hueify
-from hueify.errors import HueifyError
-from hueify.models import (
+from hueify import Hue, HueifyError
+from hueify.clip.models import (
     ColorState,
     ColorTemperatureState,
     DimmingState,
@@ -17,10 +16,8 @@ from hueify.models import (
     LightEvent,
     LightUpdate,
     OnState,
-    ResourceType,
     ZigbeeConnectivityEvent,
 )
-from hueify.sse import ConnectionStatus
 
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.application import Clock
@@ -31,7 +28,7 @@ type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], 
 
 
 class Reachability:
-    def __init__(self, hue: Hueify, clock: Clock, rooms: Mapping[UUID, str]) -> None:
+    def __init__(self, hue: Hue, clock: Clock, rooms: Mapping[UUID, str]) -> None:
         self._hue = hue
         self._clock = clock
         self._rooms = rooms
@@ -104,30 +101,25 @@ class Reachability:
             return True
         return None if not states or None in states else False
 
-    def watch(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
-        async def changed(event: ZigbeeConnectivityEvent) -> None:
-            if event.owner is not None:
-                self._links[event.id] = event.owner.rid
-            self._update(event.id, event.status, report)
+    def update(self, event: ZigbeeConnectivityEvent, report: _Report) -> None:
+        if event.owner is not None:
+            self._links[event.id] = event.owner.rid
+        self._update(event.id, event.status, report)
 
-        async def snapshot(connection: ConnectionStatus) -> None:
-            if not connection.connected:
-                return
-            try:
-                await self._refresh(report, expected)
-            except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
-                _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
-
-        self._hue.events.on(ResourceType.ZIGBEE_CONNECTIVITY, changed)
-        self._hue.on_connection_change(snapshot)
+    async def refresh(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
+        """Catch up with the bridge, which may not replay the events of an outage."""
+        try:
+            await self._refresh(report, expected)
+        except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
+            _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
 
     async def _refresh(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
         # A Hue room contains light services. Connectivity belongs to their owning devices.
         lights, links = await asyncio.gather(
-            self._hue.lights.list(), self._hue.zigbee_connectivity.list()
+            self._hue.clip.lights.list(), self._hue.clip.zigbee_connectivity.list()
         )
-        if lights.errors or links.errors:
-            raise ValueError("Incomplete Hue connectivity snapshot")
+        lights.raise_for_errors()
+        links.raise_for_errors()
         self._devices.clear()
         self._inventory = {light.id: light for light in lights.data if light.id in self._rooms}
         for light in lights.data:

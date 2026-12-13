@@ -5,8 +5,8 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
-from hueify import Hueify
-from hueify.sse import StreamConnection
+from hue_bridge import FakeBridge
+from hueify import Hue
 
 from circadia.adapters.hue import HueLights
 from circadia.adapters.journal import JsonLog
@@ -328,45 +328,29 @@ async def test_stale_data_at_night_respects_new_bounds_and_fade() -> None:
     assert lamps.commands[-1] == (ROOM, ApplyScene("night", 10, levels=Levels(10, 2200)))
 
 
-async def test_inventory_limits_are_applied_per_lamp(monkeypatch: pytest.MonkeyPatch) -> None:
-    writes: dict[str, dict[str, object]] = {}
-    connection = StreamConnection()
+async def test_inventory_limits_are_applied_per_lamp() -> None:
+    bridge = FakeBridge()
     keys = list(map(str, HOME.lights_for(ROOM)))
-
-    async def send(
-        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
-    ) -> httpx2.Response:
-        rows: list[dict[str, object]] = []
-        if request.method == "PUT":
-            lamp = request.url.path.split("/")[-1]
-            writes[lamp] = json.loads(request.content)
-            rows.append({"rid": lamp, "rtype": "light"})
-        elif request.url.path.endswith("/light"):
-            for key in keys:
-                rows.append(
-                    {
-                        "id": key,
-                        "owner": {"rid": key, "rtype": "device"},
-                        "metadata": {"name": "fixture"},
-                        "on": {"on": True},
-                    }
-                )
-            rows[0]["dimming"] = {"brightness": 40, "min_dim_level": 15}
-            rows[0]["color_temperature"] = {
-                "mirek": 300,
-                "mirek_schema": {"mirek_minimum": 200, "mirek_maximum": 400},
+    rows = bridge.inventory["light"]
+    for key in keys:
+        rows.append(
+            {
+                "id": key,
+                "owner": {"rid": key, "rtype": "device"},
+                "metadata": {"name": "fixture"},
+                "on": {"on": True},
             }
-            rows[1]["dimming"] = {"brightness": 40}
-        return httpx2.Response(200, json={"data": rows, "errors": []}, request=request)
-
-    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
-        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
-        monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(hue, "on_connection_change", connection.on_change)
-        monkeypatch.setattr(hue, "start_stream", connection.opened)
-        lights = HueLights(hue, HOME, VirtualClock(START, ZoneInfo(HOME.timezone)))
-        await lights.start(lambda *_: None)
+        )
+    rows[0]["dimming"] = {"brightness": 40, "min_dim_level": 15}
+    rows[0]["color_temperature"] = {
+        "mirek": 300,
+        "mirek_schema": {"mirek_minimum": 200, "mirek_maximum": 400},
+    }
+    rows[1]["dimming"] = {"brightness": 40}
+    clock = VirtualClock(START, ZoneInfo(HOME.timezone))
+    async with bridge.follow(HOME, clock, lambda *_: None) as lights:
         await lights.apply(ROOM, ApplyScene("day", levels=Levels(5, 2000)))
+    writes = dict(bridge.writes)
     assert writes[keys[0]]["color_temperature"] == {"mirek": 400}
     assert writes[keys[0]]["dimming"] == {"brightness": 15}
     assert writes[keys[1]]["dimming"] == {"brightness": 5}
@@ -388,7 +372,7 @@ async def test_hue_adapts_white_only_when_supported_and_keeps_color_and_power(
             200, json={"data": [{"rid": lamp, "rtype": "light"}], "errors": []}, request=request
         )
 
-    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(type(hue.events), "connected", True)
         lights = HueLights(hue, HOME, VirtualClock(START, ZoneInfo(HOME.timezone)))
