@@ -82,7 +82,7 @@ For compatibility, the state also includes `ready`, `off_at` and `override_until
 
 ## Logs
 
-With z2mify 0.6, a broker disconnect includes the connection error in
+With z2mify 0.7, a broker disconnect includes the connection error in
 `zigbee_disconnected`. Circadia waits for `Resynced` before using retained
 availability. A bridge-only reconnect may skip unchanged availability reports,
 so rooms recover the last published device status and wait for fresh activity.
