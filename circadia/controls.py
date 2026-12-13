@@ -105,6 +105,7 @@ class AdaptivePlan:
 @dataclass(frozen=True)
 class DaylightControl:
     at: float | None = None
+    lux: float = 0
     filtered: float = 0
     reference: float = 0
     applied: Levels | None = None
@@ -116,13 +117,9 @@ class DaylightControl:
         if self.at is not None and at <= self.at:
             return self
         if self.at is None or at - self.at > max_age_seconds:
-            return replace(self, at=at, filtered=lux, reference=lux)
-        weight = 1 - exp(-(at - self.at) / plan.interval_seconds)
-        filtered = self.filtered + weight * (lux - self.filtered)
-        reference = self.reference
-        if abs(filtered - reference) >= plan.hysteresis_lux:
-            reference = filtered
-        return replace(self, at=at, filtered=filtered, reference=reference)
+            return replace(self, at=at, lux=lux, filtered=lux, reference=lux)
+        filtered, reference = self._smoothed(plan, at)
+        return replace(self, at=at, lux=lux, filtered=filtered, reference=reference)
 
     def levels(
         self, plan: AdaptivePlan, phase: str | None, now: float, max_age_seconds: float
@@ -133,10 +130,28 @@ class DaylightControl:
             if self.applied:
                 return bounds.limit(self.applied, self.applied)
             return bounds.target(0)
-        desired = bounds.target(min(1, self.reference / plan.target_lux))
+        _, reference = self._smoothed(plan, now)
+        desired = bounds.target(min(1, reference / plan.target_lux))
         if self.applied is None:
             return desired
         return bounds.limit(desired, self.applied)
+
+    def confirm(
+        self, plan: AdaptivePlan, levels: Levels, now: float, *, next_at: float
+    ) -> "DaylightControl":
+        """Record written levels and the smoothed daylight they were chosen for."""
+        _, reference = self._smoothed(plan, now)
+        return replace(self, applied=levels, reference=reference, next_at=next_at)
+
+    def _smoothed(self, plan: AdaptivePlan, now: float) -> tuple[float, float]:
+        # A sensor that only reports changes goes quiet after a step. Its last reading
+        # still holds, so keep approaching it between reports.
+        if self.at is None:
+            return self.filtered, self.reference
+        weight = 1 - exp(-max(0, now - self.at) / plan.interval_seconds)
+        filtered = self.filtered + weight * (self.lux - self.filtered)
+        settled = abs(filtered - self.reference) < plan.hysteresis_lux
+        return filtered, self.reference if settled else filtered
 
 
 def _receive(rule: Source, old: Lease | None, state: str, at: float) -> Lease | None:

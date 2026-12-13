@@ -34,6 +34,7 @@ HOME = parse_config(PLAN)
 ROOM = "studio"
 SOFA = HOME.devices["sofa"].ieee
 WINDOW = HOME.devices["window"].ieee
+DOOR = "0x0000000000000003"
 START = datetime.fromisoformat("2026-12-12T20:00:00+01:00")
 PLAY = ContextEvent("tv", "playing")
 
@@ -149,14 +150,13 @@ async def test_seated_visitor_clouds_blinds_and_sensor_loss(
     writes = [r for r in records if r.get("kind") == "command"]
     assert [r["at"][14:19] for r in writes] == [
         "00:01",
-        "00:12",
+        "00:14",
         "00:24",
         "00:34",
         "00:44",
         "01:30",
         "01:40",
         "01:50",
-        "02:00",
     ]
     values = [r["command"] for r in writes]
     assert values[0]["brightness"] == 46 < values[1]["brightness"]
@@ -192,6 +192,67 @@ async def test_stale_and_out_of_order_samples_do_not_drive_lamps_or_retries() ->
     clock.seconds = 70
     await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 0))
     assert len(lamps.commands) == 2
+
+
+async def test_silent_sensor_after_opened_blinds_still_reaches_its_target() -> None:
+    engine, clock, lamps = await ready(parse_config(PLAN.replace("max_age: 45s", "max_age: 5m")))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 40))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    clock.seconds = 28
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 40))
+    clock.seconds = 30
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 280))
+    for second in range(31, 300):
+        clock.seconds = second
+        await engine.handle(ROOM, TickEvent())
+    levels = [command.levels for _, command in lamps.commands if isinstance(command, ApplyScene)]
+    assert levels[0] == Levels(46, 2360)
+    assert levels[-1] == Levels(10, 3000)
+    assert len(levels) == 9
+    for previous, current in zip(levels, levels[1:], strict=False):
+        assert previous and current and 0 < previous.brightness - current.brightness <= 5
+
+
+async def test_reloaded_adaptive_settings_continue_from_confirmed_levels() -> None:
+    engine, clock, lamps = await ready()
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 140))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    assert engine.states[ROOM].context.control.applied == Levels(23.5, 2760)
+    clock.seconds = 20
+    slower = PLAN.replace("interval: 10s", "interval: 12s")
+    engine.update_policies(parse_config(slower).policies(), changed_scenes=set())
+    await engine.handle(ROOM, TickEvent())
+    assert len(lamps.commands) == 1
+    dimmer = slower.replace("brightness: [10, 55]", "brightness: [10, 20]")
+    engine.update_policies(parse_config(dimmer).policies(), changed_scenes=set())
+    await engine.handle(ROOM, TickEvent())
+    assert engine.states[ROOM].context.control.applied == Levels(18.5, 2760)
+    plain = parse_config(PLAN[: PLAN.index("    adaptive:")] + PLAN[PLAN.index("scenes:\n  day") :])
+    engine.update_policies(plain.policies(), changed_scenes=set())
+    await engine.handle(ROOM, TickEvent())
+    assert engine.states[ROOM].context.control.applied is None
+    assert lamps.commands[-1] == (ROOM, ApplyScene("evening", 10))
+
+
+async def test_replaced_daylight_sensor_holds_levels_until_its_first_reading() -> None:
+    both = PLAN.replace(
+        "    presence: [sofa]\n",
+        "    presence: [sofa]\n    sensors:\n"
+        f'      "{WINDOW}": {{role: daylight}}\n'
+        f'      "{DOOR}": {{role: daylight}}\n',
+    ).replace("devices:\n", f'devices:\n  door: {{ieee: "{DOOR}"}}\n')
+    engine, clock, lamps = await ready(parse_config(both))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 140))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    moved = both.replace("{sensor: window", "{sensor: door").replace(
+        "sensor: window\n", "sensor: door\n"
+    )
+    engine.update_policies(parse_config(moved).policies(), changed_scenes=set())
+    clock.seconds = 11
+    await engine.handle(ROOM, TickEvent())
+    assert len(lamps.commands) == 1
+    await engine.handle(ROOM, SensorReportEvent(DOOR, None, 0))
+    assert engine.states[ROOM].context.control.applied == Levels(28.5, 2610)
 
 
 async def test_daylight_reload_preserves_tv_and_rebinding_ends_it() -> None:
@@ -250,6 +311,8 @@ async def test_adaptive_updates_leave_active_zone_and_held_lamp_alone() -> None:
     await engine.handle(ROOM, ManualLightChangeEvent(True, desk, frozenset({"brightness"})))
     clock.seconds = 10
     await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 200))
+    clock.seconds = 12
+    await engine.handle(ROOM, TickEvent())
     adjusted = lamps.commands[-1][1]
     assert isinstance(adjusted, ApplyScene) and adjusted.levels != zone.levels
     assert reading not in adjusted.only and adjusted.protected == {desk}

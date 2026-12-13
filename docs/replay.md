@@ -64,7 +64,7 @@ arrival gets evening light.
 
 In [the window recording](../examples/daylight.jsonl) one seated occupant
 stays through a passing cloud, opening blinds and dusk. Compare the brightness
-and Kelvin targets at 12 and 24 s. The reading lamp is protected after 35 s.
+and Kelvin targets at 14, 24 and 34 s. The reading lamp is protected after 35 s.
 The sensor goes offline at 46 s. Adjustment resumes with fresh lux at 90 s.
 The final long pause exercises the maximum reading age.
 
