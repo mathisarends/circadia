@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from datetime import UTC
 
 import aiomqtt
@@ -80,9 +80,10 @@ class MqttGateway:
         async with _broker_client(settings) as client:
             try:
                 await self._session(client, engine, inbox)
-            except asyncio.CancelledError:
+            except (asyncio.CancelledError, aiomqtt.MqttError):
                 # The broker sends the last will only after an unclean disconnect.
-                await _retain(client, MqttTopic.STATUS, _OFFLINE)
+                with suppress(aiomqtt.MqttError):
+                    await _retain(client, MqttTopic.STATUS, _OFFLINE)
                 raise
 
     async def _session(self, client: aiomqtt.Client, engine: Engine, inbox: RoomInbox) -> None:
@@ -92,6 +93,8 @@ class MqttGateway:
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
             for room, state in engine.states.items():
                 await self.publish(room, state)
+                if self._publish_error is not None:
+                    raise self._publish_error
             await _retain(client, MqttTopic.STATUS, _ONLINE)
             await self._consume(client, RequestDecoder(self._config), inbox)
         finally:

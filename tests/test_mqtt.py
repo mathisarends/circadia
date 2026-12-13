@@ -36,11 +36,12 @@ class _Messages:
 
 
 class Broker:
-    """Stand in for `aiomqtt.Client`, optionally refusing connections or room states."""
+    """Stand in for `aiomqtt.Client`, optionally refusing connections or publications."""
 
     def __init__(self) -> None:
         self.refuse = False
         self.reject_room_states = False
+        self.reject_offline = False
         self.sessions = 0
         self.published: list[tuple[str, str]] = []
         self.statuses: asyncio.Queue[str] = asyncio.Queue()
@@ -67,6 +68,8 @@ class Broker:
         if self.reject_room_states and topic.startswith("circadia/rooms/"):
             self.rejected.set()
             raise aiomqtt.MqttError("no acknowledgement")
+        if self.reject_offline and payload == "offline":
+            raise aiomqtt.MqttError("not connected")
         self.published.append((topic, payload))
         if topic == "circadia/status":
             self.statuses.put_nowait(payload)
@@ -113,6 +116,41 @@ async def test_reconnects_with_growing_delays(
     assert [record["kind"] for record in records] == ["mqtt_disconnected"] * 7
 
 
+async def test_stays_offline_until_every_room_state_is_published(broker: Broker) -> None:
+    gateway, engine, inbox = service()
+    broker.reject_room_states = True
+    task = asyncio.create_task(gateway.run(engine, inbox, SETTINGS))
+    try:
+        async with asyncio.timeout(8):
+            assert await broker.statuses.get() == "offline"
+            assert broker.published == [("circadia/status", "offline")]
+            broker.reject_room_states = False
+            assert await broker.statuses.get() == "online"
+        assert [topic for topic, _ in broker.published[1:]] == [
+            *(f"circadia/rooms/{room}/state" for room in CONFIG.rooms),
+            "circadia/status",
+        ]
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(broker: Broker) -> None:
+    gateway, engine, inbox = service()
+    broker.reject_offline = True
+    task = asyncio.create_task(gateway.run(engine, inbox, SETTINGS))
+    try:
+        async with asyncio.timeout(3):
+            assert await broker.statuses.get() == "online"
+        task.cancel()
+        await asyncio.wait({task}, timeout=0.5)
+        assert task.cancelled()
+    finally:
+        broker.reject_offline = False
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 async def test_failed_publish_reconnects_and_republishes_without_stopping_the_room(
     broker: Broker,
 ) -> None:
@@ -129,6 +167,7 @@ async def test_failed_publish_reconnects_and_republishes_without_stopping_the_ro
             await broker.rejected.wait()
             broker.reject_room_states = False
             broker.published.clear()
+            assert await broker.statuses.get() == "offline"
             assert await broker.statuses.get() == "online"
         assert broker.sessions == 2
         # Zigbee2MQTT arrives on z2mify's own connection, so the sensors stay trusted.
