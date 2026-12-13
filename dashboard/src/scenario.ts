@@ -15,10 +15,12 @@ export type Lamp = {
 
 export type Room = {
   room: string;
+  label: string;
   scene: string | null;
   reason: string;
   target: string;
-  threshold_lux: number;
+  // Null means that the room turns on at any light level.
+  threshold_lux: number | null;
   lamps: Lamp[];
   schedule: Record<string, string>;
 };
@@ -90,6 +92,11 @@ export function title(name: string) {
     : name.charAt(0).toUpperCase() + name.slice(1).replace(/[_-]/g, " ");
 }
 
+// The name from the configuration, or a readable version of the key if it has none.
+export function roomTitle({ room, label }: Pick<Room, "room" | "label">) {
+  return label === room ? title(room) : label;
+}
+
 export function explanation(room: Room, lux: number) {
   if (room.reason === "vacant") return "Niemand betritt den Raum. Das Licht bleibt aus.";
   if (room.reason === "daylight")
@@ -99,6 +106,12 @@ export function explanation(room: Room, lux: number) {
       " lx ist es hell genug. Erst unter " +
       room.threshold_lux +
       " lx schaltet Circadia beim Betreten das Licht ein."
+    );
+  if (room.threshold_lux === null)
+    return (
+      "Dieser Raum schaltet unabhängig vom Tageslicht ein. Circadia wählt „" +
+      title(room.target) +
+      "“ nach Zeitplan."
     );
   return (
     "Beim Betreten liegt das Tageslicht mit " +

@@ -12,7 +12,15 @@ import {
   Sun,
   Thermometer,
 } from "lucide-react";
-import { explanation, firstMinute, roomIsLit, title, type Lamp, type Room } from "./scenario";
+import {
+  explanation,
+  firstMinute,
+  roomIsLit,
+  roomTitle,
+  title,
+  type Lamp,
+  type Room,
+} from "./scenario";
 
 const art: Record<string, [string, typeof House]> = {
   Wohnzimmer: ["living", Sofa],
@@ -22,7 +30,7 @@ const art: Record<string, [string, typeof House]> = {
 };
 
 function Picture({ room, plan = false }: { room: Room; plan?: boolean }) {
-  const [image, Icon] = art[title(room.room)] ?? ["other", House];
+  const [image, Icon] = art[roomTitle(room)] ?? art[title(room.room)] ?? ["other", House];
   const lamp = !plan && room.lamps.length === 1 ? room.lamps[0] : null;
   const filter =
     lamp && lamp.brightness > 0
@@ -121,7 +129,7 @@ export function Rooms({ rooms, open }: { rooms: Room[]; open: (room: Room) => vo
             <Picture room={room} />
             <div className="room-data">
               <div className="room-name">
-                {title(room.room)}
+                {roomTitle(room)}
                 <ChevronRight />
               </div>
               <Scene room={room} />
@@ -171,7 +179,7 @@ export function Plan({ rooms, minute, seek }: Omit<ScheduleProps, "room"> & { ro
           <article key={room.room} className="room">
             <Picture room={room} plan />
             <div className="room-data">
-              <h3>{title(room.room)}</h3>
+              <h3>{roomTitle(room)}</h3>
               <Schedule room={room} minute={minute} seek={seek} />
             </div>
           </article>
@@ -186,7 +194,7 @@ export function Details({ room, lux, minute, seek }: ScheduleProps & { lux: numb
     <>
       <Picture room={room} />
       <div className="details">
-        <h2 id="modal-title">{title(room.room)}</h2>
+        <h2 id="modal-title">{roomTitle(room)}</h2>
         <Scene room={room} />
         <p>{explanation(room, lux)}</p>
         {room.lamps.map((lamp) => (

@@ -1,83 +1,149 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
     "Adaptive": {
       "additionalProperties": false,
+      "description": "Dim the lamps smoothly while daylight rises.",
       "properties": {
-        "brightness": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "$ref": "#/$defs/Brightness"
-            },
-            {
-              "$ref": "#/$defs/Brightness"
-            }
-          ],
-          "title": "Brightness",
-          "type": "array"
+        "dark": {
+          "$ref": "#/$defs/Light",
+          "description": "The lamps without any daylight."
         },
-        "kelvin": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "$ref": "#/$defs/Kelvin"
-            },
-            {
-              "$ref": "#/$defs/Kelvin"
-            }
-          ],
-          "title": "Kelvin",
-          "type": "array"
+        "bright": {
+          "$ref": "#/$defs/Light",
+          "description": "The lamps at bright_above_lux."
         },
-        "independent_sensor": {
-          "$ref": "#/$defs/Name",
-          "description": "Daylight sensor shielded from this room's lamps."
-        },
-        "target_lux": {
-          "$ref": "#/$defs/circadia__config__Lux__2"
+        "interval": {
+          "$ref": "#/$defs/Wait",
+          "default": "10s",
+          "description": "Shortest time between two adjustments."
         },
         "phases": {
           "additionalProperties": {
-            "$ref": "#/$defs/Limits"
+            "$ref": "#/$defs/AdaptiveRange"
           },
           "propertyNames": {
             "$ref": "#/$defs/Name"
           },
           "title": "Phases",
           "type": "object"
-        },
-        "interval": {
-          "$ref": "#/$defs/Duration",
-          "default": 10,
-          "ge": 2
-        },
-        "hysteresis_lux": {
-          "$ref": "#/$defs/circadia__config__Lux__1",
-          "default": 5
         }
       },
       "required": [
-        "brightness",
-        "kelvin",
-        "independent_sensor",
-        "target_lux"
+        "dark",
+        "bright"
       ],
       "title": "Adaptive",
+      "type": "object"
+    },
+    "AdaptiveRange": {
+      "additionalProperties": false,
+      "properties": {
+        "dark": {
+          "$ref": "#/$defs/Light",
+          "description": "The lamps without any daylight."
+        },
+        "bright": {
+          "$ref": "#/$defs/Light",
+          "description": "The lamps at bright_above_lux."
+        }
+      },
+      "required": [
+        "dark",
+        "bright"
+      ],
+      "title": "AdaptiveRange",
       "type": "object"
     },
     "Address": {
       "pattern": "^0x[0-9a-f]{16}$",
       "type": "string"
     },
-    "Brightness": {
-      "exclusiveMinimum": 0,
-      "maximum": 100,
-      "type": "number"
-    },
-    "ContextSource": {
+    "Behavior": {
       "additionalProperties": false,
+      "description": "What a room does. Rooms inherit every setting from defaults, level by level.",
+      "properties": {
+        "schedule": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "description": "A scene for each phase or local time. off keeps the lamps off, manual leaves them alone and skip drops an inherited entry.",
+          "propertyNames": {
+            "$ref": "#/$defs/ScheduleKey"
+          },
+          "title": "Schedule",
+          "type": "object"
+        },
+        "turn_on_when": {
+          "default": "dark",
+          "description": "dark compares the daylight with dark_below_lux.",
+          "enum": [
+            "dark",
+            "always"
+          ],
+          "title": "Turn On When",
+          "type": "string"
+        },
+        "vacant_after": {
+          "$ref": "#/$defs/Wait",
+          "default": "2m"
+        },
+        "transitions": {
+          "$ref": "#/$defs/Fades"
+        },
+        "manual_override": {
+          "$ref": "#/$defs/Release",
+          "default": "until_vacant",
+          "description": "How long a manual change of the lamps lasts."
+        },
+        "pause_for": {
+          "$ref": "#/$defs/Wait",
+          "default": "30m",
+          "description": "How long the MQTT action set_override pauses the schedule."
+        },
+        "modes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "description": "A scene for each mode that MQTT can switch on.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Modes",
+          "type": "object"
+        },
+        "contexts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Context"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Contexts",
+          "type": "object"
+        },
+        "adaptive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Adaptive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Behavior",
+      "type": "object"
+    },
+    "Color": {
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "type": "string"
+    },
+    "Context": {
+      "additionalProperties": false,
+      "description": "A device or app that asks for a mode while it reports a certain state.",
       "properties": {
         "states": {
           "additionalProperties": {
@@ -90,6 +156,7 @@
               }
             ]
           },
+          "description": "The mode for each reported state, or null for none.",
           "minProperties": 1,
           "propertyNames": {
             "$ref": "#/$defs/Name"
@@ -99,167 +166,27 @@
         },
         "priority": {
           "default": 0,
+          "description": "The highest active one wins.",
           "title": "Priority",
           "type": "integer"
         },
         "debounce": {
           "$ref": "#/$defs/Duration",
-          "default": 0
+          "default": "0s"
         },
         "ttl": {
-          "$ref": "#/$defs/Seconds"
+          "$ref": "#/$defs/Wait",
+          "description": "How long one report counts without a repeat."
         }
       },
       "required": [
         "states",
         "ttl"
       ],
-      "title": "ContextSource",
-      "type": "object"
-    },
-    "DaylightRule": {
-      "additionalProperties": false,
-      "properties": {
-        "sensor": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Name"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "below_lux": {
-          "$ref": "#/$defs/circadia__config__Lux__1"
-        },
-        "max_age": {
-          "$ref": "#/$defs/Seconds",
-          "default": 300
-        },
-        "hysteresis_lux": {
-          "$ref": "#/$defs/circadia__config__Lux__1",
-          "default": 10
-        }
-      },
-      "required": [
-        "below_lux"
-      ],
-      "title": "DaylightRule",
-      "type": "object"
-    },
-    "Defaults": {
-      "additionalProperties": false,
-      "properties": {
-        "timeout": {
-          "$ref": "#/$defs/Seconds",
-          "default": 120
-        },
-        "override_timeout": {
-          "$ref": "#/$defs/Seconds",
-          "default": 1800
-        },
-        "manual_override": {
-          "anyOf": [
-            {
-              "const": "until_vacant",
-              "type": "string"
-            },
-            {
-              "$ref": "#/$defs/Seconds"
-            }
-          ],
-          "default": "until_vacant",
-          "title": "Manual Override"
-        },
-        "daylight": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/circadia__config__Lux__1"
-            },
-            {
-              "$ref": "#/$defs/DaylightRule"
-            }
-          ],
-          "default": 150,
-          "title": "Daylight"
-        },
-        "transitions": {
-          "$ref": "#/$defs/Fades",
-          "default": {
-            "enter": 0.0,
-            "leave": 0.0,
-            "phase_change": 0.0
-          }
-        }
-      },
-      "title": "Defaults",
-      "type": "object"
-    },
-    "Device": {
-      "additionalProperties": false,
-      "properties": {
-        "ieee": {
-          "$ref": "#/$defs/Address"
-        },
-        "field": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Field"
-        },
-        "lux_field": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Lux Field"
-        },
-        "battery_field": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Battery Field"
-        }
-      },
-      "required": [
-        "ieee"
-      ],
-      "title": "Device",
+      "title": "Context",
       "type": "object"
     },
     "Duration": {
-      "anyOf": [
-        {
-          "type": "number"
-        },
-        {
-          "$ref": "#/$defs/DurationString"
-        }
-      ]
-    },
-    "DurationString": {
       "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
       "type": "string"
     },
@@ -268,61 +195,28 @@
       "properties": {
         "enter": {
           "$ref": "#/$defs/Duration",
-          "default": 0
-        },
-        "leave": {
-          "$ref": "#/$defs/Duration",
-          "default": 0
+          "default": "0s"
         },
         "phase_change": {
           "$ref": "#/$defs/Duration",
-          "default": 0
+          "default": "0s"
+        },
+        "leave": {
+          "$ref": "#/$defs/Duration",
+          "default": "0s"
         }
       },
       "title": "Fades",
       "type": "object"
     },
-    "HueScene": {
+    "HomeRoom": {
       "additionalProperties": false,
+      "description": "A room with its lamps and sensors, and where it differs from the defaults.",
       "properties": {
-        "hue_scene_id": {
-          "format": "uuid",
-          "title": "Hue Scene Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "hue_scene_id"
-      ],
-      "title": "HueScene",
-      "type": "object"
-    },
-    "Kelvin": {
-      "maximum": 6500,
-      "minimum": 2000,
-      "type": "integer"
-    },
-    "Lamp": {
-      "additionalProperties": false,
-      "properties": {
-        "brightness": {
-          "$ref": "#/$defs/Brightness"
-        },
-        "kelvin": {
+        "name": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Kelvin"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "color": {
-          "anyOf": [
-            {
-              "pattern": "^#[0-9a-fA-F]{6}$",
+              "minLength": 1,
               "type": "string"
             },
             {
@@ -330,124 +224,319 @@
             }
           ],
           "default": null,
-          "title": "Color"
+          "description": "The name people read.",
+          "title": "Name"
+        },
+        "hue_room": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hue room to compare with in circadia sync.",
+          "title": "Hue Room"
+        },
+        "spots": {
+          "default": [],
+          "description": "Places in the room that lamps, sensors and rules refer to.",
+          "items": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Spots",
+          "type": "array"
+        },
+        "dark_below_lux": {
+          "$ref": "#/$defs/Lux",
+          "default": 100,
+          "description": "Light level below which the room is dark. See circadia calibrate."
+        },
+        "hysteresis_lux": {
+          "$ref": "#/$defs/Lux",
+          "default": 10,
+          "description": "How far above that level a dark room counts as bright again."
+        },
+        "bright_above_lux": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lux"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Light level at which adaptive lamps reach their bright setting."
+        },
+        "adaptive_step_lux": {
+          "$ref": "#/$defs/Lux",
+          "default": 5,
+          "description": "Smaller changes in daylight leave adaptive lamps alone."
+        },
+        "max_age": {
+          "$ref": "#/$defs/Wait",
+          "default": "5m",
+          "description": "How long a light level stays valid."
+        },
+        "daylight_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which sensor to use if several report a light level."
+        },
+        "lamps": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Lamp"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Lamps",
+          "type": "object"
+        },
+        "sensors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Sensor"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Sensors",
+          "type": "object"
+        },
+        "hue_scenes": {
+          "additionalProperties": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": "Hue scenes that this room can use by name.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Hue Scenes",
+          "type": "object"
+        },
+        "schedule": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "description": "A scene for each phase or local time. off keeps the lamps off, manual leaves them alone and skip drops an inherited entry.",
+          "propertyNames": {
+            "$ref": "#/$defs/ScheduleKey"
+          },
+          "title": "Schedule",
+          "type": "object"
+        },
+        "turn_on_when": {
+          "default": "dark",
+          "description": "dark compares the daylight with dark_below_lux.",
+          "enum": [
+            "dark",
+            "always"
+          ],
+          "title": "Turn On When",
+          "type": "string"
+        },
+        "vacant_after": {
+          "$ref": "#/$defs/Wait",
+          "default": "2m"
+        },
+        "transitions": {
+          "$ref": "#/$defs/Fades"
+        },
+        "manual_override": {
+          "$ref": "#/$defs/Release",
+          "default": "until_vacant",
+          "description": "How long a manual change of the lamps lasts."
+        },
+        "pause_for": {
+          "$ref": "#/$defs/Wait",
+          "default": "30m",
+          "description": "How long the MQTT action set_override pauses the schedule."
+        },
+        "modes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Name"
+          },
+          "description": "A scene for each mode that MQTT can switch on.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Modes",
+          "type": "object"
+        },
+        "contexts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Context"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Contexts",
+          "type": "object"
+        },
+        "adaptive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Adaptive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rules": {
+          "default": [],
+          "description": "For each lamp the topmost matching rule wins.",
+          "items": {
+            "$ref": "#/$defs/Rule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "scenes": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/Light"
+            },
+            "propertyNames": {
+              "$ref": "#/$defs/Name"
+            },
+            "type": "object"
+          },
+          "description": "Lights for the lamps of this room. Lamps that a scene leaves out are off. In a rule they stay as they are.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Scenes",
+          "type": "object"
+        }
+      },
+      "title": "HomeRoom",
+      "type": "object"
+    },
+    "Ignored": {
+      "additionalProperties": false,
+      "description": "Hardware that circadia sync no longer proposes.",
+      "properties": {
+        "hue": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hue"
+        },
+        "zigbee": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Address"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Ignored",
+      "type": "object"
+    },
+    "Lamp": {
+      "additionalProperties": false,
+      "properties": {
+        "hue": {
+          "description": "Hue light ID.",
+          "format": "uuid",
+          "title": "Hue",
+          "type": "string"
+        },
+        "spot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where in the room the lamp stands."
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "const": "fixed",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lamp can only be dimmed. Circadia sends it no color.",
+          "title": "Tone"
+        }
+      },
+      "required": [
+        "hue"
+      ],
+      "title": "Lamp",
+      "type": "object"
+    },
+    "Light": {
+      "additionalProperties": false,
+      "description": "One setting for a lamp: brightness with either warmth or color.",
+      "properties": {
+        "brightness": {
+          "$ref": "#/$defs/Percent",
+          "description": "0 is off, 100 is full brightness."
+        },
+        "warmth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "White light, from 0 (cold daylight) to 100 (candlelight)."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colored light instead of warmth."
         }
       },
       "required": [
         "brightness"
       ],
-      "title": "Lamp",
-      "type": "object"
-    },
-    "LightRef": {
-      "anyOf": [
-        {
-          "format": "uuid",
-          "type": "string"
-        },
-        {
-          "$ref": "#/$defs/Name"
-        }
-      ]
-    },
-    "Lighting": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Scene"
-        },
-        {
-          "$ref": "#/$defs/HueScene"
-        },
-        {
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/Lamp"
-              },
-              {
-                "$ref": "#/$defs/Unlit"
-              }
-            ]
-          },
-          "minProperties": 1,
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "type": "object"
-        }
-      ]
-    },
-    "LightingRule": {
-      "additionalProperties": false,
-      "properties": {
-        "scene": {
-          "$ref": "#/$defs/Name",
-          "description": "Shared preset or lamp recipe covering the zone lights."
-        },
-        "after": {
-          "$ref": "#/$defs/Duration",
-          "default": 0,
-          "description": "Continuous occupancy before the rule applies."
-        },
-        "phases": {
-          "description": "Empty matches any phase.",
-          "items": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Phases",
-          "type": "array",
-          "uniqueItems": true
-        },
-        "priority": {
-          "default": 0,
-          "description": "Highest wins per lamp. Overlapping rules must have different priorities.",
-          "title": "Priority",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "scene"
-      ],
-      "title": "LightingRule",
-      "type": "object"
-    },
-    "Limits": {
-      "additionalProperties": false,
-      "properties": {
-        "brightness": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "$ref": "#/$defs/Brightness"
-            },
-            {
-              "$ref": "#/$defs/Brightness"
-            }
-          ],
-          "title": "Brightness",
-          "type": "array"
-        },
-        "kelvin": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "$ref": "#/$defs/Kelvin"
-            },
-            {
-              "$ref": "#/$defs/Kelvin"
-            }
-          ],
-          "title": "Kelvin",
-          "type": "array"
-        }
-      },
-      "required": [
-        "brightness",
-        "kelvin"
-      ],
-      "title": "Limits",
+      "title": "Light",
       "type": "object"
     },
     "Location": {
@@ -473,266 +562,99 @@
       "title": "Location",
       "type": "object"
     },
+    "Lux": {
+      "minimum": 0,
+      "type": "number"
+    },
     "Name": {
       "pattern": "^[a-z][a-z0-9_-]*$",
       "type": "string"
     },
+    "Percent": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "number"
+    },
     "PhaseStart": {
+      "pattern": "^sunrise$|^sunset$|^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "type": "string"
+    },
+    "Release": {
       "anyOf": [
         {
-          "enum": [
-            "sunrise",
-            "sunset"
-          ],
-          "type": "string"
+          "const": "until_vacant"
         },
         {
-          "$ref": "#/$defs/WallTime"
+          "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
+          "type": "string"
         }
       ]
     },
-    "Room": {
+    "Rule": {
       "additionalProperties": false,
+      "description": "Light a part of the room while somebody is there.",
       "properties": {
-        "schedule": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "$ref": "#/$defs/Name"
-              },
-              "minProperties": 1,
-              "propertyNames": {
-                "$ref": "#/$defs/WallTime"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Schedule"
+        "at": {
+          "$ref": "#/$defs/Name",
+          "description": "One of the spots of this room."
         },
-        "sensors": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Sensor"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Address"
-          },
-          "title": "Sensors",
-          "type": "object"
+        "scene": {
+          "$ref": "#/$defs/Name"
         },
-        "motion": {
+        "after": {
+          "$ref": "#/$defs/Duration",
+          "default": "0s",
+          "description": "How long somebody has to be there first."
+        },
+        "phases": {
           "default": [],
+          "description": "Only in these phases.",
           "items": {
             "$ref": "#/$defs/Name"
           },
-          "title": "Motion",
+          "title": "Phases",
           "type": "array"
-        },
-        "presence": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Presence",
-          "type": "array"
-        },
-        "light": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/LightRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "lights": {
-          "anyOf": [
-            {
-              "items": {
-                "$ref": "#/$defs/LightRef"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Lights"
-        },
-        "timeout": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Seconds"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "vacant_after": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Seconds"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "override_timeout": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Seconds"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "manual_override": {
-          "anyOf": [
-            {
-              "const": "until_vacant",
-              "type": "string"
-            },
-            {
-              "$ref": "#/$defs/Seconds"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Manual Override"
-        },
-        "daylight": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/circadia__config__Lux__1"
-            },
-            {
-              "$ref": "#/$defs/DaylightRule"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Daylight"
-        },
-        "transitions": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Fades"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "scenes": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Name"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Scenes",
-          "type": "object"
-        },
-        "modes": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Name"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Modes",
-          "type": "object"
-        },
-        "contexts": {
-          "additionalProperties": {
-            "$ref": "#/$defs/ContextSource"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Contexts",
-          "type": "object"
-        },
-        "adaptive": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Adaptive"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "zones": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Zone"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Zones",
-          "type": "object"
-        },
-        "replace_schedule": {
-          "default": false,
-          "title": "Replace Schedule",
-          "type": "boolean"
-        }
-      },
-      "title": "Room",
-      "type": "object"
-    },
-    "Scene": {
-      "additionalProperties": false,
-      "properties": {
-        "brightness": {
-          "$ref": "#/$defs/Brightness"
-        },
-        "kelvin": {
-          "$ref": "#/$defs/Kelvin"
         }
       },
       "required": [
-        "brightness",
-        "kelvin"
+        "at",
+        "scene"
       ],
-      "title": "Scene",
+      "title": "Rule",
       "type": "object"
     },
-    "Seconds": {
-      "$ref": "#/$defs/Duration",
-      "gt": 0
+    "ScheduleKey": {
+      "pattern": "^[a-z][a-z0-9_-]*$|^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "type": "string"
     },
     "Sensor": {
       "additionalProperties": false,
       "properties": {
-        "role": {
+        "zigbee": {
+          "$ref": "#/$defs/Address",
+          "description": "IEEE address, in quotes."
+        },
+        "detects": {
+          "description": "A daylight sensor must not see the lamps of its room.",
           "enum": [
             "motion",
             "presence",
             "daylight"
           ],
-          "title": "Role",
+          "title": "Detects",
           "type": "string"
+        },
+        "spot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which part of the room it watches."
         },
         "field": {
           "anyOf": [
@@ -745,6 +667,7 @@
             }
           ],
           "default": null,
+          "description": "Zigbee2MQTT property to read instead.",
           "title": "Field"
         },
         "lux_field": {
@@ -758,6 +681,7 @@
             }
           ],
           "default": null,
+          "description": "Zigbee2MQTT property for the light level.",
           "title": "Lux Field"
         },
         "battery_field": {
@@ -771,107 +695,26 @@
             }
           ],
           "default": null,
+          "description": "Zigbee2MQTT property for the battery.",
           "title": "Battery Field"
         }
       },
       "required": [
-        "role"
+        "zigbee",
+        "detects"
       ],
       "title": "Sensor",
       "type": "object"
     },
-    "Unlit": {
-      "additionalProperties": false,
-      "properties": {
-        "power": {
-          "const": false,
-          "title": "Power",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "power"
-      ],
-      "title": "Unlit",
-      "type": "object"
-    },
-    "WallTime": {
-      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\\.[0-9]+)?)?$",
+    "Wait": {
+      "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
       "type": "string"
-    },
-    "Zone": {
-      "additionalProperties": false,
-      "properties": {
-        "sensors": {
-          "description": "Any of these room detectors.",
-          "items": {
-            "$ref": "#/$defs/Name"
-          },
-          "minItems": 1,
-          "title": "Sensors",
-          "type": "array"
-        },
-        "lights": {
-          "description": "Named lights in this room.",
-          "items": {
-            "$ref": "#/$defs/Name"
-          },
-          "minItems": 1,
-          "title": "Lights",
-          "type": "array"
-        },
-        "rules": {
-          "additionalProperties": {
-            "$ref": "#/$defs/LightingRule"
-          },
-          "minProperties": 1,
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Rules",
-          "type": "object"
-        }
-      },
-      "required": [
-        "sensors",
-        "lights",
-        "rules"
-      ],
-      "title": "Zone",
-      "type": "object"
-    },
-    "circadia__config__Lux__1": {
-      "minimum": 0,
-      "type": "number"
-    },
-    "circadia__config__Lux__2": {
-      "exclusiveMinimum": 0,
-      "minimum": 0,
-      "type": "number"
     }
   },
   "additionalProperties": false,
   "properties": {
-    "schedule": {
-      "anyOf": [
-        {
-          "additionalProperties": {
-            "$ref": "#/$defs/Name"
-          },
-          "minProperties": 1,
-          "propertyNames": {
-            "$ref": "#/$defs/WallTime"
-          },
-          "type": "object"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Schedule"
-    },
     "timezone": {
+      "description": "IANA name, for example Europe/Berlin.",
       "title": "Timezone",
       "type": "string"
     },
@@ -884,64 +727,8 @@
           "type": "null"
         }
       ],
-      "default": null
-    },
-    "defaults": {
-      "$ref": "#/$defs/Defaults",
-      "default": {
-        "timeout": 120.0,
-        "override_timeout": 1800.0,
-        "manual_override": "until_vacant",
-        "daylight": 150.0,
-        "transitions": {
-          "enter": 0.0,
-          "leave": 0.0,
-          "phase_change": 0.0
-        }
-      }
-    },
-    "rooms": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Room"
-      },
-      "minProperties": 1,
-      "propertyNames": {
-        "$ref": "#/$defs/Name"
-      },
-      "title": "Rooms",
-      "type": "object"
-    },
-    "scenes": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Lighting"
-      },
-      "minProperties": 1,
-      "propertyNames": {
-        "$ref": "#/$defs/Name"
-      },
-      "title": "Scenes",
-      "type": "object"
-    },
-    "devices": {
-      "additionalProperties": {
-        "$ref": "#/$defs/Device"
-      },
-      "propertyNames": {
-        "$ref": "#/$defs/Name"
-      },
-      "title": "Devices",
-      "type": "object"
-    },
-    "lights": {
-      "additionalProperties": {
-        "format": "uuid",
-        "type": "string"
-      },
-      "propertyNames": {
-        "$ref": "#/$defs/Name"
-      },
-      "title": "Lights",
-      "type": "object"
+      "default": null,
+      "description": "For sunrise and sunset."
     },
     "phases": {
       "additionalProperties": {
@@ -952,13 +739,48 @@
       },
       "title": "Phases",
       "type": "object"
+    },
+    "scenes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Light"
+      },
+      "description": "One light for every lamp of a room.",
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Scenes",
+      "type": "object"
+    },
+    "defaults": {
+      "$ref": "#/$defs/Behavior",
+      "description": "What every room inherits."
+    },
+    "rooms": {
+      "additionalProperties": {
+        "$ref": "#/$defs/HomeRoom"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Rooms",
+      "type": "object"
+    },
+    "ignored": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Ignored"
+      },
+      "description": "Devices that circadia sync no longer proposes.",
+      "propertyNames": {
+        "$ref": "#/$defs/Name"
+      },
+      "title": "Ignored",
+      "type": "object"
     }
   },
   "required": [
     "timezone",
-    "rooms",
-    "scenes"
+    "rooms"
   ],
-  "title": "Config",
+  "title": "Circadia home",
   "type": "object"
 }

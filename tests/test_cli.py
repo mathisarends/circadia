@@ -3,9 +3,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from homes import write_example
 
 from circadia.cli import main
-from circadia.config import MqttSettings, load
+from circadia.config import MqttSettings, load, read_document
 
 
 def test_check_lists_the_rooms(
@@ -20,16 +21,16 @@ def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = load(Path("config/zones.yaml"))
-    floor = str(config.lights["stehlampe"])
-    ceiling = str(config.lights["decke"])
+    floor = str(config.rooms["wohnzimmer"].settings.lamps["stehlampe"].hue)
+    ceiling = str(config.rooms["wohnzimmer"].settings.lamps["decke"].hue)
 
     async def read(_room: str, _settings: MqttSettings) -> dict[str, object]:
         return {
             "reason": "manual_lights",
-            "scene": "evening",
+            "scene": "abend",
             "lamp_rules": {
                 floor: {"rule": "manual", "scene": None},
-                ceiling: {"rule": "tisch.essen", "scene": "tischlicht"},
+                ceiling: {"rule": "esstisch.tischlicht", "scene": "tischlicht"},
             },
             "manual_lights": {
                 floor: {
@@ -48,11 +49,11 @@ def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
     main()
     text = capsys.readouterr().out
     assert "stehlampe (brightness) until vacancy or clear_override" in text
-    assert "decke" in text and "tisch.essen -> tischlicht" in text
+    assert "decke" in text and "esstisch.tischlicht -> tischlicht" in text
     monkeypatch.setattr(sys, "argv", [*args, "--json"])
     main()
     payload = json.loads(capsys.readouterr().out)
-    assert payload["lamp_rules"]["decke"]["rule"] == "tisch.essen"
+    assert payload["lamp_rules"]["decke"]["rule"] == "esstisch.tischlicht"
     assert payload["manual_lights"]["stehlampe"]["properties"] == ["brightness"]
 
 
@@ -68,7 +69,7 @@ def test_replay_prints_a_summary(
     ("args", "key", "expected"),
     [
         (["check", "--json"], "rooms", ["wohnzimmer", "flur"]),
-        (["plan", "wohnzimmer", "--date", "2026-12-12", "--json"], "modes", {"movie": "kino"}),
+        (["show", "wohnzimmer", "--date", "2026-12-12", "--json"], "modes", {"movie": "kino"}),
         (["simulate", "flur", "--at", "23:30", "--motion", "--json"], "target", "orientierung"),
         (
             ["simulate", "flur", "--at", "12:00", "--motion", "--lux", "200", "--json"],
@@ -80,7 +81,7 @@ def test_replay_prints_a_summary(
             "target",
             "kino",
         ),
-        (["schema"], "title", "Config"),
+        (["schema"], "title", "Circadia home"),
     ],
 )
 def test_offline_tools(
@@ -95,21 +96,110 @@ def test_offline_tools(
     assert json.loads(capsys.readouterr().out)[key] == expected
 
 
-@pytest.mark.parametrize(
-    ("content", "message"),
-    [("timezone: [", "parsing"), ("timezone: UTC\ntimezone: UTC\n", "Duplicate YAML key")],
-)
-def test_broken_configuration_exits_with_a_message(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    content: str,
-    message: str,
+def test_show_prints_the_room_as_it_would_stand_in_the_file(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "broken.yaml"
-    path.write_text(content)
+    args = ["circadia", "--config", "config/ambient.yaml", "show", "flur", "--date", "2026-12-12"]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    shown = read_document("show", capsys.readouterr().out).data
+    assert shown["schedule"] == {
+        "06:30": "hell",
+        "15:51": "warm",
+        "22:00": "orientierung",
+        "23:00": "orientierung",
+    }
+    assert shown["vacant_after"] == "30s" and shown["pause_for"] == "30m"
+    assert shown["transitions"] == {"enter": "200ms", "phase_change": "15m", "leave": "3s"}
+    assert shown["scenes"] == {
+        "hell": {"brightness": 85, "warmth": 28},
+        "warm": {"brightness": 40, "warmth": 67},
+        "orientierung": {"brightness": 5, "warmth": 87},
+    }
+    with pytest.raises(SystemExit):
+        monkeypatch.setattr(sys, "argv", [*args[:-3], "bad"])
+        main()
+    assert "Unknown room bad. Automated rooms: wohnzimmer, flur" in capsys.readouterr().err
+
+
+def test_show_names_the_lamps_that_a_rule_sets(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["circadia", "--config", "config/zones.yaml", "show", "wohnzimmer", "--json"]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    rules = json.loads(capsys.readouterr().out)["rules"]
+    assert [(rule["at"], rule["lamps"]) for rule in rules] == [
+        ("esstisch", ["pendel", "decke"]),
+        ("sofa", ["stehlampe", "decke"]),
+    ]
+
+
+def test_show_includes_external_modes_daylight_and_hue_scenes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    aurora = "00000000-0000-4000-8000-000000000020"
+    path = write_example(
+        tmp_path,
+        "adaptive",
+        {
+            "rooms/studio/hue_scenes": {"aurora": aurora},
+            "rooms/studio/schedule/night": "aurora",
+        },
+    )
+    args = ["circadia", "--config", str(path), "show", "studio", "--json"]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["scenes"]["aurora"] == {"hue": aurora}
+    assert shown["contexts"]["computer"] == {
+        "states": {"active": "work", "locked": None},
+        "priority": 10,
+        "debounce": "0s",
+        "ttl": "2m",
+    }
+    assert shown["bright_above_lux"] == 200
+    assert shown["adaptive"]["interval"] == "10s"
+    assert shown["adaptive"]["phases"]["night"] == {
+        "dark": {"brightness": 10, "warmth": 100},
+        "bright": {"brightness": 3, "warmth": 87},
+    }
+
+
+def test_check_reports_every_mistake_with_its_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mistakes = {"rooms/study/vacant_after": 120, "defaults/schedule/06:30": "brigt"}
+    path = write_example(tmp_path, "circadia", mistakes)
+    args = ["circadia", "--config", str(path), "check"]
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    assert capsys.readouterr().err == (
+        'circadia.yaml:14  defaults.schedule.06:30: There is no scene "brigt". Did you mean '
+        '"bright"?\n'
+        "circadia.yaml:37  rooms.study.vacant_after: Write a duration with its unit, for example "
+        "30s, 5m or 200ms.\n"
+        "2 problems to fix.\n"
+    )
+    monkeypatch.setattr(sys, "argv", [*args, "--json"])
+    with pytest.raises(SystemExit):
+        main()
+    report = json.loads(capsys.readouterr().out)
+    assert not report["valid"]
+    assert [(item["file"], item["line"], item["path"]) for item in report["problems"]] == [
+        ("circadia.yaml", 14, "defaults.schedule.06:30"),
+        ("circadia.yaml", 37, "rooms.study.vacant_after"),
+    ]
+
+
+def test_a_missing_file_exits_with_the_next_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "circadia.yaml"
     monkeypatch.setattr(sys, "argv", ["circadia", "--config", str(path), "check"])
     with pytest.raises(SystemExit) as error:
         main()
     assert error.value.code == 2
-    assert message in capsys.readouterr().err
+    assert "Run circadia init to create it." in capsys.readouterr().err

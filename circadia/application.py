@@ -6,6 +6,7 @@ from typing import Protocol
 
 from circadia.controls import DaylightControl, Inputs
 from circadia.domain import (
+    OFF,
     ApplyScene,
     Event,
     LightCommand,
@@ -17,6 +18,7 @@ from circadia.domain import (
     TurnOff,
     decide,
     reason,
+    rebind,
     recheck_daylight,
     with_transition,
 )
@@ -81,10 +83,8 @@ class Engine:
         self._journal = journal
         self._locks = {room: asyncio.Lock() for room in policies}
         self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
-        self._changed_daylight: set[str] = set()
-        self._changed_sources: set[str] = set()
-        self._changed_adaptation: set[str] = set()
-        self._changed_daylight_sensor: set[str] = set()
+        # The policy that each state was last decided with.
+        self._applied_policies = dict(policies)
         self._observers: dict[str, Callable[[Observation], Awaitable[None]]] = {}
 
     def observe(self, room: str, record: Callable[[Observation], Awaitable[None]]) -> None:
@@ -94,24 +94,28 @@ class Engine:
     def policy(self, room: str) -> Policy:
         return self._policies[room]
 
-    def update_policies(self, policies: Mapping[str, Policy], *, changed_scenes: Set[str]) -> None:
+    def update_policies(
+        self, policies: Mapping[str, Policy], *, changed_scenes: Mapping[str, Set[str]]
+    ) -> None:
         """Use the new plan on subsequent events, with the current room state."""
+        for room in self.states.keys() - policies.keys():
+            # A light command may still be running, so the lock outlives the room.
+            del self.states[room]
+            self._observers.pop(room, None)
         for room, candidate in policies.items():
-            current = self._policies[room]
-            if current.ambient != candidate.ambient or current.daylight != candidate.daylight:
-                self._changed_daylight.add(room)
-            if current.rules.sources != candidate.rules.sources:
-                self._changed_sources.add(room)
-            if current.rules.adaptive != candidate.rules.adaptive:
-                self._changed_adaptation.add(room)
-            if current.ambient.sensor != candidate.ambient.sensor:
-                self._changed_daylight_sensor.add(room)
+            if room not in self.states:
+                self.states[room] = State()
+                self._locks.setdefault(room, asyncio.Lock())
+                self._changed_scenes[room] = set()
+                self._applied_policies[room] = candidate
         self._policies = policies
-        for pending in self._changed_scenes.values():
-            pending.update(changed_scenes)
+        for room, scenes in changed_scenes.items():
+            self._changed_scenes[room].update(scenes)
 
     async def handle(self, room: str, event: Event) -> None:
         async with self._locks[room]:
+            if room not in self.states:
+                return
             old = self.states[room]
             now = self._clock.elapsed()
             local = self._clock.local()
@@ -127,23 +131,7 @@ class Engine:
                 state = replace(state, scene_override="manual")
             pending.clear()
             policy = self._policies[room]
-            if room in self._changed_daylight:
-                state = recheck_daylight(policy, state)
-                self._changed_daylight.remove(room)
-            if room in self._changed_sources:
-                self._changed_sources.remove(room)
-                mode = None if state.context.inputs.winner else state.context.mode
-                state = state.with_context(inputs=Inputs(), mode=mode)
-            if room in self._changed_daylight_sensor:
-                self._changed_daylight_sensor.remove(room)
-                state = state.with_context(control=replace(state.context.control, at=None))
-            if room in self._changed_adaptation:
-                self._changed_adaptation.remove(room)
-                # New settings continue from the confirmed levels and the last reading.
-                if policy.rules.adaptive is None:
-                    state = state.with_context(control=DaylightControl())
-                    if old.context.control.applied:
-                        state = replace(state, schedule_scene_at_last_write=None)
+            state = _adopt(policy, self._applied_policies[room], state)
             state, command = decide(policy, state, event, now, local)
             if command is not None:
                 trigger = (
@@ -152,7 +140,10 @@ class Engine:
                     else event
                 )
                 command = with_transition(command, policy, state, trigger)
-                state = await self._write_light(room, state, command, now)
+                state = await self._write_light(room, policy, state, command, now=now)
+                if room not in self.states:
+                    return
+            self._applied_policies[room] = policy
             if state != old:
                 self.states[room] = state
                 self._journal.record(
@@ -172,11 +163,11 @@ class Engine:
 
     async def broadcast(self, event: Event) -> None:
         """Handle an event that concerns every room, such as a tick or a bridge outage."""
-        for room in self.states:
+        for room in tuple(self.states):
             await self.handle(room, event)
 
     async def _write_light(
-        self, room: str, state: State, command: LightCommand, now: float
+        self, room: str, policy: Policy, state: State, command: LightCommand, *, now: float
     ) -> State:
         self._journal.record("command", room, command=command)
         try:
@@ -202,8 +193,9 @@ class Engine:
                 automatic_scene_retry_at=None,
             )
         if isinstance(command, ApplyScene):
+            lit = command.scene != OFF or bool(command.zones)
             control = state.context.control
-            plan = self._policies[room].rules.adaptive
+            plan = policy.rules.adaptive
             if not command.levels or not plan:
                 control = replace(control, applied=None, next_at=0)
             elif not command.only or command.levels != control.applied:
@@ -221,7 +213,7 @@ class Engine:
                     zones=replace(state.context.zones, applied=command.zones),
                     control=control,
                 ),
-                light_on=True if power is None else power,
+                light_on=lit if power is None else power,
                 applied_scene=command.scene,
                 automatic_scene_retry_at=None,
                 scene_override="manual" if state.requested_scene else state.scene_override,
@@ -245,6 +237,31 @@ class Engine:
         )
 
 
+def _adopt(policy: Policy, previous: Policy, state: State) -> State:
+    """Carry the state of a room over to a changed plan."""
+    if policy is previous:
+        return state
+    if (policy.lights, policy.sensors, policy.presence) != (
+        previous.lights,
+        previous.sensors,
+        previous.presence,
+    ):
+        state = rebind(policy, state)
+    if (policy.ambient, policy.daylight) != (previous.ambient, previous.daylight):
+        state = recheck_daylight(policy, state)
+    if policy.rules.sources != previous.rules.sources:
+        mode = None if state.context.inputs.winner else state.context.mode
+        state = state.with_context(inputs=Inputs(), mode=mode)
+    if policy.ambient.sensor != previous.ambient.sensor:
+        state = state.with_context(control=replace(state.context.control, at=None))
+    # New adaptive settings continue from the confirmed levels and the last reading.
+    if policy.rules.adaptive is None and previous.rules.adaptive is not None:
+        if state.context.control.applied:
+            state = replace(state, schedule_scene_at_last_write=None)
+        state = state.with_context(control=DaylightControl())
+    return state
+
+
 class RoomInbox:
     """Queue events per room, so that a slow light write only delays its own room."""
 
@@ -254,9 +271,22 @@ class RoomInbox:
             room: asyncio.Queue() for room in engine.states
         }
         self._busy: set[str] = set()
+        self._workers: asyncio.TaskGroup | None = None
 
     def put(self, room: str, event: Event) -> None:
-        self._queues[room].put_nowait(event)
+        # A sensor can still report for a room that has just left the plan.
+        if room in self._queues:
+            self._queues[room].put_nowait(event)
+
+    def follow_rooms(self) -> None:
+        """Start a queue for every new room of the engine and stop those of removed rooms."""
+        for room in self._queues.keys() - self._engine.states.keys():
+            # Wake the worker up, so it notices that nobody needs it anymore.
+            self._queues.pop(room).put_nowait(TickEvent())
+        for room in self._engine.states.keys() - self._queues.keys():
+            self._queues[room] = asyncio.Queue()
+            if self._workers is not None:
+                self._workers.create_task(self._work(room, self._queues[room]))
 
     def put_all(self, event: Event) -> None:
         for room in self._queues:
@@ -275,12 +305,15 @@ class RoomInbox:
     async def run(self) -> None:
         """Handle events until cancelled, in order within each room."""
         async with asyncio.TaskGroup() as workers:
-            for room in self._queues:
-                workers.create_task(self._work(room))
+            self._workers = workers
+            for room, queue in self._queues.items():
+                workers.create_task(self._work(room, queue))
 
-    async def _work(self, room: str) -> None:
+    async def _work(self, room: str, queue: asyncio.Queue[Event]) -> None:
         while True:
-            event = await self._queues[room].get()
+            event = await queue.get()
+            if self._queues.get(room) is not queue:
+                return
             self._busy.add(room)
             try:
                 await self._engine.handle(room, event)

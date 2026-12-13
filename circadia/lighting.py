@@ -13,14 +13,17 @@ class ZoneRule:
     sensors: frozenset[str]
     lights: tuple[str, ...]
     scene: str
-    priority: int
     dwell_seconds: float
     phases: frozenset[str]
 
-    def conflicts(self, other: "ZoneRule") -> bool:
-        if self.priority != other.priority or not set(self.lights).intersection(other.lights):
-            return False
-        return not self.phases or not other.phases or not self.phases.isdisjoint(other.phases)
+    def covers(self, other: "ZoneRule") -> bool:
+        """Whether this rule also applies to every lamp whenever the other one does."""
+        return (
+            self.sensors == other.sensors
+            and self.dwell_seconds <= other.dwell_seconds
+            and set(self.lights).issuperset(other.lights)
+            and (not self.phases or (bool(other.phases) and self.phases >= other.phases))
+        )
 
 
 @dataclass(frozen=True)
@@ -69,7 +72,7 @@ class ZoneState:
         return replace(self, since=tuple(occupied.items()), motion_until=tuple(deadlines.items()))
 
     def select(self, plan: RoomRules, now: float, local: time | datetime) -> tuple[ZoneChoice, ...]:
-        """Rules are compiled in descending priority. Ties are rejected at load time."""
+        """The first matching rule of the plan wins for each lamp."""
         since = dict(self.since)
         phase = plan.phase_at(local) if plan.phase_at else None
         winners = {}

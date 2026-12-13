@@ -95,7 +95,7 @@ function App() {
   const { home, error, retry } = useSimulation(scenario);
   const selected = home?.rooms.find((room) => room.room === modal);
   const date = scenario.day || home?.day;
-  const maxLux = Math.max(300, ...(home?.rooms.map((r) => Math.ceil(r.threshold_lux)) ?? []));
+  const maxLux = Math.max(300, ...(home?.rooms.map((r) => Math.ceil(r.threshold_lux ?? 0)) ?? []));
 
   useEffect(() => {
     document.documentElement.dataset.theme = light ? "light" : "dark";

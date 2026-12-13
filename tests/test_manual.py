@@ -4,11 +4,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from homes import example
 
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.room_api import RequestDecoder, state_payload
 from circadia.application import Engine
-from circadia.config import load
+from circadia.config import Config, load
 from circadia.domain import (
     ApplyScene,
     LightAvailabilityEvent,
@@ -25,24 +26,27 @@ from circadia.domain import (
     TurnOff,
     ZigbeeBridgeAvailabilityEvent,
     decide,
+    reason,
 )
 from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 ROOM = "wohnzimmer"
 HOME = load(Path("config/ambient.yaml"))
-SOFA = HOME.devices["sofa"].ieee
-TABLE = HOME.devices["esstisch"].ieee
-DOOR = HOME.devices["eingang"].ieee
-FLOOR = str(HOME.lights["stehlampe"])
-TV = str(HOME.lights["tv_licht"])
+SOFA = HOME.rooms[ROOM].settings.sensors["sofa"].zigbee
+TABLE = HOME.rooms[ROOM].settings.sensors["esstisch"].zigbee
+DOOR = HOME.rooms[ROOM].settings.sensors["eingang"].zigbee
+FLOOR = str(HOME.rooms[ROOM].settings.lamps["stehlampe"].hue)
+TV = str(HOME.rooms[ROOM].settings.lamps["tv_licht"].hue)
 
 
-async def occupied() -> tuple[Engine, VirtualClock, RecordingLights]:
-    clock = VirtualClock(datetime(2026, 12, 12, 18, tzinfo=UTC), ZoneInfo(HOME.timezone))
+async def occupied(
+    config: Config = HOME,
+) -> tuple[Engine, VirtualClock, RecordingLights]:
+    clock = VirtualClock(datetime(2026, 12, 12, 18, tzinfo=UTC), ZoneInfo(config.timezone))
     lamps = RecordingLights()
-    engine = Engine(HOME.policies(), clock, lamps, NoPublisher(), JsonLog(clock))
+    engine = Engine(config.policies(), clock, lamps, NoPublisher(), JsonLog(clock))
     await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(True))
-    for sensor in HOME.sensors_for(ROOM):
+    for sensor in config.sensors_for(ROOM):
         await engine.handle(ROOM, SensorAvailabilityEvent(sensor, True))
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     return engine, clock, lamps
@@ -90,7 +94,7 @@ async def test_adjusted_lamp_survives_phase_and_recovery_then_releases_on_vacanc
 async def test_local_holds_expire_independently_and_resume_reapplies_the_scene() -> None:
     engine, clock, lamps = await occupied()
     policy = replace(engine.policy(ROOM), manual_seconds=30)
-    engine.update_policies({ROOM: policy}, changed_scenes=set())
+    engine.update_policies({ROOM: policy}, changed_scenes={})
     await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})))
     clock.seconds = 10
     await engine.handle(ROOM, ManualLightChangeEvent(True, TV, frozenset({"power"})))
@@ -296,7 +300,7 @@ def test_restore_needs_known_occupancy_and_respects_daylight() -> None:
         state, _ = decide(policy, state, LightAvailabilityEvent(TV, online), 1, time(12))
     state, command = decide(policy, state, TickEvent(), 2, time(12))
     assert command is None and state.occupied is None
-    window = HOME.devices["fenster"].ieee
+    window = HOME.rooms[ROOM].settings.sensors["fenster"].zigbee
     state, _ = decide(policy, state, SensorReportEvent(window, None, 200), 3, time(12))
     state, _ = decide(policy, state, SensorReportEvent(SOFA, True), 4, time(12))
     assert decide(policy, state, TickEvent(), 5, time(12))[1] == TurnOff()
@@ -335,3 +339,61 @@ async def test_manual_off_survives_zigbee_outage_and_missing_vacancy_reports() -
     assert not engine.states[ROOM].manual_override
     await engine.handle(ROOM, SensorReportEvent(DOOR, True))
     assert lamps.commands == [(ROOM, ApplyScene("abendrot", 0.2))] * 2
+
+
+async def test_a_manual_phase_leaves_every_lamp_alone_until_the_next_phase() -> None:
+    plan = {f"rooms/{ROOM}/schedule/evening": "manual"}
+    engine, clock, lamps = await occupied(example("ambient", plan))
+    await engine.handle(ROOM, TickEvent())
+    assert not lamps.commands
+    assert reason(engine.policy(ROOM), engine.states[ROOM], 0) == "hands_off"
+    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"power"})))
+    for sensor in (SOFA, TABLE):
+        await engine.handle(ROOM, SensorReportEvent(sensor, False))
+    clock.seconds = 3600
+    await engine.handle(ROOM, TickEvent())
+    # Nobody is in the room any more, but the light belongs to the people who switched it on.
+    assert engine.states[ROOM].occupied is False and not lamps.commands
+    for online in (False, True):
+        await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, online))
+    clock.seconds += 5
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands == [(ROOM, RestoreManual(frozenset({FLOOR}), 0.2))]
+    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    assert len(lamps.commands) == 1
+    clock.seconds = 5 * 3600
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, ApplyScene("orientierung", 0.2))
+
+
+async def test_requests_still_work_during_a_manual_phase() -> None:
+    plan = {f"rooms/{ROOM}/schedule/evening": "manual"}
+    engine, _, lamps = await occupied(example("ambient", plan))
+    await engine.handle(ROOM, SceneRequestedEvent("hell"))
+    await engine.handle(ROOM, OffRequestedEvent())
+    assert lamps.commands == [(ROOM, ApplyScene("hell", 0.2)), (ROOM, TurnOff())]
+    await engine.handle(ROOM, ModeEvent("movie"))
+    await engine.handle(ROOM, ResumeAutomaticScenesEvent())
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands[-1] == (ROOM, ApplyScene("kino", 0.2))
+
+
+async def test_an_off_phase_switches_the_lamps_off_while_somebody_stays() -> None:
+    plan = {f"rooms/{ROOM}/schedule/night": "off"}
+    engine, clock, lamps = await occupied(example("ambient", plan))
+    clock.seconds = 5 * 3600
+    await engine.handle(ROOM, TickEvent())
+    assert lamps.commands == [
+        (ROOM, ApplyScene("abendrot", 0.2)),
+        (ROOM, ApplyScene("off", 900)),
+    ]
+
+
+async def test_a_room_that_always_turns_on_ignores_daylight() -> None:
+    config = example("ambient", {f"rooms/{ROOM}/turn_on_when": "always"})
+    window = config.rooms[ROOM].settings.sensors["fenster"].zigbee
+    policy = config.policies()[ROOM]
+    state = State(zigbee_bridge_online=True, online_sensors=frozenset(config.sensors_for(ROOM)))
+    state, _ = decide(policy, state, SensorReportEvent(window, None, 5000), 0, time(12))
+    command = decide(policy, state, SensorReportEvent(DOOR, True), 1, time(12))[1]
+    assert command == ApplyScene("hell")

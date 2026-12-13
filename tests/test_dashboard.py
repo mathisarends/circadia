@@ -7,10 +7,10 @@ from circadia.config import load
 from circadia.dashboard import dashboard
 
 
-def _client(tmp_path: Path, plan: str = "preview") -> TestClient:
+def _client(tmp_path: Path, plan: str = "preview/circadia.yaml") -> TestClient:
     (tmp_path / "assets").mkdir()
     (tmp_path / "index.html").write_text("<title>Circadia</title>")
-    config = load(Path(f"config/{plan}.yaml"))
+    config = load(Path("config") / plan)
     server = TestServer(dashboard(config, tmp_path))
     return TestClient(server)
 
@@ -28,6 +28,12 @@ async def test_dashboard_compares_motion_and_presence_in_plan_order(tmp_path: Pa
             "warm",
             "gedimmt",
             "kochen",
+        ]
+        assert [room["label"] for room in data["rooms"]] == [
+            "Wohnzimmer",
+            "Flur",
+            "Schlafzimmer",
+            "Küche",
         ]
         assert data["rooms"][0]["lamps"][0]["brightness"] == 45
         assert data["rooms"][1]["schedule"]["22:00:00"] == "nachtlicht"
@@ -51,20 +57,20 @@ async def test_date_changes_solar_phase_and_scene_together(tmp_path: Path) -> No
 
 
 async def test_no_visit_keeps_the_schedule_but_never_turns_on_lights(tmp_path: Path) -> None:
-    async with _client(tmp_path, "circadia") as client:
+    async with _client(tmp_path, "circadia.yaml") as client:
         response = await client.get("/api/simulation?minute=0&lux=0&occupied=false")
         rooms = (await response.json())["rooms"]
-        assert rooms[0]["target"] == "night"
+        assert rooms[0]["target"] == "dim"
         assert [room["reason"] for room in rooms] == ["vacant"] * 3
         assert [room["scene"] for room in rooms] == [None] * 3
 
 
 async def test_preview_describes_lamp_recipes_without_hardware_ids(tmp_path: Path) -> None:
-    async with _client(tmp_path, "ambient") as client:
+    async with _client(tmp_path, "ambient.yaml") as client:
         response = await client.get("/api/simulation?day=2026-12-13&minute=1290&lux=12&occupied=1")
         assert "00000000" not in await response.text()
         lamps = (await response.json())["rooms"][0]["lamps"]
-        assert lamps[0]["kelvin"] == 2400
+        assert lamps[0]["kelvin"] == 2399
         assert lamps[1]["color"] == "#FF914D"
         assert lamps[2]["brightness"] == 0
 

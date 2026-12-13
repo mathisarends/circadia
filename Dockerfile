@@ -31,6 +31,6 @@ ENTRYPOINT ["/app/.venv/bin/python", "-m", "circadia.dashboard", "--host", "0.0.
 
 FROM runtime AS engine
 COPY --from=build /app/.venv /app/.venv
-COPY config/circadia.yaml config/ambient.yaml config/circadia.schema.json config/
+COPY config/circadia.schema.json config/circadia.yaml config/ambient.yaml config/
 ENTRYPOINT ["/app/.venv/bin/circadia"]
 CMD ["run", "--simulate-lights"]

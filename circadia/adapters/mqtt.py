@@ -34,16 +34,30 @@ class MqttGateway:
     """
 
     def __init__(self, config: Config, clock: Clock, log: Journal) -> None:
-        self._config = config
+        self._rooms = frozenset(config.rooms)
+        self._requests = RequestDecoder(config)
         self._engine: Engine | None = None
         self._clock = clock
         self._log = log
         self._client: aiomqtt.Client | None = None
         self._publish_error: aiomqtt.MqttError | None = None
 
+    async def rebind(self, config: Config) -> None:
+        """Serve the rooms of another configuration from now on."""
+        removed = self._rooms.difference(config.rooms)
+        added = config.rooms.keys() - self._rooms
+        self._rooms = frozenset(config.rooms)
+        self._requests = RequestDecoder(config)
+        if self._engine is not None:
+            for room in added:
+                await self.publish(room, self._engine.states[room])
+        for room in removed:
+            # An empty retained message deletes the last state from the broker.
+            await self._retain_state(room, "")
+
     async def publish(self, room: str, state: State) -> None:
         client = self._client
-        if client is None or self._engine is None:
+        if client is None or self._engine is None or room not in self._rooms:
             return
         policy = self._engine.policy(room)
         payload = state_payload(
@@ -53,13 +67,7 @@ class MqttGateway:
             observed=self._clock.local().astimezone(UTC),
             elapsed=self._clock.elapsed(),
         )
-        topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.STATE_SUFFIX}"
-        try:
-            await _retain(client, topic, encode(payload))
-        except aiomqtt.MqttError as error:
-            # The room is not at fault, so leave its worker running.
-            if self._client is client:
-                self._publish_error = error
+        await self._retain_state(room, encode(payload))
 
     async def run(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
         """Serve the engine until cancelled, reconnecting with exponential backoff."""
@@ -76,6 +84,18 @@ class MqttGateway:
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
+    async def _retain_state(self, room: str, payload: str) -> None:
+        client = self._client
+        if client is None:
+            return
+        topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.STATE_SUFFIX}"
+        try:
+            await _retain(client, topic, payload)
+        except aiomqtt.MqttError as error:
+            # The room is not at fault, so leave its worker running.
+            if self._client is client:
+                self._publish_error = error
+
     async def _connect(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
         async with _broker_client(settings) as client:
             try:
@@ -91,34 +111,30 @@ class MqttGateway:
         self._client = client
         try:
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
-            for room, state in engine.states.items():
+            for room, state in tuple(engine.states.items()):
                 await self.publish(room, state)
                 if self._publish_error is not None:
                     raise self._publish_error
             await _retain(client, MqttTopic.STATUS, _ONLINE)
-            await self._consume(client, RequestDecoder(self._config), inbox)
+            await self._consume(client, inbox)
         finally:
             self._client = None
 
-    async def _consume(
-        self, client: aiomqtt.Client, requests: RequestDecoder, inbox: RoomInbox
-    ) -> None:
+    async def _consume(self, client: aiomqtt.Client, inbox: RoomInbox) -> None:
         messages = _messages_with_idle_checks(client, idle_seconds=_IDLE_CHECK_INTERVAL_SECONDS)
         async with aclosing(messages):
             async for message in messages:
                 if self._publish_error is not None:
                     raise self._publish_error
                 if message is not None:
-                    self._dispatch(message, requests, inbox)
+                    self._dispatch(message, inbox)
 
-    def _dispatch(
-        self, message: aiomqtt.Message, requests: RequestDecoder, inbox: RoomInbox
-    ) -> None:
+    def _dispatch(self, message: aiomqtt.Message, inbox: RoomInbox) -> None:
         topic = str(message.topic)
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
-            events = requests.decode(
+            events = self._requests.decode(
                 topic, bytes(message.payload), message.retain, received_at=self._clock.elapsed()
             )
         except (ValueError, OverflowError, RecursionError) as exc:

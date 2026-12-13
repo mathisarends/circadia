@@ -18,6 +18,10 @@ uv sync --locked
 | --- | --- |
 | [domain.py](circadia/domain.py) | Lighting rules, without I/O |
 | [application.py](circadia/application.py) | Queues events per room and handles them one at a time, so a slow light only delays its own room. Records a light as changed only after the write succeeds. |
+| [config](circadia/config) | Layout of the YAML file, error messages with line numbers, and `resolve.py`, which turns each room with its defaults into one policy |
+| [files.py](circadia/files.py) | Changes single entries of the file. Keeps comments and saves only a valid result. |
+| [reconcile.py](circadia/reconcile.py), [onboarding.py](circadia/onboarding.py) | Compare the rooms with the hardware for `sync`, and draft the file for `init` |
+| [overview.py](circadia/overview.py) | Everything that applies to a room, for `show` |
 | [adapters](circadia/adapters) | Zigbee2MQTT (z2mify), MQTT (aiomqtt) and Hue (hueify) |
 | [simulation](circadia/simulation) | Stand-ins for running without hardware |
 | [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
@@ -31,9 +35,19 @@ The Hue adapter checks intermediate brightness, white temperature and color agai
 
 It follows lights and their Zigbee connectivity through a single hueify watch, because a lamp's startup reports only make sense after its connectivity change. Each time the event stream drops, it subscribes again first and reads the current state once the stream is back. Tests run the real hueify client against [hue_bridge.py](tests/hue_bridge.py), which serves REST and the event stream in memory.
 
-## Editor schema
+## Configuration format
 
-After changing the YAML models, refresh the checked-in editor schema with `uv run circadia schema > config/circadia.schema.json` in a UTF-8 shell. The tests compare it with the Pydantic schema.
+A room combines its equipment ([home.py](circadia/config/home.py)) with its behavior
+([behavior.py](circadia/config/behavior.py)). `defaults` only takes behavior. Keep one way
+to write each thing: no second name for a key, no shorthand next to a long form, no bare
+numbers for durations. Error messages say what to write instead.
+
+After changing the models, refresh the checked-in editor schema in a UTF-8 shell. The
+tests compare it with the models.
+
+```sh
+uv run circadia schema > config/circadia.schema.json
+```
 
 ## Dashboard
 
@@ -45,7 +59,7 @@ run the following commands.
 npm --prefix dashboard ci
 npm --prefix dashboard test
 npm --prefix dashboard run build
-uv run --locked python -m circadia.dashboard --config config/preview.yaml
+uv run --locked python -m circadia.dashboard --config config/preview/circadia.yaml
 ```
 
 Open [localhost:8765](http://localhost:8765) for the built app. For live frontend

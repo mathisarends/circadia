@@ -65,16 +65,26 @@ class ZigbeeSensors:
         self, config: Config, deliver: Deliver, journal: Journal, zigbee: Z2M | Decoder
     ) -> None:
         self._rooms = tuple(config.rooms)
-        self._sensors: dict[str, tuple[str, Sensor]] = {}
-        for name in config.rooms:
-            for address, sensor in config.sensors_for(name).items():
-                self._sensors[address] = (name, sensor)
+        self._sensors = _rooms_by_sensor(config)
         self._deliver = deliver
         self._journal = journal
         self._zigbee = zigbee
         self.resyncing = False
         self._pending: deque[StateReported] = deque(maxlen=_REPLAY_BUFFER_SIZE)
         self._activity_at: dict[str, datetime] = {}
+
+    def rebind(self, config: Config) -> None:
+        """Follow the sensors of another configuration from now on."""
+        known = self._sensors
+        self._rooms = tuple(config.rooms)
+        self._sensors = _rooms_by_sensor(config)
+        for device in self._zigbee.devices:
+            if self._sensors.get(device.ieee) != known.get(device.ieee):
+                self._activity_at.pop(device.ieee, None)
+                self._check_capabilities(device)
+        # During a resync z2mify announces the bridge and the sensors itself.
+        if not self.resyncing:
+            self._set_bridge(online=self._zigbee.bridge_online is True)
 
     def handle(self, event: AnyEvent) -> None:
         match event:
@@ -127,7 +137,7 @@ class ZigbeeSensors:
                 )
                 return None
 
-        active = None if sensor.role == "daylight" else read(lambda: _activity(report, sensor))
+        active = None if sensor.detects == "daylight" else read(lambda: _activity(report, sensor))
         if active is not None and not self._accept_activity(report, sensor):
             active = None
         lux = read(lambda: _number(report, Illuminance, sensor.lux_field))
@@ -171,13 +181,13 @@ class ZigbeeSensors:
         if found is None:
             return
         room, sensor = found
-        if sensor.role == "daylight":
+        if sensor.detects == "daylight":
             missing = sensor.lux_field is None and not device.has(Illuminance)
         else:
             missing = sensor.field is None and not device.has(_activity_kind(sensor))
         if missing:
             self._journal.record(
-                "sensor_without_capability", room, sensor=device.ieee, role=sensor.role
+                "sensor_without_capability", room, sensor=device.ieee, detects=sensor.detects
             )
 
     def _set_availability(self, device: Device, *, online: bool) -> None:
@@ -207,32 +217,41 @@ def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Tr
     return MqttTransport(address, client_id=client_id)
 
 
-async def follow_zigbee(
-    config: Config,
-    transport: Transport,
-    deliver: Deliver,
-    tick: Callable[[], None],
-    journal: Journal,
-) -> None:
-    """Report sensor events until cancelled.
+class ZigbeeLink:
+    """Keep the configured sensors connected, across broker outages and new configurations."""
 
-    Retry the first connection with exponential backoff; z2mify handles later ones.
-    """
-    retry_seconds = _INITIAL_RETRY_SECONDS
-    while True:
-        z2m = Z2M(client_id=_CLIENT_ID, transport=transport)
-        sensors = ZigbeeSensors(config, deliver, journal, z2m)
-        z2m.on(None, sensors.handle)
-        try:
-            with payload_diagnostics(journal):
-                async with z2m:
-                    await _check_deadlines(z2m, sensors, tick, journal)
-        except Z2MError as error:
-            journal.record("zigbee_disconnected", "", error=str(error))
-            # The bridge may have reported itself online before the attempt failed.
-            sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
-        await asyncio.sleep(retry_seconds)
-        retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
+    def __init__(self, config: Config, deliver: Deliver, journal: Journal) -> None:
+        self._config = config
+        self._deliver = deliver
+        self._journal = journal
+        self._sensors: ZigbeeSensors | None = None
+
+    def rebind(self, config: Config) -> None:
+        self._config = config
+        if self._sensors is not None:
+            self._sensors.rebind(config)
+
+    async def run(self, transport: Transport, tick: Callable[[], None]) -> None:
+        """Report sensor events until cancelled.
+
+        Retry the first connection with exponential backoff; z2mify handles later ones.
+        """
+        retry_seconds = _INITIAL_RETRY_SECONDS
+        while True:
+            z2m = Z2M(client_id=_CLIENT_ID, transport=transport)
+            sensors = ZigbeeSensors(self._config, self._deliver, self._journal, z2m)
+            self._sensors = sensors
+            z2m.on(None, sensors.handle)
+            try:
+                with payload_diagnostics(self._journal):
+                    async with z2m:
+                        await _check_deadlines(z2m, sensors, tick, self._journal)
+            except Z2MError as error:
+                self._journal.record("zigbee_disconnected", "", error=str(error))
+                # The bridge may have reported itself online before the attempt failed.
+                sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
+            await asyncio.sleep(retry_seconds)
+            retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
 
 @contextmanager
@@ -292,8 +311,16 @@ async def _check_deadlines(
             tick()
 
 
+def _rooms_by_sensor(config: Config) -> dict[str, tuple[str, Sensor]]:
+    result = {}
+    for room in config.rooms:
+        for address, sensor in config.sensors_for(room).items():
+            result[address] = (room, sensor)
+    return result
+
+
 def _activity_kind(sensor: Sensor) -> type[BinarySensor]:
-    return Occupancy if sensor.role == "motion" else Presence
+    return Occupancy if sensor.detects == "motion" else Presence
 
 
 def _activity(report: StateReported, sensor: Sensor) -> bool | None:

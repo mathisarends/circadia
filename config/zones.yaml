@@ -1,47 +1,51 @@
-# yaml-language-server: $schema=./circadia.schema.json
-# Offline example for examples/zones.jsonl. Replace all hardware IDs before use.
+# yaml-language-server: $schema=circadia.schema.json
+# Offline example for examples/zones.jsonl.
 timezone: Europe/Berlin
-phases: {day: "06:30", evening: "18:00", night: "23:00"}
+
+phases:
+  day: 06:30
+  evening: 18:00
+  night: 23:00
+
+scenes:
+  hell: {brightness: 70, warmth: 28}
+  nachtlicht: {brightness: 4, warmth: 87}
+  kino: {brightness: 8, warmth: 87}
 
 rooms:
   wohnzimmer:
-    presence: [sofa, esstisch]
-    lights: [stehlampe, pendel, decke, wand]
+    name: Wohnzimmer
+    dark_below_lux: 150
+    spots: [sofa, esstisch]
+    lamps:
+      stehlampe: {hue: 00000000-0000-4000-8000-000000000001}
+      pendel: {hue: 00000000-0000-4000-8000-000000000002}
+      decke: {hue: 00000000-0000-4000-8000-000000000003}
+      wand: {hue: 00000000-0000-4000-8000-000000000004}
+    sensors:
+      sofa: {zigbee: "0x0000000000000002", detects: presence, spot: sofa}
+      esstisch: {zigbee: "0x0000000000000003", detects: presence, spot: esstisch}
+
     vacant_after: 30s
     transitions: {enter: 500ms, phase_change: 5m, leave: 3s}
-    modes: {movie: kino}
-    zones:
-      sofa:
-        sensors: [sofa]
-        lights: [stehlampe, decke]
-        rules:
-          lesen: {after: 10s, phases: [evening], priority: 10, scene: leselicht}
-      tisch:
-        sensors: [esstisch]
-        lights: [pendel, decke]
-        rules:
-          essen: {priority: 20, scene: tischlicht}
-
-scenes:
-  day: {brightness: 70, kelvin: 4000}
-  evening:
-    stehlampe: {brightness: 20, kelvin: 2700}
-    pendel: {power: false}
-    decke: {power: false}
-    wand: {brightness: 15, kelvin: 2400}
-  night: {brightness: 4, kelvin: 2200}
-  kino: {brightness: 8, kelvin: 2200}
-  leselicht:
-    stehlampe: {brightness: 55, kelvin: 3000}
-    decke: {brightness: 10, kelvin: 2400}
-  tischlicht: {brightness: 65, kelvin: 3000}
-
-devices:
-  sofa: {ieee: "0x0000000000000002"}
-  esstisch: {ieee: "0x0000000000000003"}
-
-lights:
-  stehlampe: 00000000-0000-4000-8000-000000000001
-  pendel: 00000000-0000-4000-8000-000000000002
-  decke: 00000000-0000-4000-8000-000000000003
-  wand: 00000000-0000-4000-8000-000000000004
+    schedule:
+      day: hell
+      evening: abend
+      night: nachtlicht
+    modes:
+      movie: kino
+    # For each lamp the topmost matching rule wins.
+    rules:
+      - {at: esstisch, scene: tischlicht}
+      - {at: sofa, after: 10s, phases: [evening], scene: leselicht}
+    # Lamps that a scene leaves out are off. In a rule they stay as they are.
+    scenes:
+      abend:
+        stehlampe: {brightness: 20, warmth: 63}
+        wand: {brightness: 15, warmth: 76}
+      tischlicht:
+        pendel: {brightness: 65, warmth: 52}
+        decke: {brightness: 65, warmth: 52}
+      leselicht:
+        stehlampe: {brightness: 55, warmth: 52}
+        decke: {brightness: 10, warmth: 76}

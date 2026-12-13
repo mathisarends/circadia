@@ -86,10 +86,11 @@ class RequestDecoder:
         if room not in self._config.rooms:
             raise ValueError(f"Unknown room {room}")
         request = _IntentRequest.model_validate_json(data)
+        settings = self._config.rooms[room].settings
         if request.action is _IntentAction.CONTEXT:
             if request.model_fields_set != {"action", "source", "state"} or not request.source:
                 raise ValueError("A context request needs source and state")
-            spec = self._config.rooms[room].contexts.get(request.source)
+            spec = settings.contexts.get(request.source)
             if not spec or not request.state or request.state not in spec.states:
                 raise ValueError(f"Unknown context source or state in {room}")
             return [(room, ContextEvent(request.source, request.state, received_at))]
@@ -98,13 +99,13 @@ class RequestDecoder:
         if request.action is _IntentAction.MODE:
             if request.scene is not None or "mode" not in request.model_fields_set:
                 raise ValueError("A mode request needs a mode name or null")
-            if request.mode is not None and request.mode not in self._config.rooms[room].modes:
+            if request.mode is not None and request.mode not in settings.modes:
                 raise ValueError(f"Unknown mode {request.mode} in {room}")
             return [(room, ModeEvent(request.mode))]
         if request.mode is not None:
             raise ValueError("Unexpected mode")
         if request.action is _IntentAction.SCENE:
-            if request.scene is None or not self._config.supports_scene(room, request.scene):
+            if request.scene is None or request.scene not in self._config.rooms[room].scenes:
                 raise ValueError("Unknown scene")
             return [(room, SceneRequestedEvent(request.scene))]
         if request.scene is not None:

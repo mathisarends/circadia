@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import aiomqtt
 import pytest
+from homes import example
 from pydantic import SecretStr
 
 from circadia.adapters.journal import JsonLog
@@ -181,3 +182,34 @@ async def test_failed_publish_reconnects_and_republishes_without_stopping_the_ro
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
     assert broker.published[-1] == ("circadia/status", "offline")
+
+
+async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
+    broker: Broker,
+) -> None:
+    gateway, engine, inbox = service()
+    task = asyncio.create_task(gateway.run(engine, inbox, SETTINGS))
+    candidate = example(
+        "circadia",
+        {
+            "rooms/bath": {
+                "lamps": {"mirror": {"hue": "00000000-0000-4000-8000-000000000009"}},
+                "sensors": {"door": {"zigbee": "0x0000000000000009", "detects": "motion"}},
+            },
+            "rooms/study": None,
+        },
+    )
+    try:
+        async with asyncio.timeout(3):
+            assert await broker.statuses.get() == "online"
+            broker.published.clear()
+            engine.update_policies(candidate.policies(), changed_scenes={})
+            await gateway.rebind(candidate)
+        [(added, state), removed] = broker.published
+        assert added == "circadia/rooms/bath/state"
+        assert json.loads(state)["occupied"] is None
+        assert removed == ("circadia/rooms/study/state", "")
+        assert broker.sessions == 1
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

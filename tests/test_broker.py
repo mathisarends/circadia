@@ -10,14 +10,16 @@ from collections.abc import Iterator
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
 import aiomqtt
 import httpx2
 import pytest
+from homes import example
 from z2mify.testing import binary, numeric
 
 from circadia.calibration import calibrate
-from circadia.config import Config, load, parse_config
+from circadia.config import Config, HueScene, load
 from circadia.onboarding import draft
 from circadia.runtime import discover, explain, serve
 
@@ -70,7 +72,7 @@ PIR = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
 
 
 async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
-    address = next(iter(config.rooms["hallway"].sensors))
+    address = next(iter(config.sensors_for("hallway")))
     state_topic = "circadia/rooms/hallway/state"
     async with aiomqtt.Client("127.0.0.1", port) as device:
         await device.subscribe("circadia/#", qos=1)
@@ -132,9 +134,7 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
         "PASSWORD": "test",
     }.items():
         monkeypatch.setenv("MQTT_" + key, value)
-    data = load(Path("config/circadia.yaml")).model_dump()
-    data["rooms"]["hallway"]["timeout"] = 0.6
-    config = Config.model_validate(data)
+    config = example("circadia", {"rooms/hallway/vacant_after": "600ms"})
     # Paho needs socket callbacks, which the default Windows event loop lacks.
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         observed, retained = runner.run(exercise(config, broker))
@@ -200,7 +200,7 @@ def test_diagnostics_read_the_broker_without_light_writes(
     }.items():
         monkeypatch.setenv("MQTT_" + key, value)
     config = load(Path("config/ambient.yaml"))
-    address = config.devices["eingang"].ieee
+    address = config.rooms["wohnzimmer"].settings.sensors["eingang"].zigbee
 
     async def probe() -> dict[str, object]:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
@@ -280,18 +280,19 @@ def test_hue_inventory_to_plan_and_live_calibration(
         return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
 
     monkeypatch.setattr(httpx2.AsyncClient, "send", send)
-    path = tmp_path / "rooms.yaml"
+
+    path = tmp_path / "circadia.yaml"
 
     async def exercise_setup() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
             data = [{"friendly_name": "Flur/PIR", "ieee_address": address, **PIR}]
             await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
             await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
-            plan = draft(await discover(include_hue=True), "UTC", [])
-            config = parse_config(plan.yaml)
+            drafted = draft(await discover(include_hue=True), "UTC", [])
+            await asyncio.to_thread(path.write_text, drafted.text, encoding="utf-8")
+            config = load(path)
             assert tuple(map(str, config.lights_for("flur"))) == (light,)
-            assert config.model_dump(mode="json")["scenes"]["flur_warm"]["hue_scene_id"] == scene
-            await asyncio.to_thread(path.write_text, plan.yaml, encoding="utf-8")
+            assert config.rooms["flur"].scenes["warm"] == HueScene(UUID(scene))
             state = {
                 "light_on": False,
                 "ambient_sensor": address,

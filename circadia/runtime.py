@@ -1,22 +1,20 @@
 """Wire the long-running service and own its resources."""
 
 import asyncio
-from collections.abc import Coroutine, Iterable
+from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
-
-import yaml
 
 from circadia.adapters.clock import SystemClock
 from circadia.adapters.diagnostics import inventory, read_room
 from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
-from circadia.adapters.zigbee import follow_zigbee, mqtt_transport
+from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
-from circadia.config import Config, HueSettings, MqttSettings, parse_config
+from circadia.config import Config, HueSettings, MqttSettings, parse, read_text
 from circadia.learning import start_learning
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
@@ -30,9 +28,9 @@ async def discover(*, include_hue: bool) -> dict[str, object]:
 
 async def explain(config: Config, room: str) -> dict[str, object]:
     state = await read_room(room, MqttSettings())
-    policy = config.policies()[room]
+    policy = config.rooms[room].policy
     local = datetime.now(ZoneInfo(config.timezone))
-    names = {device.ieee: name for name, device in config.devices.items()}
+    names = {sensor.zigbee: key for key, sensor in config.rooms[room].settings.sensors.items()}
     active = [names.get(key, key) for key in state.get("active_sensors", [])]
     upcoming = []
     for day in (local.date(), local.date() + timedelta(days=1)):
@@ -41,7 +39,7 @@ async def explain(config: Config, room: str) -> dict[str, object]:
             if change > local and scene != policy.scene_at(local):
                 upcoming.append({"at": change.isoformat(), "scene": scene})
     source = state.get("ambient_sensor")
-    lights = {str(identifier): alias for alias, identifier in config.lights.items()}
+    lights = config.lamp_names(room)
     return {
         "room": room,
         "active": active,
@@ -67,20 +65,19 @@ async def serve(
     config: Config,
     simulate_lights: bool = False,
     *,
-    config_path: Path | None = None,
+    path: Path | None = None,
     learn: list[str] | None = None,
     history_dir: Path = Path("local/learning"),
 ) -> None:
+    """Run until cancelled. With the path of the YAML file, adopt every valid change."""
     if learn and simulate_lights:
         raise ValueError("Simulated lights cannot supply live calibration observations")
     if learn and set(learn) - config.rooms.keys():
         raise ValueError("Unknown room for --learn")
     clock = SystemClock(ZoneInfo(config.timezone))
     log = JsonLog(clock)
-    # Hue and the MQTT router share the catalog for this running service.
-    live = config.model_copy(update={"scenes": dict(config.scenes), "rooms": dict(config.rooms)})
-    gateway = MqttGateway(live, clock, log)
-    source = nullcontext(DryRunLights()) if simulate_lights else connect_hue(live, clock)
+    gateway = MqttGateway(config, clock, log)
+    source = nullcontext(DryRunLights()) if simulate_lights else connect_hue(config, clock)
     async with source as lights:
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
@@ -90,10 +87,32 @@ async def serve(
             if learn:
                 await start_learning(engine, config, learn, history_dir, log)
             inbox = RoomInbox(engine)
-            zigbee = follow_zigbee(config, mqtt_transport(settings), inbox.put, inbox.tick, log)
-            background = [inbox.run(), zigbee, lights.follow(inbox.put)]
-            if config_path is not None:
-                background.append(_watch_plan(config_path, config, live, engine, log))
+            zigbee = ZigbeeLink(config, inbox.put, log)
+
+            async def adopt(active: Config, candidate: Config) -> None:
+                # Without an await in between, no event sees parts of both configurations.
+                engine.update_policies(
+                    candidate.policies(), changed_scenes=_changed_scenes(active, candidate)
+                )
+                inbox.follow_rooms()
+                lights.rebind(candidate)
+                zigbee.rebind(candidate)
+                await gateway.rebind(candidate)
+                changed = [
+                    name for name in learn or () if _has_new_hardware(active, candidate, name)
+                ]
+                try:
+                    await start_learning(engine, candidate, changed, history_dir, log)
+                except (ValueError, OSError) as exc:
+                    log.record("learning_error", "", error=str(exc))
+
+            background = [
+                inbox.run(),
+                zigbee.run(mqtt_transport(settings), inbox.tick),
+                lights.follow(inbox.put),
+            ]
+            if path is not None:
+                background.append(_follow_file(path, config, adopt, log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
 
 
@@ -109,41 +128,54 @@ async def _run_alongside(
             task.cancel()
 
 
-async def _watch_plan(
-    path: Path, active: Config, live: Config, engine: Engine, log: JsonLog
+async def _follow_file(
+    path: Path,
+    active: Config,
+    adopt: Callable[[Config, Config], Awaitable[None]],
+    log: JsonLog,
 ) -> None:
-    scenes = live.scenes
-    last_source = None
+    last_text = None
     last_error = None
     while True:
         await asyncio.sleep(_CONFIG_POLL_SECONDS)
         try:
-            source = await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
-            if source == last_source:
+            text = await asyncio.to_thread(read_text, path)
+            if text == last_text:
                 continue
-            last_source = source
-            candidate = parse_config(source)
-            if not active.can_reload_plan_from(candidate):
-                raise ValueError("Restart to change the timezone, room hardware or sensor bindings")
-        except (OSError, ValueError, yaml.YAMLError) as exc:
+            last_text = text
+            candidate = parse(text, path.name)
+            if candidate.timezone != active.timezone:
+                raise ValueError("Restart to change the timezone")
+        except (OSError, ValueError) as exc:
             if isinstance(exc, OSError):
-                last_source = None
+                last_text = None
             if str(exc) != last_error:
                 last_error = str(exc)
                 log.record("config_reload_rejected", "", path=str(path), error=last_error)
             continue
         last_error = None
-        if candidate == active:
+        if candidate.same_as(active):
             continue
-        changed = {
-            name
-            for name in scenes.keys() | candidate.scenes.keys()
-            if scenes.get(name) != candidate.scenes.get(name)
-        }
-        # Commit without an await so events see the updated policies and catalog together.
-        engine.update_policies(candidate.policies(), changed_scenes=changed)
-        scenes.clear()
-        scenes.update(candidate.scenes)
-        live.rooms.update(candidate.rooms)
+        await adopt(active, candidate)
         active = candidate
         log.record("config_reloaded", "", path=str(path))
+
+
+def _has_new_hardware(active: Config, candidate: Config, room: str) -> bool:
+    """Visits only compare well as long as the lamps and sensors stay the same."""
+    if room not in candidate.rooms:
+        return False
+    if room not in active.rooms:
+        return True
+    old, new = active.rooms[room].settings, candidate.rooms[room].settings
+    return (old.lamps, old.sensors) != (new.lamps, new.sensors)
+
+
+def _changed_scenes(active: Config, candidate: Config) -> dict[str, set[str]]:
+    changed = {}
+    for room in active.rooms.keys() & candidate.rooms.keys():
+        before, after = active.rooms[room].scenes, candidate.rooms[room].scenes
+        changed[room] = {
+            name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
+        }
+    return changed

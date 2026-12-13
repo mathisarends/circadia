@@ -11,7 +11,7 @@ services:
     ports:
       - "127.0.0.1:${CIRCADIA_DASHBOARD_PORT:-8765}:8765"
     volumes:
-      - ${CIRCADIA_CONFIG:-./config/preview.yaml}:/app/config/preview.yaml:ro
+      - ${CIRCADIA_CONFIG_DIR:-./config/preview}:/app/config/preview:ro
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -35,7 +35,7 @@ services:
       MQTT_USERNAME: circadia
       MQTT_PASSWORD: ${MQTT_PASSWORD:-}
     volumes:
-      - ${CIRCADIA_CONFIG:-./config/circadia.yaml}:/app/config/circadia.yaml:ro
+      - ${CIRCADIA_CONFIG_DIR:-./config}:/app/config:ro
     depends_on: [mosquitto]
     logging:
       driver: json-file

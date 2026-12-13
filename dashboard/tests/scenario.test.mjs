@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   clock,
+  explanation,
   firstMinute,
   initial,
   requestPath,
   roomIsLit,
+  roomTitle,
   timeOfDay,
   title,
 } from "../src/scenario.ts";
@@ -41,4 +43,17 @@ test("room aliases, including arbitrary YAML names, render as text", () => {
   assert.equal(title("kueche"), "Küche");
   assert.equal(title("mein_raum"), "Mein raum");
   assert.equal(title("constructor"), "Constructor");
+});
+
+test("a room shows its own name and falls back to its key", () => {
+  assert.equal(roomTitle({ room: "bad", label: "Gäste-WC" }), "Gäste-WC");
+  assert.equal(roomTitle({ room: "kueche", label: "kueche" }), "Küche");
+});
+
+test("a room that ignores daylight does not mention a threshold", () => {
+  const room = { reason: "occupied", target: "hell", threshold_lux: null };
+  assert.equal(
+    explanation(room, 500),
+    "Dieser Raum schaltet unabhängig vom Tageslicht ein. Circadia wählt „Hell“ nach Zeitplan.",
+  );
 });

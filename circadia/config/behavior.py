@@ -1,0 +1,130 @@
+"""How rooms behave: light, schedule, modes and rules."""
+
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, model_validator
+
+from circadia.config.types import (
+    Color,
+    Duration,
+    Model,
+    Name,
+    Percent,
+    Release,
+    ScheduleKey,
+    Wait,
+    advise,
+)
+
+
+class Light(Model):
+    """One setting for a lamp: brightness with either warmth or color."""
+
+    brightness: Percent = Field(description="0 is off, 100 is full brightness.")
+    warmth: Percent | None = Field(
+        default=None, description="White light, from 0 (cold daylight) to 100 (candlelight)."
+    )
+    color: Color | None = Field(default=None, description="Colored light instead of warmth.")
+
+    @model_validator(mode="after")
+    def check_tone(self) -> Self:
+        if self.warmth is not None and self.color is not None:
+            raise advise("Use either warmth or color, not both.")
+        return self
+
+    def inherit(self, base: Model) -> Self:
+        """A light is one value. Mixing the parts of two lights would invent a third."""
+        return self
+
+
+class Fades(Model):
+    enter: Duration = 0
+    phase_change: Duration = 0
+    leave: Duration = 0
+
+
+class Context(Model):
+    """A device or app that asks for a mode while it reports a certain state."""
+
+    states: dict[Name, Name | None] = Field(
+        min_length=1, description="The mode for each reported state, or null for none."
+    )
+    priority: int = Field(default=0, strict=True, description="The highest active one wins.")
+    debounce: Duration = 0
+    ttl: Wait = Field(description="How long one report counts without a repeat.")
+
+    @model_validator(mode="after")
+    def check_lifetime(self) -> Self:
+        if self.ttl <= self.debounce:
+            raise advise("ttl must be longer than debounce.")
+        return self
+
+
+class AdaptiveRange(Model):
+    dark: Annotated[Light, Field(description="The lamps without any daylight.")]
+    bright: Annotated[Light, Field(description="The lamps at bright_above_lux.")]
+
+    @model_validator(mode="after")
+    def check_order(self) -> Self:
+        for light in (self.dark, self.bright):
+            if light.warmth is None or light.brightness == 0:
+                raise advise("Adaptive light needs warmth and a brightness above 0.")
+        if self.dark.brightness < self.bright.brightness or _warmth(self.dark) < _warmth(
+            self.bright
+        ):
+            raise advise("dark must be at least as bright and as warm as bright.")
+        return self
+
+
+class Adaptive(AdaptiveRange):
+    """Dim the lamps smoothly while daylight rises."""
+
+    interval: Wait = Field(default=10, description="Shortest time between two adjustments.")
+    phases: dict[Name, AdaptiveRange] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def check_interval(self) -> Self:
+        if self.interval < 2:
+            raise advise("Adaptive lights need an interval of at least 2s.")
+        return self
+
+
+class Behavior(Model):
+    """What a room does. Rooms inherit every setting from defaults, level by level."""
+
+    schedule: dict[ScheduleKey, Name] = Field(
+        default_factory=dict,
+        description=(
+            "A scene for each phase or local time. off keeps the lamps off, manual leaves "
+            "them alone and skip drops an inherited entry."
+        ),
+    )
+    turn_on_when: Literal["dark", "always"] = Field(
+        default="dark", description="dark compares the daylight with dark_below_lux."
+    )
+    vacant_after: Wait = 120
+    transitions: Fades = Fades()
+    manual_override: Release = Field(
+        default="until_vacant", description="How long a manual change of the lamps lasts."
+    )
+    pause_for: Wait = Field(
+        default=1800, description="How long the MQTT action set_override pauses the schedule."
+    )
+    modes: dict[Name, Name] = Field(
+        default_factory=dict, description="A scene for each mode that MQTT can switch on."
+    )
+    contexts: dict[Name, Context] = Field(default_factory=dict)
+    adaptive: Adaptive | None = None
+
+
+class Rule(Model):
+    """Light a part of the room while somebody is there."""
+
+    at: Name = Field(description="One of the spots of this room.")
+    scene: Name
+    after: Duration = Field(default=0, description="How long somebody has to be there first.")
+    phases: tuple[Name, ...] = Field(default=(), description="Only in these phases.")
+
+
+def _warmth(light: Light) -> float:
+    return light.warmth if light.warmth is not None else 0

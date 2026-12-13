@@ -12,6 +12,9 @@ from circadia.lighting import RoomRules, ZoneChoice, ZoneState
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 LIGHT_RECOVERY_SECONDS = 1
+# Scenes with a fixed meaning: all lamps off, and leave every lamp to the people in the room.
+OFF = "off"
+HANDS_OFF = "manual"
 
 
 type Schedule = tuple[tuple[time, str], ...]
@@ -55,7 +58,7 @@ class Policy:
     presence: frozenset[str]
     vacancy_timeout_seconds: float
     scene_pause_seconds: float
-    daylight: float
+    daylight: float | None
     schedule: Schedule
     ambient: Daylight = Daylight()
     transitions: Transitions = Transitions()
@@ -265,6 +268,7 @@ class Context:
     recovery: Recovery | None = None
     holds: tuple[LampHold, ...] = ()
     zones: ZoneState = ZoneState()
+    hands_off: bool = False
 
 
 @dataclass(frozen=True)
@@ -367,7 +371,7 @@ def _adapt(
     if not state.occupied or state.context.leaving:
         return command
     scene = active_scene(policy, state, local)
-    if scene in plan.native_scenes:
+    if scene in plan.exempt_scenes:
         return command
     control = state.context.control
     phase = policy.rules.phase_at(local) if policy.rules.phase_at else None
@@ -418,7 +422,7 @@ def _observe_zones(policy: Policy, state: State, event: Event, now: float) -> St
 def _zone_command(
     policy: Policy, state: State, command: LightCommand | None, now: float, local: time | datetime
 ) -> LightCommand | None:
-    if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
+    if not state.occupied or state.context.leaving or _left_alone(state):
         return command
     zones = state.context.zones
     choices = () if state.context.mode else zones.select(policy.rules, now, local)
@@ -448,6 +452,8 @@ def _room_decision(
     if state.context.mode is not None and state.context.mode not in dict(policy.modes):
         state = state.with_context(mode=None)
     scheduled_scene = active_scene(policy, state, local)
+    if state.context.hands_off != (scheduled_scene == HANDS_OFF):
+        state = state.with_context(hands_off=not state.context.hands_off)
     paused_until = state.automatic_scenes_paused_until
     if paused_until is not None and now >= paused_until:
         state = replace(state, scene_override=None)
@@ -507,15 +513,7 @@ def reason(policy: Policy, state: State, now: float) -> str:
         return "fading_out"
     if state.scene_override is not None:
         return "paused"
-    if not state.occupied:
-        return "unknown_presence" if state.occupied is None else "vacant"
-    if state.context.leaving:
-        return "vacancy_countdown"
-    if state.context.holds:
-        return "manual_lights"
-    if not state.light_on and not _needs_light(policy, state, now):
-        return "daylight"
-    return "mode" if state.context.mode else "occupied"
+    return _automatic_reason(policy, state, now)
 
 
 def zigbee_ready(policy: Policy, state: State) -> bool:
@@ -527,7 +525,38 @@ def recheck_daylight(policy: Policy, state: State) -> State:
     ambient = state.context.ambient
     if ambient is None or policy.ambient.sensor not in (None, ambient.sensor):
         return state.with_context(ambient=None, lux=None)
-    return state.with_context(ambient=replace(ambient, dark=ambient.lux < policy.daylight))
+    dark = policy.daylight is None or ambient.lux < policy.daylight
+    return state.with_context(ambient=replace(ambient, dark=dark))
+
+
+def rebind(policy: Policy, state: State) -> State:
+    """Forget what came from lamps and sensors that no longer belong to the room."""
+    context = state.context
+    sensors = policy.sensors | {policy.ambient.sensor}
+    readings = {key: value for key, value in state.readings.items() if key in policy.sensors}
+    recovery = context.recovery
+    if recovery is not None:
+        lights = recovery.lights.intersection(policy.lights)
+        recovery = replace(recovery, lights=lights) if lights else None
+    state = replace(
+        state.with_context(
+            holds=tuple(hold for hold in context.holds if hold.light in policy.lights),
+            unreachable_lights=context.unreachable_lights.intersection(policy.lights),
+            recovery=recovery,
+            zones=ZoneState(),
+        ),
+        online_sensors=frozenset(key for key in state.online_sensors if key in sensors),
+        battery={key: value for key, value in state.battery.items() if key in sensors},
+        # The lamps may be new, so write the scene of an occupied room again.
+        schedule_scene_at_last_write=None,
+    )
+    if context.ambient is not None and context.ambient.sensor not in sensors:
+        state = state.with_context(ambient=None, lux=None)
+    if not any(readings.get(sensor) for sensor in policy.presence):
+        # Another room may now have the sensor that saw somebody. A light that is on gets a
+        # new countdown.
+        state = _forget_occupancy(state)
+    return replace(state, readings=readings)
 
 
 def with_transition(
@@ -561,6 +590,20 @@ def with_transition(
         seconds = max(5, fades.phase_seconds) if command.levels else fades.phase_seconds
         return replace(command, transition_seconds=seconds)
     return replace(command, transition_seconds=fades.enter_seconds)
+
+
+def _automatic_reason(policy: Policy, state: State, now: float) -> str:
+    if state.context.hands_off:
+        return "hands_off"
+    if not state.occupied:
+        return "unknown_presence" if state.occupied is None else "vacant"
+    if state.context.leaving:
+        return "vacancy_countdown"
+    if state.context.holds:
+        return "manual_lights"
+    if not state.light_on and not _needs_light(policy, state, now):
+        return "daylight"
+    return "mode" if state.context.mode else "occupied"
 
 
 def _manual_until(policy: Policy, now: float) -> float | None:
@@ -721,7 +764,7 @@ def _report(
             if state.scene_override == "manual_off"
             else None,
         )
-        if state.light_on or _automatic_scenes_paused(state) or state.context.recovery:
+        if state.light_on or _left_alone(state) or state.context.recovery:
             return state, None
         if state.applied_scene == scene and state.schedule_scene_at_last_write == scene:
             return state, None
@@ -757,7 +800,8 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
     if state.light_on or state.context.fading_until is not None:
         return state
     previous = state.context.ambient
-    threshold = policy.daylight
+    # A room that ignores daylight counts as dark at any light level.
+    threshold = float("inf") if policy.daylight is None else policy.daylight
     if previous is not None and at < previous.at:
         return state
     if (
@@ -771,7 +815,7 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
 
 
 def _needs_light(policy: Policy, state: State, now: float) -> bool:
-    if state.context.mode is not None:
+    if state.context.mode is not None or policy.daylight is None:
         return True
     sample = state.context.ambient
     return sample is None or now - sample.at > policy.ambient.max_age_seconds or sample.dark
@@ -799,7 +843,7 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
         )
     if state.context.recovery is not None:
         return _reconcile(policy, state, now, scene, state.context.recovery)
-    if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
+    if not state.occupied or state.context.leaving or _left_alone(state):
         return state, None
     if state.schedule_scene_at_last_write == scene and (
         state.applied_scene is not None or state.context.holds
@@ -825,6 +869,8 @@ def _reconcile(
         return state, RestoreManual(recovery.lights)
     if _automatic_scenes_paused(state):
         return state.with_context(recovery=None), None
+    if state.context.hands_off:
+        return state, RestoreManual(recovery.lights)
     if state.occupied is None or state.context.leaving:
         return state, None
     if state.occupied and recovery.lights.issubset(h.light for h in state.context.holds):
@@ -840,7 +886,7 @@ def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
     It may have come on in a vacant room, or stayed on through an outage. Presence sensors
     must all report vacancy first.
     """
-    if state.occupied or state.light_on is None:
+    if state.occupied or state.light_on is None or state.context.hands_off:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
         return state
@@ -871,7 +917,7 @@ def _deadline_after_choice(state: State) -> float | None:
 
 def _turn_off_vacant_room(state: State) -> Decision:
     # A first negative report on startup says nothing about who chose the light.
-    write = (
+    write = not state.context.hands_off and (
         state.light_on is True
         or state.turn_off_retry_at is not None
         or state.context.recovery is not None
@@ -889,3 +935,7 @@ def _turn_off_vacant_room(state: State) -> Decision:
 
 def _automatic_scenes_paused(state: State) -> bool:
     return state.scene_override is not None
+
+
+def _left_alone(state: State) -> bool:
+    return state.context.hands_off or _automatic_scenes_paused(state)

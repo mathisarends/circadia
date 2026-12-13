@@ -5,11 +5,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from homes import example
 from z2mify import Z2M, Resynced, SyncTimeout
 from z2mify.testing import FakeZ2M, binary, numeric
 
-from circadia.adapters.zigbee import ZigbeeSensors, follow_zigbee
-from circadia.config import Config, Sensor, load
+from circadia.adapters.zigbee import ZigbeeLink, ZigbeeSensors
+from circadia.config import Config, load
 from circadia.domain import (
     Event,
     SensorAvailabilityEvent,
@@ -86,11 +87,12 @@ async def connected(fake: FakeZ2M, rooms: Rooms, *, config: Config = CONFIG) -> 
 
 
 @asynccontextmanager
-async def following(fake: FakeZ2M, rooms: Rooms) -> AsyncGenerator[None]:
+async def following(fake: FakeZ2M, rooms: Rooms) -> AsyncGenerator[ZigbeeLink]:
+    link = ZigbeeLink(CONFIG, rooms.deliver, rooms)
     async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
-        task = tasks.create_task(follow_zigbee(CONFIG, fake, rooms.deliver, rooms.tick, rooms))
+        task = tasks.create_task(link.run(fake, rooms.tick))
         try:
-            yield
+            yield link
         finally:
             task.cancel()
 
@@ -165,9 +167,7 @@ async def test_partial_reports_respect_numeric_motion_values() -> None:
 async def test_delayed_lux_keeps_its_age_across_partial_reports(field: str | None) -> None:
     fake = FakeZ2M(cache_state=False)
     fake.add_device("pir", ieee=PIR, exposes=[binary("occupancy"), numeric("illuminance")])
-    sensor = Sensor(role="motion", lux_field=field)
-    hallway = CONFIG.rooms["hallway"].model_copy(update={"sensors": {PIR: sensor}})
-    config = CONFIG.model_copy(update={"rooms": {"hallway": hallway}})
+    config = example("circadia", {"rooms/hallway/sensors/door": _pir(lux_field=field)})
     rooms = Rooms()
     now = datetime(2026, 12, 12, 12, 8, tzinfo=UTC)
     z2m = fake.client(clock=lambda: now)
@@ -207,9 +207,10 @@ async def test_older_presence_cannot_reverse_a_newer_report(
     fake.add_device(
         "desk", ieee=DESK, exposes=[binary("presence"), numeric("illuminance"), numeric("battery")]
     )
-    sensor = Sensor(role="presence", field=field)
-    study = CONFIG.rooms["study"].model_copy(update={"sensors": {DESK: sensor}})
-    config = CONFIG.model_copy(update={"rooms": {"study": study}})
+    chair = {"zigbee": DESK, "detects": "presence"}
+    if field is not None:
+        chair["field"] = field
+    config = example("circadia", {"rooms/study/sensors/chair": chair})
     rooms = Rooms()
     now = datetime(2026, 12, 12, 12, 8, tzinfo=UTC)
     z2m = fake.client(clock=lambda: now)
@@ -272,9 +273,8 @@ async def test_a_sensor_without_its_reading_is_noted(fake: FakeZ2M) -> None:
 
 
 async def test_configured_keys_replace_the_devices_readings(fake: FakeZ2M) -> None:
-    sensor = Sensor(role="motion", field="moving", lux_field="lux", battery_field="charge")
-    hallway = CONFIG.rooms["hallway"].model_copy(update={"sensors": {PIR: sensor}})
-    config = CONFIG.model_copy(update={"rooms": {**CONFIG.rooms, "hallway": hallway}})
+    sensor = _pir(field="moving", lux_field="lux", battery_field="charge")
+    config = example("circadia", {"rooms/hallway/sensors/door": sensor})
     rooms = Rooms()
     async with connected(fake, rooms, config=config):
         await fake.report("pir", {"occupancy": False, "moving": True, "lux": 3, "charge": 50})
@@ -295,9 +295,7 @@ async def test_configured_field_selects_the_exposed_endpoint(fake: FakeZ2M) -> N
             {**motion, "property": "far", "endpoint": "right"},
         ],
     )
-    sensor = Sensor(role="motion", field="near")
-    hallway = CONFIG.rooms["hallway"].model_copy(update={"sensors": {PIR: sensor}})
-    config = CONFIG.model_copy(update={"rooms": {**CONFIG.rooms, "hallway": hallway}})
+    config = example("circadia", {"rooms/hallway/sensors/door": _pir(field="near")})
     rooms = Rooms()
     async with connected(fake, rooms, config=config) as z2m:
         fake.publish("zigbee2mqtt/pir", b'{"near":"OFF","far":"ON"}')
@@ -561,6 +559,55 @@ async def test_follow_retries_until_the_first_connection_succeeds(fake: FakeZ2M)
         await rooms.until(lambda: online in rooms.deliveries)
     assert rooms.notes == [("zigbee_disconnected", "")]
     assert rooms.deliveries[: 2 * len(ROOMS)] == [*bridge(online=False), *bridge(online=True)]
+
+
+async def test_a_sensor_reports_to_its_new_room_without_a_reconnect(fake: FakeZ2M) -> None:
+    rooms = Rooms()
+    moved = example(
+        "circadia",
+        {
+            "rooms/hallway/sensors/door": {"zigbee": KITCHEN, "detects": "presence"},
+            "rooms/kitchen/sensors/radar": _pir(),
+        },
+    )
+    async with following(fake, rooms) as link:
+        await rooms.until(
+            lambda: ("hallway", SensorAvailabilityEvent(PIR, True)) in rooms.deliveries
+        )
+        await fake.report("pir", {"occupancy": True})
+        rooms.deliveries.clear()
+        link.rebind(moved)
+        assert rooms.deliveries == [
+            *bridge(online=True),
+            ("study", SensorAvailabilityEvent(DESK, True)),
+            ("kitchen", SensorAvailabilityEvent(PIR, True)),
+        ]
+        await fake.report("pir", {"occupancy": True})
+    assert rooms.reports() == [("kitchen", SensorReportEvent(PIR, True))]
+    assert rooms.notes == []
+
+
+async def test_a_new_configuration_waits_for_the_end_of_an_outage(fake: FakeZ2M) -> None:
+    rooms = Rooms()
+    smaller = example("circadia", {"rooms/kitchen": None, "rooms/study": None})
+    async with following(fake, rooms) as link:
+        await rooms.until(lambda: rooms.ticks() > 0)
+        fake.online = False
+        await fake.drop_connections()
+        rooms.deliveries.clear()
+        link.rebind(smaller)
+        assert rooms.deliveries == []
+        fake.online = True
+        await rooms.until(lambda: len(rooms.deliveries) >= 2)
+    assert rooms.deliveries[:2] == [
+        ("hallway", ZigbeeBridgeAvailabilityEvent(True)),
+        ("hallway", SensorAvailabilityEvent(PIR, True)),
+    ]
+
+
+def _pir(**fields: str | None) -> dict[str, object]:
+    chosen = {name: value for name, value in fields.items() if value is not None}
+    return {"zigbee": PIR, "detects": "motion", **chosen}
 
 
 def _is_report(delivery: tuple[str, Event]) -> bool:

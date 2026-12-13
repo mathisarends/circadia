@@ -1,0 +1,70 @@
+# yaml-language-server: $schema=../circadia.schema.json
+# The example of the offline dashboard. All lamps and sensors are fictitious.
+timezone: Europe/Berlin
+location: {latitude: 52.52, longitude: 13.405}
+
+phases:
+  morning: 06:00
+  day: 09:00
+  evening: sunset
+  night: 23:00
+
+scenes:
+  morgenlicht: {brightness: 65, warmth: 46}
+  tageslicht: {brightness: 95, warmth: 20}
+  abendrot: {brightness: 45, warmth: 76}
+  warm: {brightness: 60, warmth: 63}
+  gedimmt: {brightness: 20, warmth: 87}
+  kochen: {brightness: 85, warmth: 38}
+  nachtlicht: {brightness: 5, warmth: 93}
+
+defaults:
+  schedule:
+    morning: morgenlicht
+    day: tageslicht
+    evening: abendrot
+    night: nachtlicht
+
+rooms:
+  wohnzimmer:
+    name: Wohnzimmer
+    dark_below_lux: 100
+    lamps:
+      decke: {hue: 00000000-0000-4000-8000-000000000001}
+    sensors:
+      radar: {zigbee: "0x0000000000000001", detects: presence}
+
+  flur:
+    name: Flur
+    dark_below_lux: 80
+    lamps:
+      decke: {hue: 00000000-0000-4000-8000-000000000002}
+    sensors:
+      tuer: {zigbee: "0x0000000000000002", detects: motion}
+    vacant_after: 30s
+    schedule:
+      morning: warm
+      evening: warm
+      22:00: nachtlicht
+
+  schlafzimmer:
+    name: Schlafzimmer
+    dark_below_lux: 50
+    lamps:
+      decke: {hue: 00000000-0000-4000-8000-000000000003}
+    sensors:
+      radar: {zigbee: "0x0000000000000003", detects: presence}
+    schedule:
+      evening: gedimmt
+
+  kueche:
+    name: Küche
+    dark_below_lux: 180
+    lamps:
+      decke: {hue: 00000000-0000-4000-8000-000000000004}
+    sensors:
+      tuer: {zigbee: "0x0000000000000004", detects: motion}
+    schedule:
+      evening: kochen
+      22:30: warm
+      night: gedimmt

@@ -29,7 +29,7 @@ def test_repeated_motion_extends_the_deadline_but_a_lux_update_does_not(
     motion = binary("occupancy", value_on="ON", value_off="OFF")
     device = {
         "friendly_name": "pir",
-        "ieee_address": next(iter(config.rooms["hallway"].sensors)),
+        "ieee_address": next(iter(config.sensors_for("hallway"))),
         "definition": {"exposes": [{**motion, "property": "moving"}, numeric("illuminance")]},
     }
     trace = [
@@ -69,7 +69,7 @@ def test_motion_at_exact_deadline_precedes_timer(
     assert final == {
         "elapsed": 72,
         "commands": [
-            ["hallway", {"action": "apply_scene", "scene": "day"}],
+            ["hallway", {"action": "apply_scene", "scene": "bright"}],
             ["hallway", {"action": "turn_off", "scene": None}],
         ],
     }
@@ -102,8 +102,14 @@ def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> N
         ('{"at":5,"topic":"x"}', "both topic and payload"),
         ('{"at":5,"lights":"available","manual":{"room":"study"}}', "only one of"),
         ('{"at":5,"manual":{"room":"nope"}}', "Unknown room nope"),
-        ('{"at":5,"connectivity":{"light":"nope","online":false}}', "Unknown light nope"),
-        ('{"at":5,"connectivity":{"light":"lamp","online":"false"}}', "valid boolean"),
+        (
+            '{"at":5,"connectivity":{"room":"study","light":"nope","online":false}}',
+            "Unknown light nope",
+        ),
+        (
+            '{"at":5,"connectivity":{"room":"study","light":"desk","online":"false"}}',
+            "valid boolean",
+        ),
         (
             '{"at":5,"topic":"circadia/rooms/nope/intent","payload":{"action":"scene"}}',
             "Unknown room nope",
@@ -141,7 +147,7 @@ def test_disturbances_reach_the_engine(capsys: pytest.CaptureFixture[str]) -> No
         ("02:30", "command", None),
     ]
     assert records[-1]["commands"] == [
-        ["study", {"action": "apply_scene", "scene": "day"}],
+        ["study", {"action": "apply_scene", "scene": "bright"}],
         ["study", {"action": "turn_off", "scene": None}],
     ]
 
@@ -172,11 +178,11 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     trace = Path("examples/hallway.jsonl").read_text().splitlines()
-    lamp = "00000000-0000-4000-8000-000000000001"
+    lamp = {"room": "hallway", "light": "ceiling"}
     trace[3:] = [
-        json.dumps({"at": 0, "connectivity": {"light": lamp, "online": False}}),
+        json.dumps({"at": 0, "connectivity": {**lamp, "online": False}}),
         trace[3],
-        json.dumps({"at": 3, "connectivity": {"light": lamp, "online": True}}),
+        json.dumps({"at": 3, "connectivity": {**lamp, "online": True}}),
         '{"at":3,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true}}',
         '{"at":5}',
     ]
@@ -191,7 +197,7 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
         for row in records
         if row.get("kind") in ("command", "light_error")
     ] == [("12:00:01", "command"), ("12:00:01", "light_error"), ("12:00:04", "command")]
-    assert records[-1]["commands"] == [["hallway", {"action": "apply_scene", "scene": "day"}]]
+    assert records[-1]["commands"] == [["hallway", {"action": "apply_scene", "scene": "bright"}]]
 
 
 @pytest.mark.parametrize(
@@ -200,14 +206,14 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
         # The countdown starts once the sensor is back at 60 s, without a new report.
         (
             "outage",
-            [("00:01", "apply_scene", "day"), ("01:30", "turn_off", None)],
+            [("00:01", "apply_scene", "bright"), ("01:30", "turn_off", None)],
         ),
         # The request is retried at 16 s; the 30-minute pause starts with the next tick.
         (
             "scene_request",
             [
-                ("00:11", "apply_scene", "evening"),
-                ("00:16", "apply_scene", "evening"),
+                ("00:11", "apply_scene", "warm"),
+                ("00:16", "apply_scene", "warm"),
                 ("30:17", "turn_off", None),
             ],
         ),

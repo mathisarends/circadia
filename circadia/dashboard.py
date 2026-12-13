@@ -58,7 +58,7 @@ class _Scenario(BaseModel):
 
 def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path("config/preview.yaml"))
+    parser.add_argument("--config", type=Path, default=Path("config/preview/circadia.yaml"))
     parser.add_argument("--assets", type=Path, default=Path("dashboard/dist"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)

@@ -86,7 +86,7 @@ def _summarize(room: str, visits: list[sqlite3.Row]) -> Estimate:
     below, buffer, uncertainty, reason = _daylight(needed, bright)
     if len({v["source"] for v in samples}) > 1:
         below, buffer, uncertainty = None, None, None
-        reason = "Multiple daylight sources. Select a single daylight.sensor"
+        reason = "Several sensors reported daylight. Choose one with daylight_from"
         pairs = []
     vacancy, spread, timing = _timing(gaps)
     return {

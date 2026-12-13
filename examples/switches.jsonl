@@ -3,11 +3,11 @@
 {"at":0,"topic":"zigbee2mqtt/esstisch","payload":{"presence":false}}
 {"at":1,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
 {"at":5,"manual":{"room":"wohnzimmer","on":false}}
-{"at":10,"connectivity":{"light":"stehlampe","online":false}}
+{"at":10,"connectivity":{"room":"wohnzimmer","light":"stehlampe","online":false}}
 {"at":15,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
-{"at":20,"connectivity":{"light":"stehlampe","online":true}}
+{"at":20,"connectivity":{"room":"wohnzimmer","light":"stehlampe","online":true}}
 {"at":25,"topic":"zigbee2mqtt/sofa","payload":{"presence":false}}
 {"at":330,"topic":"zigbee2mqtt/sofa","payload":{"presence":true}}
-{"at":333,"connectivity":{"light":"stehlampe","online":false}}
-{"at":340,"connectivity":{"light":"stehlampe","online":true}}
+{"at":333,"connectivity":{"room":"wohnzimmer","light":"stehlampe","online":false}}
+{"at":340,"connectivity":{"room":"wohnzimmer","light":"stehlampe","online":true}}
 {"at":342}

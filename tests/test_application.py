@@ -3,6 +3,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from homes import example
 
 from circadia.adapters.journal import JsonLog
 from circadia.application import Engine, LightUnavailable
@@ -19,6 +20,9 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
 )
 from circadia.simulation import RecordingLights, VirtualClock
+
+PIR = "0x0000000000000001"  # The motion sensor in the hallway.
+DESK = "0x0000000000000002"  # The presence sensor in the study.
 
 
 class Publisher:
@@ -55,12 +59,12 @@ async def test_failed_scene_request_is_retried_once_the_lights_are_back() -> Non
     for sensor in policy.sensors:
         await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
     lights.fail = True
-    await engine.handle(room, SceneRequestedEvent("evening"))
+    await engine.handle(room, SceneRequestedEvent("warm"))
     lights.fail = False
     for clock.seconds in (4, 5, 6, 30):
         await engine.handle(room, TickEvent())
-    assert lights.commands == [(room, ApplyScene("evening"))]
-    assert engine.states[room].applied_scene == "evening"
+    assert lights.commands == [(room, ApplyScene("warm"))]
+    assert engine.states[room].applied_scene == "warm"
 
 
 async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
@@ -80,9 +84,9 @@ async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
     for sensor in policy.sensors:
         await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
     lights.fail = True
-    await engine.handle(room, SceneRequestedEvent("evening"))
+    await engine.handle(room, SceneRequestedEvent("warm"))
     lights.fail = False
-    engine.update_policies({room: policy}, changed_scenes={"evening"})
+    engine.update_policies({room: policy}, changed_scenes={room: {"warm"}})
     clock.seconds = 5
     await engine.handle(room, TickEvent())
     assert lights.commands == []
@@ -116,7 +120,7 @@ async def test_failed_writes_retry_while_sensor_is_online(sensor_stays_online: b
     assert not lights.commands
     clock.seconds = 5
     await engine.handle(room, TickEvent())
-    assert lights.commands == [(room, ApplyScene("day"))]
+    assert lights.commands == [(room, ApplyScene("bright"))]
     lights.fail = True
     clock.seconds = 31
     await engine.handle(room, TickEvent())
@@ -125,15 +129,95 @@ async def test_failed_writes_retry_while_sensor_is_online(sensor_stays_online: b
     lights.fail = False
     clock.seconds = 35
     await engine.handle(room, TickEvent())
-    assert lights.commands == [(room, ApplyScene("day"))]
+    assert lights.commands == [(room, ApplyScene("bright"))]
     if not sensor_stays_online:
         await engine.handle(room, SensorAvailabilityEvent(sensor, online=False))
     clock.seconds = 36
     await engine.handle(room, TickEvent())
     assert publisher.states[-1].turn_off_retry_at is None
-    expected = [(room, ApplyScene("day"))]
+    expected = [(room, ApplyScene("bright"))]
     if sensor_stays_online:
         assert publisher.states[-1].light_on is False
         assert lights.commands == [*expected, (room, TurnOff())]
     else:
         assert lights.commands == expected
+
+
+def hallway_engine() -> tuple[Engine, VirtualClock, FaultyLights]:
+    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    lights = FaultyLights()
+    config = load(Path("config/circadia.yaml"))
+    engine = Engine(config.policies(), clock, lights, Publisher(), JsonLog(clock))
+    return engine, clock, lights
+
+
+async def test_a_new_lamp_gets_the_scene_of_an_occupied_room() -> None:
+    engine, clock, lights = hallway_engine()
+    await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
+    await engine.handle("hallway", SensorAvailabilityEvent(PIR, online=True))
+    await engine.handle("hallway", SensorReportEvent(PIR, True))
+    lamp = {"hue": "00000000-0000-4000-8000-000000000009"}
+    lit = example("circadia", {"rooms/hallway/lamps/wall": lamp})
+    engine.update_policies(lit.policies(), changed_scenes={"hallway": {"bright"}})
+    clock.seconds = 1
+    await engine.handle("hallway", TickEvent())
+    assert engine.states["hallway"].occupied is None
+    await engine.handle("hallway", SensorReportEvent(PIR, True))
+    await engine.handle("hallway", TickEvent())
+    assert lights.commands == [("hallway", ApplyScene("bright"))] * 2
+    # Motion starts the countdown of the new configuration over.
+    clock.seconds = 31
+    await engine.handle("hallway", TickEvent())
+    assert lights.commands[-1] == ("hallway", TurnOff())
+
+
+async def test_a_light_still_goes_off_when_its_only_sensor_moves_away() -> None:
+    engine, clock, lights = hallway_engine()
+    await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
+    await engine.handle("hallway", SensorAvailabilityEvent(PIR, online=True))
+    await engine.handle("hallway", SensorReportEvent(PIR, True, 20))
+    replacement = "0x0000000000000009"
+    swapped = example("circadia", {"rooms/hallway/sensors/door/zigbee": replacement})
+    engine.update_policies(swapped.policies(), changed_scenes={})
+    clock.seconds = 5
+    await engine.handle("hallway", SensorAvailabilityEvent(replacement, online=True))
+    state = engine.states["hallway"]
+    assert state.online_sensors == {replacement}
+    assert state.occupied is None and state.light_on
+    assert state.readings == {} and state.context.ambient is None
+    await engine.handle("hallway", TickEvent())
+    clock.seconds = 36
+    await engine.handle("hallway", TickEvent())
+    assert lights.commands[-1] == ("hallway", TurnOff())
+
+
+@pytest.mark.parametrize(("dark_below", "expected"), [(150, []), (250, [ApplyScene("bright")])])
+async def test_a_new_light_level_applies_to_the_last_reading(
+    dark_below: int, expected: list[LightCommand]
+) -> None:
+    engine, clock, lights = hallway_engine()
+    await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
+    await engine.handle("hallway", SensorAvailabilityEvent(PIR, online=True))
+    await engine.handle("hallway", SensorReportEvent(PIR, None, 200))
+    calibrated = example("circadia", {"rooms/hallway/dark_below_lux": dark_below})
+    engine.update_policies(calibrated.policies(), changed_scenes={})
+    clock.seconds = 5
+    await engine.handle("hallway", SensorReportEvent(PIR, True))
+    assert [command for _, command in lights.commands] == expected
+
+
+async def test_rooms_come_and_go_without_disturbing_the_others() -> None:
+    engine, _, lights = hallway_engine()
+    await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
+    before = engine.states["hallway"]
+    smaller = example("circadia", {"rooms/study": None, "rooms/kitchen": None})
+    engine.update_policies(smaller.policies(), changed_scenes={})
+    await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
+    await engine.broadcast(TickEvent())
+    assert engine.states == {"hallway": before}
+    engine.update_policies(load(Path("config/circadia.yaml")).policies(), changed_scenes={})
+    assert engine.states["study"] == State()
+    await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
+    await engine.handle("study", SensorAvailabilityEvent(DESK, online=True))
+    await engine.handle("study", SensorReportEvent(DESK, True))
+    assert lights.commands == [("study", ApplyScene("bright"))]
