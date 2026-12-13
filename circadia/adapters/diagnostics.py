@@ -8,9 +8,8 @@ from typing import Any, TypedDict
 
 import aiomqtt
 import httpx2
-from hueify import Hueify
-from hueify.errors import HueifyError
-from hueify.models import ResourceType
+from hueify import Hue, HueifyError
+from hueify.clip.models import ResourceType
 from z2mify import Z2M, Z2MError
 
 from circadia.adapters.topics import MqttTopic
@@ -82,7 +81,7 @@ async def inventory(settings: MqttSettings, hue: HueSettings | None) -> dict[str
             ]
         result: dict[str, object] = {"devices": devices}
         if hue is not None:
-            async with Hueify(
+            async with Hue(
                 bridge_ip=hue.bridge_ip, app_key=hue.app_key.get_secret_value()
             ) as bridge:
                 result.update(await _hue_inventory(bridge))
@@ -97,10 +96,10 @@ class _HueInventory(TypedDict):
     scenes: list[dict[str, Any]]
 
 
-async def _hue_inventory(bridge: Hueify) -> _HueInventory:
-    lights = await bridge.lights.list()
-    scenes = await bridge.scenes.list()
-    rooms = await bridge.rooms.list()
+async def _hue_inventory(bridge: Hue) -> _HueInventory:
+    lights = await bridge.clip.lights.list()
+    scenes = await bridge.clip.scenes.list()
+    rooms = await bridge.clip.rooms.list()
     if lights.errors or scenes.errors or rooms.errors:
         raise ValueError("Incomplete Hue inventory. Check the bridge and application key.")
     members: list[dict[str, Any]] = []

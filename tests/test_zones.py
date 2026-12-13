@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
-from hueify import Hueify
+from hueify import Hue
 
 from circadia.adapters.hue import HueLights
 from circadia.adapters.journal import JsonLog
@@ -262,7 +262,7 @@ async def test_zone_writes_only_changed_lamps_and_restores_the_baseline(
             200, json={"data": [{"rid": key, "rtype": "light"}], "errors": []}, request=request
         )
 
-    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         monkeypatch.setattr(type(hue.events), "connected", True)
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         lamps = HueLights(hue, HOME, clock)
@@ -320,7 +320,7 @@ async def test_native_baseline_covers_zone_lights_without_recalling_over_a_winne
             resource = {"rid": key, "rtype": "light"}
         return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
 
-    async with Hueify(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         monkeypatch.setattr(type(hue.events), "connected", True)
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         lamps = HueLights(hue, config, clock)

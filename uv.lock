@@ -50,7 +50,7 @@ requires-dist = [
     { name = "astral", specifier = ">=3.2,<4" },
     { name = "dishka", specifier = ">=1.6,<2" },
     { name = "httpx2", specifier = ">=2.17,<3" },
-    { name = "hueify", specifier = ">=0.11,<0.12" },
+    { name = "hueify", specifier = ">=0.13,<0.14" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pydantic-settings", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
@@ -351,16 +351,16 @@ wheels = [
 
 [[package]]
 name = "hueify"
-version = "0.11.0"
+version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2", extra = ["http2"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1e/35/99603d86aeba72b5c92bb56f35b5680eed6b42cf324049b627a45a60c3b1/hueify-0.11.0.tar.gz", hash = "sha256:15cf9fe18c05f8624fe46d9bb16595310a49631720b04982c5a6564bc2c5e987", size = 164006, upload-time = "2026-12-05T10:07:47.134Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/b4/80c8ef3243b0546c610f5000dde575d558ea9cb5c24e4497eb470f80fa84/hueify-0.13.0.tar.gz", hash = "sha256:73e784fe6989b524a3266b5b10be3631192442b81bcd2971de9e22c6b9e2cc00", size = 192354, upload-time = "2026-12-13T11:15:22.555Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/06/3382374ba754f476188d100d04c1d05d294106df2cc70b42f903bbef65b7/hueify-0.11.0-py3-none-any.whl", hash = "sha256:3fc4238e03086f415c202255b0a6cb2ce35890f294f175ab9c8ac0cbee6d6e1f", size = 76780, upload-time = "2026-12-05T10:07:45.844Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/c2/d43683cee58ebd92402d5383d12708b0f3bac009ece74676b827e4d2d862/hueify-0.13.0-py3-none-any.whl", hash = "sha256:a43442a8856dcbb931416d7e73bf535361aba16a30e173c7e5c8ce4ab2707eab", size = 86079, upload-time = "2026-12-13T11:15:21.352Z" },
 ]
 
 [[package]]

@@ -29,6 +29,8 @@ The synchronous Zigbee handler queues each report in the inbox of its room. Ever
 
 The Hue adapter checks intermediate brightness, white temperature and color against the expected fade progress. The target remains eligible for acknowledgement for another three seconds. Verify real bridge feedback before relying on long fades.
 
+It follows lights and their Zigbee connectivity through a single hueify watch, because a lamp's startup reports only make sense after its connectivity change. Each time the event stream drops, it subscribes again first and reads the current state once the stream is back. Tests run the real hueify client against [hue_bridge.py](tests/hue_bridge.py), which serves REST and the event stream in memory.
+
 ## Editor schema
 
 After changing the YAML models, refresh the checked-in editor schema with `uv run circadia schema > config/circadia.schema.json` in a UTF-8 shell. The tests compare it with the Pydantic schema.

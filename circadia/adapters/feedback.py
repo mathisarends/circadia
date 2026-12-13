@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from hueify.models import LightEvent, LightUpdate
+from hueify.clip.models import LightEvent, LightUpdate
 
 _ECHO_SECONDS = 3
 _COLOR_TOLERANCE = 0.002
