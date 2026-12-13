@@ -34,7 +34,7 @@ architecture:
       modules: [circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.learning]
       may_depend_on: [adapters, application, configuration, domain, simulation, wiring]
     cli:
-      modules: [circadia.cli]
+      modules: [circadia.cli, circadia.dashboard]
       may_depend_on: [configuration, execution]
 
 style:

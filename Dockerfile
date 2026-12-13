@@ -8,11 +8,29 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY circadia ./circadia
 RUN uv sync --locked --no-dev --no-editable
 
-FROM python:3.13-slim
+FROM node:24-slim AS frontend
+WORKDIR /dashboard
+COPY dashboard/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY dashboard/index.html dashboard/tsconfig.json ./
+COPY dashboard/src/ src/
+RUN npm run build
+
+FROM build AS dashboard-build
+RUN uv sync --locked --no-dev --no-editable --extra dashboard
+
+FROM python:3.13-slim AS runtime
 WORKDIR /app
-COPY --from=build /app/.venv /app/.venv
-COPY config/circadia.yaml config/ambient.yaml config/circadia.schema.json config/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
+
+FROM runtime AS dashboard
+COPY --from=dashboard-build /app/.venv /app/.venv
+COPY --from=frontend /dashboard/dist dashboard/dist
+ENTRYPOINT ["/app/.venv/bin/python", "-m", "circadia.dashboard", "--host", "0.0.0.0"]
+
+FROM runtime AS engine
+COPY --from=build /app/.venv /app/.venv
+COPY config/circadia.yaml config/ambient.yaml config/circadia.schema.json config/
 ENTRYPOINT ["/app/.venv/bin/circadia"]
 CMD ["run", "--simulate-lights"]

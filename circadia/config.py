@@ -366,6 +366,16 @@ class Config(_WithSchedule):
     def policies(self) -> dict[str, Policy]:
         return {name: self._policy(name, room) for name, room in self.rooms.items()}
 
+    def phase_clock(self) -> Callable[[time | datetime], str | None]:
+        """Resolve the shared phase independently of per-room scene overrides."""
+        plan = {start: phase for phase, start in self.phases.items()}
+        fixed, calendar = self._calendar(plan)
+
+        def phase_at(local: time | datetime) -> str | None:
+            return scheduled_at(local, fixed, calendar)
+
+        return phase_at
+
     def _device(self, name: str, alias: str) -> Device:
         if alias not in self.devices:
             raise ValueError(f"rooms.{name} references unknown sensor {alias}")
@@ -522,7 +532,7 @@ class Config(_WithSchedule):
                 for key, spec in ordered
             ),
             adaptive=self._adaptive_plan(room.adaptive),
-            phase_at=self._phase_clock() if (room.zones or room.adaptive) and self.phases else None,
+            phase_at=self.phase_clock() if (room.zones or room.adaptive) and self.phases else None,
         )
 
     def _calendar(
@@ -539,17 +549,6 @@ class Config(_WithSchedule):
             return _solar_schedule(day, self.timezone, location, plan)
 
         return fixed, daily
-
-    def _phase_clock(self) -> Callable[[time | datetime], str | None]:
-        # A room may use the same scene in two phases or override its schedule.
-        # Evaluate the named phase independently of the baseline scene.
-        plan = {start: phase for phase, start in self.phases.items()}
-        fixed, calendar = self._calendar(plan)
-
-        def phase_at(local: time | datetime) -> str | None:
-            return scheduled_at(local, fixed, calendar)
-
-        return phase_at
 
 
 # SafeLoader supplies PyYAML's safe constructors through its inherited mixins.

@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=./circadia.schema.json
+# Offline dashboard example. All lights and sensors are fictitious.
+timezone: Europe/Berlin
+location: {latitude: 52.52, longitude: 13.405}
+phases:
+  morning: "06:00"
+  day: "09:00"
+  evening: sunset
+  night: "23:00"
+
+scenes:
+  morgenlicht: {brightness: 65, kelvin: 3200}
+  tageslicht: {brightness: 95, kelvin: 4500}
+  abendrot: {brightness: 45, kelvin: 2400}
+  warm: {brightness: 60, kelvin: 2700}
+  gedimmt: {brightness: 20, kelvin: 2200}
+  kochen: {brightness: 85, kelvin: 3500}
+  nachtlicht: {brightness: 5, kelvin: 2100}
+
+rooms:
+  wohnzimmer:
+    light: 00000000-0000-4000-8000-000000000001
+    sensors:
+      "0x0000000000000001": {role: presence}
+    daylight: 100
+    scenes: {morning: morgenlicht, day: tageslicht, evening: abendrot, night: nachtlicht}
+  flur:
+    light: 00000000-0000-4000-8000-000000000002
+    sensors:
+      "0x0000000000000002": {role: motion}
+    daylight: 80
+    vacant_after: 30s
+    scenes: {morning: warm, day: tageslicht, evening: warm, night: nachtlicht}
+    schedule: {"22:00": nachtlicht}
+  schlafzimmer:
+    light: 00000000-0000-4000-8000-000000000003
+    sensors:
+      "0x0000000000000003": {role: presence}
+    daylight: 50
+    scenes: {morning: morgenlicht, day: tageslicht, evening: gedimmt, night: nachtlicht}
+  kueche:
+    light: 00000000-0000-4000-8000-000000000004
+    sensors:
+      "0x0000000000000004": {role: motion}
+    daylight: 180
+    scenes: {morning: morgenlicht, day: tageslicht, evening: kochen, night: gedimmt}
+    schedule: {"22:30": warm}

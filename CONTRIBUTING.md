@@ -35,6 +35,25 @@ It follows lights and their Zigbee connectivity through a single hueify watch, b
 
 After changing the YAML models, refresh the checked-in editor schema with `uv run circadia schema > config/circadia.schema.json` in a UTF-8 shell. The tests compare it with the Pydantic schema.
 
+## Dashboard
+
+The standalone simulator uses React, TypeScript, Vite and an aiohttp application
+that calls the same offline simulation as the CLI. From the project root using Node 24,
+run the following commands.
+
+```sh
+npm --prefix dashboard ci
+npm --prefix dashboard test
+npm --prefix dashboard run build
+uv run --locked python -m circadia.dashboard --config config/preview.yaml
+```
+
+Open [localhost:8765](http://localhost:8765) for the built app. For live frontend
+changes, keep the Python service running and use `npm --prefix dashboard run dev`
+in another terminal. Vite proxies `/api` to the local service. The production
+image serves the built files and API together. Check the image with
+`docker compose build dashboard`.
+
 ## Checks
 
 Add tests for behavior changes and run everything before opening a pull request:

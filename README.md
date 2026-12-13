@@ -48,6 +48,32 @@ This replays a hallway visit with simulated lights and a virtual clock. The ligh
 
 ## Preview a day at home
 
+Open the **light simulator** at [localhost:8765](http://localhost:8765) after starting the optional dashboard.
+It runs on its own, without a broker, credentials or hardware.
+
+```sh
+docker compose up -d --build dashboard
+```
+
+Drag the time slider, press play or select a change in **Tagesplan**. Each instant
+compares a fresh visit in every room. Daylight is an independent input. Try 90 lx at
+21:30 with the [four-room example](config/preview.yaml). Only the living room and
+kitchen should light up. Select a room to see why. The images illustrate the mood,
+while the values show the simulated lighting commands. No commands reach real lamps.
+
+Set `CIRCADIA_CONFIG` in `.env` to preview your own plan. With that variable set,
+the dashboard and engine use the same file. Without it, the dashboard uses the
+four-room example and the engine keeps its original default. After editing a plan,
+run `docker compose up -d --force-recreate dashboard` to reload it. To include
+the dashboard when starting the other services, use `docker compose --profile dashboard up -d --build`.
+The dashboard binds to loopback by default and has no authentication.
+
+The simulation uses the first motion detector by address, or a presence sensor
+if the room has no motion detector. Visits start with the lights off. For timeouts,
+overrides and sequences across a visit, use [replay](docs/replay.md).
+
+### From the command line
+
 [The ambient example](config/ambient.yaml) uses named sensors, a different light recipe for each lamp, local sunset, and a movie mode. These commands work offline:
 
 ```sh
