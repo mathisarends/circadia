@@ -1,6 +1,6 @@
 import asyncio
-from collections.abc import Mapping, Set
-from dataclasses import replace
+from collections.abc import Awaitable, Callable, Mapping, Set
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
@@ -53,6 +53,17 @@ class LightUnavailable(Exception):
     """A write could not be confirmed."""
 
 
+@dataclass(frozen=True)
+class Observation:
+    policy: Policy
+    before: State
+    after: State
+    event: Event
+    command: LightCommand | None
+    elapsed: float
+    local: datetime
+
+
 class Engine:
     def __init__(
         self,
@@ -74,6 +85,11 @@ class Engine:
         self._changed_sources: set[str] = set()
         self._changed_adaptation: set[str] = set()
         self._changed_daylight_sensor: set[str] = set()
+        self._observers: dict[str, Callable[[Observation], Awaitable[None]]] = {}
+
+    def observe(self, room: str, record: Callable[[Observation], Awaitable[None]]) -> None:
+        """Enable visit sampling for one room, including activity that repeats a reading."""
+        self._observers[room] = record
 
     def policy(self, room: str) -> Policy:
         return self._policies[room]
@@ -149,6 +165,10 @@ class Engine:
                     state=state,
                 )
                 await self._publisher.publish(room, state)
+            if room in self._observers:
+                await self._observers[room](
+                    Observation(policy, old, state, event, command, now, local)
+                )
 
     async def broadcast(self, event: Event) -> None:
         """Handle an event that concerns every room, such as a tick or a bridge outage."""

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from circadia.calibration import Calibration, calibrate
+from circadia.calibration import Calibration, Review, calibrate, review_history
 from circadia.config import Config, Location, load
 from circadia.onboarding import draft
 from circadia.replay import Visit, plan, replay, simulate
@@ -40,12 +40,8 @@ def main() -> None:
         command.add_argument("room")
     for command in (preview, visit):
         command.add_argument("--date", type=date.fromisoformat, help="local date YYYY-MM-DD")
-    visit.add_argument("--at", type=time.fromisoformat, required=True, help="local time HH:MM")
-    visit.add_argument("--lux", type=float)
-    visit.add_argument("--mode")
-    trigger = visit.add_mutually_exclusive_group(required=True)
-    trigger.add_argument("--motion", action="store_true")
-    trigger.add_argument("--presence", action="store_true")
+    _visit_options(visit)
+
     sim = commands.add_parser(
         "replay", help="play a trace offline with a virtual clock and simulated lights"
     )
@@ -57,6 +53,9 @@ def main() -> None:
         help="virtual start time with UTC offset (default: %(default)s)",
     )
     live = commands.add_parser("run", help="run the service against a real MQTT broker")
+    _learning_options(
+        commands.add_parser("learn", help="review room calibration from visits"), live
+    )
     live.add_argument(
         "--simulate-lights",
         action="store_true",
@@ -70,6 +69,11 @@ def main() -> None:
             _print(_run(discover(include_hue=args.hue)), args.json)
         elif args.command == "init":
             _init(args)
+        elif args.command == "learn":
+            result = review_history(
+                args.config, args.room, args.history_dir, apply=args.apply, reset=args.reset
+            )
+            _print_review(result, args.json)
         elif args.command == "calibrate":
             report = _run(
                 calibrate(
@@ -91,6 +95,38 @@ def main() -> None:
         parser.exit(2, f"circadia: {exc}\n")
     except KeyboardInterrupt:
         pass
+
+
+def _visit_options(visit: argparse.ArgumentParser) -> None:
+    visit.add_argument("--at", type=time.fromisoformat, required=True, help="local time HH:MM")
+    visit.add_argument("--lux", type=float)
+    visit.add_argument("--mode")
+    trigger = visit.add_mutually_exclusive_group(required=True)
+    trigger.add_argument("--motion", action="store_true")
+    trigger.add_argument("--presence", action="store_true")
+
+
+def _learning_options(review: argparse.ArgumentParser, live: argparse.ArgumentParser) -> None:
+    live.add_argument(
+        "--learn",
+        metavar="ROOM",
+        action="append",
+        help="record local visit summaries for this room (repeatable)",
+    )
+    for parser in (review, live):
+        parser.add_argument(
+            "--history-dir",
+            type=Path,
+            default=Path("local/learning"),
+            help="private local directory (default: %(default)s)",
+        )
+    review.add_argument("room")
+    review.add_argument("--json", action="store_true", help="emit structured JSON")
+    action = review.add_mutually_exclusive_group()
+    action.add_argument(
+        "--apply", action="store_true", help="write supported changes to the room plan"
+    )
+    action.add_argument("--reset", action="store_true", help="delete this room's saved visits")
 
 
 def _setup_options(parser: argparse.ArgumentParser) -> None:
@@ -121,6 +157,44 @@ def _calibration_options(parser: argparse.ArgumentParser) -> None:
     source.add_argument("--samples", type=int, default=1, help="distinct live readings (default 1)")
     parser.add_argument("--timeout", type=float, default=60, help="overall wait in seconds")
     parser.add_argument("--apply", action="store_true", help="save the room's daylight rule")
+
+
+def _print_review(report: Review, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(report))
+        return
+    room = report["room"]
+    if report["reset"]:
+        print(f"Deleted saved visits for {room}. The room plan is unchanged.")
+        return
+    print(
+        f"{room}  /  {report['visits']} visits, {report['reliable_visits']} without interruptions"
+    )
+    for reason, count in sorted(report["excluded"].items()):
+        print(f"Skipped for timing      {reason} ({count})")
+    print(
+        f"Daylight                {report['daylight_samples']} entries, "
+        f"{report['light_needed']} lit"
+    )
+    print(f"                        {report['daylight_reason']}")
+    if report["daylight_uncertainty_lux"] is not None:
+        print(f"Boundary uncertainty    {report['daylight_uncertainty_lux']:g} lx")
+    if report["median_contribution_lux"] is not None:
+        print(
+            f"Median lamp difference  {report['median_contribution_lux']:g} lx "
+            f"({report['contribution_samples']} pairs)"
+        )
+    if report["median_visit_seconds"] is not None:
+        print(f"Median visit            {report['median_visit_seconds']:g} s")
+    print(f"Vacancy                 {report['gap_samples']} visits with gaps")
+    print(f"                        {report['vacancy_reason']}")
+    if report["gap_mad_seconds"] is not None:
+        print(f"Median abs. deviation   {report['gap_mad_seconds']:g} s")
+    if report["diff"]:
+        print(report["diff"])
+        print("Saved the room plan." if report["applied"] else "Preview only. Use --apply to save.")
+    else:
+        print("No changes to the room plan.")
 
 
 def _print_calibration(result: Calibration, as_json: bool) -> None:
@@ -200,7 +274,15 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
     elif args.command == "replay":
         _run(replay(config, args.trace, args.start))
     elif args.command == "run":
-        _run(serve(config, args.simulate_lights, config_path=args.config))
+        _run(
+            serve(
+                config,
+                args.simulate_lights,
+                config_path=args.config,
+                learn=args.learn,
+                history_dir=args.history_dir,
+            )
+        )
     else:
         _print(_room_report(config, args), args.json)
 

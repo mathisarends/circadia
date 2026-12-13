@@ -101,6 +101,10 @@ When the daylight in a room reaches the point where you'd like the lights to com
 uv run --env-file .env circadia --config local/rooms.yaml calibrate wohnzimmer
 ```
 
+For [calibration over many visits](docs/configuration.md#learn-from-visits), enable
+`run --learn wohnzimmer` on the live service. Use `learn wohnzimmer` to inspect
+the evidence and preview a YAML diff. Saving changes requires `--apply`.
+
 ### Write a plan by hand
 
 Copy [config/circadia.yaml](config/circadia.yaml) and fill in your sensor addresses and Hue light IDs. A minimal setup:

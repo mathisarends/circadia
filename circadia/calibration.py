@@ -5,6 +5,7 @@ import os
 import stat
 from contextlib import aclosing
 from datetime import UTC, datetime
+from difflib import unified_diff
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import median
@@ -16,6 +17,7 @@ import yaml
 from circadia.adapters.diagnostics import room_reports
 from circadia.config import Config, DaylightRule, MqttSettings, parse_config
 from circadia.domain import Policy
+from circadia.learning import Estimate, estimate
 
 # Converting monotonic time to UTC on each publication can move the same sample slightly.
 _SAME_SAMPLE_SECONDS = 0.1
@@ -29,6 +31,38 @@ class Calibration(TypedDict):
     below_lux: int
     hysteresis_lux: int
     applied: bool
+
+
+class Review(Estimate):
+    diff: str
+    applied: bool
+    reset: bool
+
+
+def review_history(
+    path: Path, room: str, directory: Path, *, apply: bool = False, reset: bool = False
+) -> Review:
+    if apply and reset:
+        raise ValueError("Choose either apply or reset")
+    original = path.read_bytes()
+    config = parse_config(original.decode("utf-8-sig"))
+    report = estimate(config, directory, room, reset=reset)
+    source = original.decode("utf-8")
+    updated = source
+    below, buffer = report["below_lux"], report["hysteresis_lux"]
+    if below is not None and buffer is not None:
+        updated = _daylight_edit(updated, config, room, below, buffer)
+    seconds = report["vacancy_seconds"]
+    if seconds is not None:
+        updated = _vacancy_edit(updated, parse_config(updated), room, seconds)
+    diff = "".join(
+        unified_diff(
+            source.splitlines(True), updated.splitlines(True), fromfile=path.name, tofile=path.name
+        )
+    )
+    if apply and diff:
+        _replace(path, original, updated.encode("utf-8"))
+    return {**report, "diff": diff, "applied": apply and bool(diff), "reset": reset}
 
 
 async def calibrate(
@@ -61,9 +95,8 @@ async def calibrate(
     threshold = int(level) + 1
     buffer = ceil(max(1, level * 0.10, 3 * deviation))
     if apply:
-        await asyncio.to_thread(
-            _apply, path, original, config, room, below=threshold, buffer=buffer
-        )
+        updated = _daylight_edit(original.decode("utf-8"), config, room, threshold, buffer)
+        await asyncio.to_thread(_replace, path, original, updated.encode("utf-8"))
     return {
         "room": room,
         "samples": len(readings),
@@ -123,18 +156,25 @@ def _sample(state: dict[str, Any], max_age_seconds: float) -> tuple[datetime, fl
     return at, lux
 
 
-def _apply(
-    path: Path, original: bytes, config: Config, room: str, *, below: int, buffer: int
-) -> None:
-    if path.is_symlink():
-        raise ValueError("Use the real configuration path for --apply")
+def _vacancy_edit(source: str, config: Config, room: str, seconds: int) -> str:
+    current = config.rooms[room]
+    key = "timeout" if current.timeout is not None else "vacant_after"
+    rooms = {**config.rooms, room: current.model_copy(update={key: seconds})}
+    root = yaml.compose(source, Loader=yaml.SafeLoader)
+    target = _get(_get(root, "rooms"), room)
+    updated = _patch(source, target, {key: f"{seconds}s"})
+    if parse_config(updated) != config.model_copy(update={"rooms": rooms}):
+        raise ValueError("Edit would affect other settings. Apply the preview manually.")
+    return updated
+
+
+def _daylight_edit(source: str, config: Config, room: str, below: int, buffer: int) -> str:
     current = config.rooms[room]
     daylight = current.daylight if current.daylight is not None else config.defaults.daylight
     fields = daylight.model_dump(exclude_unset=True) if isinstance(daylight, DaylightRule) else {}
     fields.update(below_lux=below, hysteresis_lux=buffer)
     rule = DaylightRule.model_validate(fields)
     rooms = {**config.rooms, room: current.model_copy(update={"daylight": rule})}
-    source = original.decode("utf-8")
     root = yaml.compose(source, Loader=yaml.SafeLoader)
     target = _get(_get(root, "rooms"), room)
     existing = _get(target, "daylight")
@@ -145,7 +185,7 @@ def _apply(
         source = _patch(source, target, {"daylight": inline.strip()})
     if parse_config(source) != config.model_copy(update={"rooms": rooms}):
         raise ValueError("Edit would affect other settings. Apply the preview manually.")
-    _replace(path, original, source.encode("utf-8"))
+    return source
 
 
 def _get(node: yaml.Node | None, key: str) -> yaml.Node | None:
@@ -174,6 +214,8 @@ def _patch(source: str, node: yaml.Node | None, updates: dict[str, str]) -> str:
 
 
 def _replace(path: Path, original: bytes, updated: bytes) -> None:
+    if path.is_symlink():
+        raise ValueError("Use the real configuration path for --apply")
     with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
         temp = Path(handle.name)
     try:
