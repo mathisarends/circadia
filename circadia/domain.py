@@ -7,7 +7,8 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Literal
 
-from circadia.lighting import ZoneChoice, ZonePlan, ZoneState
+from circadia.controls import Inputs, Signal
+from circadia.lighting import RoomRules, ZoneChoice, ZoneState
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 LIGHT_RECOVERY_SECONDS = 1
@@ -62,7 +63,7 @@ class Policy:
     modes: tuple[tuple[str, str], ...] = ()
     calendar: Callable[[date], Schedule] | None = None
     lights: tuple[str, ...] = ()
-    zones: ZonePlan = ZonePlan()
+    rules: RoomRules = RoomRules()
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)
@@ -85,6 +86,7 @@ class EventKind(StrEnum):
     PAUSE_AUTOMATIC_SCENES = "pause_automatic_scenes"
     RESUME_AUTOMATIC_SCENES = "resume_automatic_scenes"
     MODE = "mode"
+    CONTEXT = "context"
     TICK = "tick"
 
 
@@ -168,6 +170,11 @@ class ModeEvent:
 
 
 @dataclass(frozen=True)
+class ContextEvent(Signal):
+    kind: Literal[EventKind.CONTEXT] = field(default=EventKind.CONTEXT, init=False)
+
+
+@dataclass(frozen=True)
 class TickEvent:
     """Check scheduled scenes and elapsed deadlines."""
 
@@ -185,6 +192,7 @@ type Event = (
     | PauseAutomaticScenesEvent
     | ResumeAutomaticScenesEvent
     | ModeEvent
+    | ContextEvent
     | TickEvent
 )
 
@@ -247,6 +255,7 @@ class Context:
     lux: float | None = None
     ambient: AmbientReading | None = None
     mode: str | None = None
+    inputs: Inputs = Inputs()
     manual_until: float | None = None
     fading_until: float | None = None
     leaving: bool = False
@@ -310,10 +319,14 @@ def decide(
         active = tuple(h for h in holds if h.until is None or now < h.until)
         if active != holds:
             state = replace(state.with_context(holds=active), schedule_scene_at_last_write=None)
+    if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
+        state = _select_mode(policy, state, event, now)
+    if isinstance(event, (ModeEvent, ContextEvent)):
+        event = TickEvent()
     state, command = _room_decision(policy, state, event, now, local)
-    if policy.zones.rules or state.context.zones != ZoneState():
+    if policy.rules.zones or state.context.zones != ZoneState():
         state = _observe_zones(policy, state, event, now)
-        if isinstance(event, (SensorReportEvent, TickEvent, ModeEvent)):
+        if isinstance(event, (SensorReportEvent, TickEvent)):
             command = _zone_command(policy, state, command, now, local)
     if isinstance(command, ApplyScene) and state.context.holds:
         protected = frozenset(h.light for h in state.context.holds)
@@ -321,6 +334,21 @@ def decide(
         restore = protected & recovery.lights if recovery else frozenset()
         command = replace(command, protected=protected, restore=restore)
     return state, command
+
+
+def _select_mode(policy: Policy, state: State, event: Event, now: float) -> State:
+    if isinstance(event, ModeEvent):
+        return state.with_context(mode=event.mode, inputs=Inputs())
+    inputs = state.context.inputs
+    if state.context.mode and not inputs.winner:
+        # An explicit mode remains in control until cleared.
+        return state
+    signal = event if isinstance(event, ContextEvent) else None
+    if not signal and not inputs.leases:
+        return state
+    inputs = inputs.update(policy.rules.sources, signal, now)
+    winner = inputs.winner
+    return state.with_context(mode=winner.mode if winner else None, inputs=inputs)
 
 
 def _observe_zones(policy: Policy, state: State, event: Event, now: float) -> State:
@@ -337,7 +365,7 @@ def _observe_zones(policy: Policy, state: State, event: Event, now: float) -> St
     ):
         motion = (event.sensor, now + policy.vacancy_timeout_seconds)
     zones = state.context.zones.observe(
-        policy.zones.rules,
+        policy.rules.zones,
         state.readings,
         policy.presence,
         now,
@@ -352,7 +380,7 @@ def _zone_command(
     if not state.occupied or state.context.leaving or _automatic_scenes_paused(state):
         return command
     zones = state.context.zones
-    choices = () if state.context.mode else zones.select(policy.zones, now, local)
+    choices = () if state.context.mode else zones.select(policy.rules, now, local)
     if isinstance(command, ApplyScene):
         return replace(command, zones=choices)
     if (
@@ -376,9 +404,6 @@ def _room_decision(
         state = state.with_context(fading_until=None)
     if state.context.manual_until is not None and now >= state.context.manual_until:
         state = _resume(state)
-    if isinstance(event, ModeEvent):
-        state = state.with_context(mode=event.mode)
-        event = TickEvent()
     if state.context.mode is not None and state.context.mode not in dict(policy.modes):
         state = state.with_context(mode=None)
     scheduled_scene = active_scene(policy, state, local)
@@ -480,7 +505,11 @@ def with_transition(
         return RestoreManual(command.lights, fades.enter_seconds)
     if state.context.recovery is not None or state.applied_scene is None or command.only:
         return replace(command, transition_seconds=fades.enter_seconds)
-    if state.light_on and not state.requested_scene and not isinstance(event, ModeEvent):
+    if (
+        state.light_on
+        and not state.requested_scene
+        and not isinstance(event, (ModeEvent, ContextEvent))
+    ):
         return replace(command, transition_seconds=fades.phase_seconds)
     return replace(command, transition_seconds=fades.enter_seconds)
 
@@ -789,6 +818,8 @@ def _turn_off_vacant_room(state: State) -> Decision:
         or state.turn_off_retry_at is not None
         or state.context.recovery is not None
     )
+    if state.context.inputs.leases:
+        state = state.with_context(inputs=Inputs(), mode=None)
     state = replace(
         state.with_context(manual_until=None, leaving=False, holds=()),
         scene_override=None,

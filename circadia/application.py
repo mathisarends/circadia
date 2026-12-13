@@ -4,10 +4,12 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
+from circadia.controls import Inputs
 from circadia.domain import (
     ApplyScene,
     Event,
     LightCommand,
+    ModeEvent,
     Policy,
     RestoreManual,
     State,
@@ -69,6 +71,7 @@ class Engine:
         self._locks = {room: asyncio.Lock() for room in policies}
         self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
         self._changed_daylight: set[str] = set()
+        self._changed_sources: set[str] = set()
 
     def policy(self, room: str) -> Policy:
         return self._policies[room]
@@ -79,6 +82,8 @@ class Engine:
             current = self._policies[room]
             if current.ambient != candidate.ambient or current.daylight != candidate.daylight:
                 self._changed_daylight.add(room)
+            if current.rules.sources != candidate.rules.sources:
+                self._changed_sources.add(room)
         self._policies = policies
         for pending in self._changed_scenes.values():
             pending.update(changed_scenes)
@@ -103,9 +108,18 @@ class Engine:
             if room in self._changed_daylight:
                 state = recheck_daylight(policy, state)
                 self._changed_daylight.remove(room)
+            if room in self._changed_sources:
+                self._changed_sources.remove(room)
+                mode = None if state.context.inputs.winner else state.context.mode
+                state = state.with_context(inputs=Inputs(), mode=mode)
             state, command = decide(policy, state, event, now, local)
             if command is not None:
-                command = with_transition(command, policy, state, event)
+                trigger = (
+                    ModeEvent(state.context.mode)
+                    if old.context.mode != state.context.mode
+                    else event
+                )
+                command = with_transition(command, policy, state, trigger)
                 state = await self._write_light(room, state, command, now)
             if state != old:
                 self.states[room] = state

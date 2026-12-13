@@ -11,6 +11,7 @@ from circadia.adapters.topics import MqttTopic
 from circadia.application import Delivery
 from circadia.config import Config
 from circadia.domain import (
+    ContextEvent,
     ModeEvent,
     OffRequestedEvent,
     PauseAutomaticScenesEvent,
@@ -52,6 +53,8 @@ class StatePayload(TypedDict):
     manual_override: bool
     reason: str
     mode: str | None
+    mode_source: str | None
+    mode_expires_at: str | None
     manual_until: str | None
     manual_lights: dict[str, _ManualLamp]
     lamp_rules: dict[str, _LampRule]
@@ -68,7 +71,9 @@ class RequestDecoder:
     def __init__(self, config: Config) -> None:
         self._config = config
 
-    def decode(self, topic: str, data: bytes, retained: bool = False) -> list[Delivery]:
+    def decode(
+        self, topic: str, data: bytes, retained: bool = False, *, received_at: float | None = None
+    ) -> list[Delivery]:
         room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)
         if retained or not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
             return []
@@ -78,6 +83,15 @@ class RequestDecoder:
         if room not in self._config.rooms:
             raise ValueError(f"Unknown room {room}")
         request = _IntentRequest.model_validate_json(data)
+        if request.action is _IntentAction.CONTEXT:
+            if request.model_fields_set != {"action", "source", "state"} or not request.source:
+                raise ValueError("A context request needs source and state")
+            spec = self._config.rooms[room].contexts.get(request.source)
+            if not spec or not request.state or request.state not in spec.states:
+                raise ValueError(f"Unknown context source or state in {room}")
+            return [(room, ContextEvent(request.source, request.state, received_at))]
+        if {"state", "source"} & request.model_fields_set:
+            raise ValueError("Unexpected context fields")
         if request.action is _IntentAction.MODE:
             if request.scene is not None or "mode" not in request.model_fields_set:
                 raise ValueError("A mode request needs a mode name or null")
@@ -113,10 +127,16 @@ def state_payload(
     turn_off_retry_at = wall_time(state.turn_off_retry_at)
     paused_until = wall_time(state.automatic_scenes_paused_until)
     ambient = state.context.ambient
+    winner = state.context.inputs.winner
+    source = winner.source if winner else None
+    if state.context.mode and not winner:
+        source = "intent"
     return {
         "reason": reason(policy, state, elapsed),
         "lamp_rules": _lamp_rules(policy, state, elapsed),
         "mode": state.context.mode,
+        "mode_source": source,
+        "mode_expires_at": wall_time(winner.ends_at if winner else None),
         "manual_until": wall_time(state.context.manual_until),
         "manual_lights": {
             hold.light: {
@@ -179,6 +199,7 @@ def _lamp_rules(policy: Policy, state: State, elapsed: float) -> dict[str, _Lamp
 
 
 class _IntentAction(StrEnum):
+    CONTEXT = "context"
     OFF = "off"
     MODE = "mode"
     SCENE = "scene"
@@ -191,3 +212,5 @@ class _IntentRequest(BaseModel):
     action: _IntentAction
     scene: str | None = None
     mode: str | None = None
+    source: str | None = None
+    state: str | None = None

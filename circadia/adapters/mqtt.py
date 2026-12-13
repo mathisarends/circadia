@@ -115,7 +115,9 @@ class MqttGateway:
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
-            events = requests.decode(topic, bytes(message.payload), message.retain)
+            events = requests.decode(
+                topic, bytes(message.payload), message.retain, received_at=self._clock.elapsed()
+            )
         except (ValueError, OverflowError, RecursionError) as exc:
             self._log.record("invalid_payload", "", topic=topic, error=str(exc))
             return

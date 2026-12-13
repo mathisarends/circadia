@@ -9,6 +9,47 @@
       "maximum": 100,
       "type": "number"
     },
+    "ContextSource": {
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Name"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "States",
+          "type": "object"
+        },
+        "priority": {
+          "default": 0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "debounce": {
+          "$ref": "#/$defs/Duration",
+          "default": 0
+        },
+        "ttl": {
+          "$ref": "#/$defs/Seconds"
+        }
+      },
+      "required": [
+        "states",
+        "ttl"
+      ],
+      "title": "ContextSource",
+      "type": "object"
+    },
     "DaylightRule": {
       "additionalProperties": false,
       "properties": {
@@ -516,6 +557,16 @@
             "$ref": "#/$defs/Name"
           },
           "title": "Modes",
+          "type": "object"
+        },
+        "contexts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ContextSource"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Contexts",
           "type": "object"
         },
         "zones": {

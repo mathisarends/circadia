@@ -4,6 +4,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
+from circadia.controls import Source
+
 
 @dataclass(frozen=True)
 class ZoneRule:
@@ -22,8 +24,9 @@ class ZoneRule:
 
 
 @dataclass(frozen=True)
-class ZonePlan:
-    rules: tuple[ZoneRule, ...] = ()
+class RoomRules:
+    zones: tuple[ZoneRule, ...] = ()
+    sources: tuple[Source, ...] = ()
     phase_at: Callable[[time | datetime], str | None] | None = None
 
 
@@ -64,12 +67,12 @@ class ZoneState:
                 occupied[rule.sensors] = previous.get(rule.sensors, now)
         return replace(self, since=tuple(occupied.items()), motion_until=tuple(deadlines.items()))
 
-    def select(self, plan: ZonePlan, now: float, local: time | datetime) -> tuple[ZoneChoice, ...]:
+    def select(self, plan: RoomRules, now: float, local: time | datetime) -> tuple[ZoneChoice, ...]:
         """Rules are compiled in descending priority. Ties are rejected at load time."""
         since = dict(self.since)
         phase = plan.phase_at(local) if plan.phase_at else None
         winners = {}
-        for rule in plan.rules:
+        for rule in plan.zones:
             start = since.get(rule.sensors)
             if start is None or now - start < rule.dwell_seconds:
                 continue

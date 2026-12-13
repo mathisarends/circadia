@@ -22,8 +22,9 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from circadia.controls import Source
 from circadia.domain import Daylight, Policy, Schedule, Transitions, scheduled_at
-from circadia.lighting import ZonePlan, ZoneRule
+from circadia.lighting import RoomRules, ZoneRule
 
 _DEFAULT_TIMEOUT_SECONDS = 120
 _DEFAULT_OVERRIDE_TIMEOUT_SECONDS = 1800
@@ -173,6 +174,19 @@ class Zone(Model):
     rules: dict[Name, LightingRule] = Field(min_length=1)
 
 
+class ContextSource(Model):
+    states: dict[Name, Name | None] = Field(min_length=1)
+    priority: int = Field(default=0, strict=True)
+    debounce: Duration = 0
+    ttl: Seconds
+
+    @model_validator(mode="after")
+    def check_lifetime(self) -> Self:
+        if self.ttl <= self.debounce:
+            raise ValueError("Context ttl must exceed debounce")
+        return self
+
+
 class _WithSchedule(Model):
     schedule: Annotated[dict[WallTime, Name], Field(min_length=1)] | None = None
 
@@ -207,6 +221,7 @@ class Room(_WithSchedule):
     transitions: Fades | None = None
     scenes: Annotated[dict[Name, Name], Field(default_factory=dict)]
     modes: Annotated[dict[Name, Name], Field(default_factory=dict)]
+    contexts: dict[Name, ContextSource] = Field(default_factory=dict)
     zones: dict[Name, Zone] = Field(default_factory=dict)
     replace_schedule: bool = False
 
@@ -349,6 +364,9 @@ class Config(_WithSchedule):
                     f"rooms.{name} needs an existing scene targeting this room: {scene}"
                 )
         self._zone_rules(name, room)
+        for key, source in room.contexts.items():
+            if any(mode and mode not in room.modes for mode in source.states.values()):
+                raise ValueError(f"rooms.{name}.contexts.{key} references unknown mode")
 
     def _zone_rules(self, name: str, room: Room) -> tuple[ZoneRule, ...]:
         if not room.zones:
@@ -430,10 +448,7 @@ class Config(_WithSchedule):
         fixed, calendar = self._calendar(plan)
         return Policy(
             lights=tuple(map(str, self.lights_for(name))),
-            zones=ZonePlan(
-                self._zone_rules(name, room),
-                self._phase_clock() if room.zones and self.phases else None,
-            ),
+            rules=self._room_rules(name, room),
             sensors=frozenset(
                 address for address, sensor in assigned.items() if sensor.role != "daylight"
             ),
@@ -449,6 +464,17 @@ class Config(_WithSchedule):
             modes=tuple(room.modes.items()),
             manual_seconds=None if manual == "until_vacant" else manual,
             transitions=Transitions(fades.enter, fades.leave, fades.phase_change),
+        )
+
+    def _room_rules(self, name: str, room: Room) -> RoomRules:
+        ordered = sorted(room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0]))
+        return RoomRules(
+            zones=self._zone_rules(name, room),
+            sources=tuple(
+                Source(key, tuple(spec.states.items()), spec.debounce, spec.ttl)
+                for key, spec in ordered
+            ),
+            phase_at=self._phase_clock() if room.zones and self.phases else None,
         )
 
     def _calendar(
