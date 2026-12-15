@@ -90,7 +90,7 @@ Start with a single room:
 2. Sit still. With a presence sensor, the light should stay on.
 3. Dim the light in the Hue app. `manual_override` should become `true` in the room's state topic.
 4. Disconnect a presence sensor. The remaining motion detector should still light the room. Wait for fresh clear readings from all presence sensors before expecting automatic shutdown.
-5. In a room with only motion detectors, sit still until the lamps dim. Move and check that the previous light returns, including a lamp you adjusted. Walk back in during the fade-out, then repeat after lights-out without a new lux reading. Both visits should light the room again.
+5. In a room with `transitions: {warn: 15s}`, sit still until the lamps dim. Move and check that the previous light returns, including a lamp you adjusted. Walk back in during the fade-out, then repeat after lights-out without a new lux reading. Both visits should light the room again.
 6. Use `circadia explain <room>` to check the selected scene, mode, last daylight sample and missing sensors. Check that the actual lights match what the service believes. Watch at least one slow transition for false manual changes.
 7. Test a seated person and a second person leaving. Record motion-to-light latency across multiple visits. Aim for 95% of responses within 300 ms, zero unexpected shutoffs, and two weeks without needing a switch. These are acceptance targets for a real installation.
 8. Use the Hue app or remote to turn off all lights during a visit. Check that `explain` reports `manual_off`. Move again and confirm that the lamps stay dark. Leave for longer than `turn_off_after` and return to check that the current scene takes over.

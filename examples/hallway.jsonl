@@ -3,4 +3,4 @@
 {"at":0,"topic":"zigbee2mqtt/hall_pir/availability","payload":{"state":"online"},"retained":true}
 {"at":1,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true,"illuminance":24,"battery":96}}
 {"at":12,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true,"illuminance":26}}
-{"at":57}
+{"at":42}

@@ -207,16 +207,9 @@
           "default": "0s"
         },
         "warn": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Duration"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "How long the lamps stay dimmed before they fade out. Without it 15s in rooms with only motion detectors and 0s in all others."
+          "$ref": "#/$defs/Duration",
+          "default": "0s",
+          "description": "How long the lamps stay dimmed before they fade out."
         }
       },
       "title": "Fades",

@@ -94,7 +94,7 @@ async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
 
 @pytest.mark.parametrize("sensor_stays_online", [True, False])
 async def test_failed_writes_retry_while_sensor_is_online(sensor_stays_online: bool) -> None:
-    config = example("circadia", {"rooms/hallway/transitions": {"warn": "0s"}})
+    config = load(Path("config/circadia.yaml"))
     room = "hallway"
     policy = config.policies()[room]
     sensor = next(iter(policy.sensors))
@@ -171,8 +171,8 @@ async def test_a_new_lamp_gets_the_scene_of_an_occupied_room() -> None:
     await engine.handle("hallway", TickEvent())
     assert lights.commands == [("hallway", ApplyScene("bright"))] * 2
     # Motion starts the countdown of the new configuration over.
-    for clock.seconds in (31, 46):
-        await engine.handle("hallway", TickEvent())
+    clock.seconds = 31
+    await engine.handle("hallway", TickEvent())
     assert lights.commands[-1] == ("hallway", TurnOff())
 
 
@@ -194,8 +194,8 @@ async def test_a_light_still_goes_off_when_its_only_sensor_moves_away() -> None:
     assert state.occupied is None and state.light_on
     assert state.readings == {} and state.context.ambient is None
     await engine.handle("hallway", TickEvent())
-    for clock.seconds in (36, 51):
-        await engine.handle("hallway", TickEvent())
+    clock.seconds = 36
+    await engine.handle("hallway", TickEvent())
     assert lights.commands[-1] == ("hallway", TurnOff())
 
 
