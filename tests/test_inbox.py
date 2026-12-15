@@ -120,7 +120,7 @@ async def test_a_removed_room_finishes_its_write_and_can_come_back() -> None:
         assert lights.commands == [("hallway", ApplyScene("bright"))]
         # The write that was on its way still counts, and the new queue ends the visit.
         assert engine.states["hallway"].applied_scene == "bright"
-        for clock.seconds in (30, 45):
-            inbox.tick()
-            await settle()
+        clock.seconds = 30
+        inbox.tick()
+        await settle()
         assert lights.commands[-1] == ("hallway", TurnOff())

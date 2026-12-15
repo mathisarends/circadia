@@ -23,7 +23,7 @@ flowchart LR
 | A TV, desk or bedtime routine reports a state | An optional room mode lasts until release, expiry or the end of the visit. |
 | Clouds or blinds change the daylight | An independent sensor can gradually adjust brightness and white temperature. |
 | Two people use different parts of a room | Optional rules light the sofa or the table. The room schedule covers the other lamps. |
-| The room is empty | Turns the light off after a timeout. With motion sensors only, the lamps dim first, and any movement brings the light back. |
+| The room is empty | Turns the light off after a timeout. A room can dim the lamps first, so that any movement brings the light back in time. |
 | You change one lamp in Hue | Keeps that lamp as you set it while the other lamps follow the plan. Vacancy or an optional duration releases it. |
 | You switch off the room in Hue | Keeps it dark during the visit. The next visit follows the current plan. |
 | A lamp loses power and Hue reports it back online | Rechecks the room after the lamps settle. A manual choice still has priority. |

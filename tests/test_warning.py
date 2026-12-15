@@ -35,7 +35,8 @@ DOOR = "0x0000000000000001"
 FLOOR = "00000000-0000-4000-8000-000000000001"
 TV = "00000000-0000-4000-8000-000000000002"
 CEILING = "00000000-0000-4000-8000-000000000003"
-# The living room with nothing but its motion detector. Lights-out is due after 300 seconds.
+# The living room with nothing but its motion detector, which nobody notices sitting still.
+# Lights-out is due after 300 seconds.
 MOTION_ONLY: Entries = {
     f"rooms/{ROOM}/sensors/sofa": None,
     f"rooms/{ROOM}/sensors/esstisch": None,
@@ -50,10 +51,15 @@ def virtual_clock(hour: int = 12) -> VirtualClock:
 class Visit:
     """A visit to the living room. Every command is recorded."""
 
-    def __init__(self, entries: Entries | None = None, hour: int = 12) -> None:
+    def __init__(
+        self, entries: Entries | None = None, hour: int = 12, *, warn: str | None = "15s"
+    ) -> None:
         self.clock = virtual_clock(hour)
         self.lamps = RecordingLights()
-        self.config = example("ambient", {**MOTION_ONLY, **(entries or {})})
+        room = {**MOTION_ONLY, **(entries or {})}
+        if warn is not None:
+            room[f"rooms/{ROOM}/transitions/warn"] = warn
+        self.config = example("ambient", room)
         log = JsonLog(self.clock)
         policies = self.config.policies()
         self.engine = Engine(policies, self.clock, self.lamps, NoPublisher(), log)
@@ -184,17 +190,21 @@ async def test_a_faint_scene_only_fades_out() -> None:
     assert await visit.handle(TickEvent(), 300) == [TurnOff(8)]
 
 
+async def test_without_warn_the_lamps_fade_out_at_once() -> None:
+    visit = Visit(warn=None)
+    await visit.begin()
+    assert await visit.handle(TickEvent(), 300) == [TurnOff(8)]
+
+
 @pytest.mark.parametrize(
     ("entries", "seconds"),
     [
-        ({}, {"wohnzimmer": 0, "flur": 15}),
+        ({}, {"wohnzimmer": 0, "flur": 0}),
         ({"defaults/transitions/warn": "20s"}, {"wohnzimmer": 20, "flur": 20}),
-        ({"rooms/flur/transitions/warn": "0s"}, {"wohnzimmer": 0, "flur": 0}),
+        ({"rooms/flur/transitions/warn": "15s"}, {"wohnzimmer": 0, "flur": 15}),
     ],
 )
-def test_only_rooms_without_presence_sensors_warn_by_default(
-    entries: Entries, seconds: dict[str, float]
-) -> None:
+def test_only_rooms_that_set_warn_dim_first(entries: Entries, seconds: dict[str, float]) -> None:
     policies = example("ambient", entries).policies()
     assert {room: p.transitions.warn_seconds for room, p in policies.items()} == seconds
 

@@ -27,7 +27,6 @@ _RESERVED = {
     HANDS_OFF: "leaves the lamps alone",
     _SKIP: "drops an inherited entry",
 }
-_WARN_SECONDS = 15
 _FAINT_BRIGHTNESS = 10
 _COLDEST_MIRED = 1_000_000 / 6500
 _WARMEST_MIRED = 1_000_000 / 2000
@@ -297,15 +296,10 @@ class _Resolver:
         sensors = room.sensors.values()
         contexts = sorted(room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0]))
         source = _daylight_source(room)
-        presence = frozenset(item.zigbee for item in sensors if item.detects == "presence")
-        warn_seconds = room.transitions.warn
-        if warn_seconds is None:
-            # Motion detectors miss somebody who sits still.
-            warn_seconds = 0 if presence else _WARN_SECONDS
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(item.zigbee for item in sensors if item.detects != "daylight"),
-            presence=presence,
+            presence=frozenset(item.zigbee for item in sensors if item.detects == "presence"),
             vacancy_timeout_seconds=room.turn_off_after,
             scene_pause_seconds=room.pause_for,
             daylight=room.dark_below_lux if room.turn_on_when == "dark" else None,
@@ -318,7 +312,7 @@ class _Resolver:
                 room.transitions.enter,
                 room.transitions.leave,
                 room.transitions.phase_change,
-                warn_seconds,
+                room.transitions.warn,
                 frozenset(name for name, recipe in scenes.items() if _is_faint(recipe)),
             ),
             rules=RoomRules(

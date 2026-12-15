@@ -300,23 +300,23 @@ never mixed from two places.
 
 ### Warning before lights-out
 
-Motion detectors miss somebody who reads on the sofa. A room without a presence sensor
-therefore warns before it goes dark. After `turn_off_after`, the lamps dim to 40% of their
-brightness within three seconds and stay there for the rest of `warn`. Then the `leave`
-fade starts.
+Motion detectors miss somebody who reads on the sofa. A room can therefore warn before it
+goes dark. After `turn_off_after`, the lamps dim to 40% of their brightness within three
+seconds and stay there for the rest of `warn`. Then the `leave` fade starts.
 
 Any motion brings back exactly the light from before, including lamps you adjusted by
 hand. So does using the lights or choosing a scene or mode, which also starts
 `turn_off_after` over.
 
 ```yaml
-defaults:
-  transitions: {warn: 15s, leave: 8s}
+rooms:
+  wohnzimmer:
+    transitions: {warn: 15s}
 ```
 
-Without `warn`, rooms that only have motion detectors use `15s` and all others `0s`. Set
-`0s` to switch the warning off. Scenes of at most 10% brightness just fade out, unless you
-adjusted a lamp. The warning never makes a lamp brighter.
+Without `warn`, or with `0s`, the lamps fade out at once. That suits a hallway, which you
+only pass through. Scenes of at most 10% brightness also just fade out, unless you adjusted
+a lamp. The warning never makes a lamp brighter.
 
 ### Use a Hue scene
 

@@ -21,7 +21,6 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
     decide,
 )
-from circadia.lighting import Dim
 from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 EXAMPLE = Path("config/ambient.yaml")
@@ -46,7 +45,7 @@ async def prepared(room: str, clock: VirtualClock, lamps: RecordingLights) -> En
     return engine
 
 
-@pytest.mark.parametrize("return_at", [46, 55])
+@pytest.mark.parametrize("return_at", [31, 40])
 async def test_lamp_lux_never_blocks_a_return_even_mid_fade(return_at: int) -> None:
     room = "flur"
     clock = VirtualClock(datetime(2026, 12, 12, 17, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
@@ -56,15 +55,14 @@ async def test_lamp_lux_never_blocks_a_return_even_mid_fade(return_at: int) -> N
     await engine.handle(room, SensorReportEvent(pir, True, 8))
     clock.seconds = 5
     await engine.handle(room, SensorReportEvent(pir, None, 310))
-    for clock.seconds in (30, 45):
-        await engine.handle(room, TickEvent())
-    assert engine.states[room].context.fading_until == 48
+    clock.seconds = 30
+    await engine.handle(room, TickEvent())
+    assert engine.states[room].context.fading_until == 33
     clock.seconds = return_at
     await engine.handle(room, SensorReportEvent(pir, True))
     assert engine.states[room].context.fading_until is None
     assert lamps.commands == [
         (room, ApplyScene("warm", 0.2)),
-        (room, Dim(0.4, 3)),
         (room, TurnOff(3)),
         (room, ApplyScene("warm", 0.2)),
     ]
