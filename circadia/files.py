@@ -3,9 +3,19 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-from circadia.config import Document, HomeRoom, parse, read_document, read_text, save
+from circadia.config import (
+    Document,
+    HomeRoom,
+    Ids,
+    parse,
+    read_document,
+    read_text,
+    save,
+    unused_ids,
+)
 
 _ORDER = tuple(HomeRoom.model_fields)
+_IDS_ORDER = tuple(Ids.model_fields)
 
 
 class HomeFile:
@@ -20,11 +30,16 @@ class HomeFile:
         document = self._changed
         for place, value in changes.items():
             if value is not None:
-                document = document.with_value(place, value, _ORDER)
+                order = _IDS_ORDER if place[0] == "ids" else _ORDER
+                document = document.with_value(place, value, order)
             elif place in document.lines:
                 document = document.without(place)
         self.config = parse(document.text, self._path.name)
         self._changed = document
+
+    def drop_unused_ids(self) -> None:
+        """Remove the entries under ids that no room names any more."""
+        self.change(dict.fromkeys(unused_ids(self._changed)))
 
     def diff(self) -> str:
         return self._saved.diff(self._changed)

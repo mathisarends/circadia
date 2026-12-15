@@ -132,11 +132,11 @@ async def test_abstain_on_sparse_noisy_and_replaced_hardware(tmp_path: Path) -> 
     assert report["vacancy_seconds"] is None and report["below_lux"] is None
     assert "Inconsistent" in report["vacancy_reason"]
     assert "poorly constrained" in report["daylight_reason"]
-    for entry, identifier in (
-        ("sensors/window/zigbee", WINDOW),
-        ("lamps/reading/hue", READING),
+    for entry, pin, identifier in (
+        ("sensors/window/zigbee", "zigbee", WINDOW),
+        ("lamps/reading/hue", "hue_lamps", READING),
     ):
-        other = {f"rooms/{ROOM}/{entry}": identifier[:-1] + "9"}
+        other = {f"rooms/{ROOM}/{entry}": "spare", f"ids/{pin}/spare": identifier[:-1] + "9"}
         write_example(tmp_path, "adaptive", other)
         assert review_history(path, ROOM, tmp_path)["visits"] == 0
 

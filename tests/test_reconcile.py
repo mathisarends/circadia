@@ -5,6 +5,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -48,7 +49,8 @@ def test_a_new_lamp_and_a_removed_one_are_proposed() -> None:
     data["scenes"] = []
     assert found(compare(data)) == {
         "wohnzimmer.lamps.leselampe": {
-            ("rooms", "wohnzimmer", "lamps", "leselampe"): {"hue": NEW_ID, "tone": "fixed"}
+            ("rooms", "wohnzimmer", "lamps", "leselampe"): {"hue": "Leselampe", "tone": "fixed"},
+            ("ids", "hue_lamps", "Leselampe"): NEW_ID,
         },
         "wohnzimmer.lamps.stehlampe": {("rooms", "wohnzimmer", "lamps", "stehlampe"): None},
         "wohnzimmer.hue_scenes.abendrot": {("rooms", "wohnzimmer", "hue_scenes", "abendrot"): None},
@@ -63,7 +65,7 @@ def test_a_lamp_moves_with_its_hue_room() -> None:
     assert proposal.message == 'Hue has moved the lamp "Stehlampe" here from wohnzimmer.'
     assert proposal.changes == {
         ("rooms", "wohnzimmer", "lamps", "stehlampe"): None,
-        ("rooms", "flur", "lamps", "stehlampe"): {"hue": FLOOR_LAMP},
+        ("rooms", "flur", "lamps", "stehlampe"): {"hue": "Stehlampe"},
     }
 
 
@@ -73,8 +75,10 @@ def test_a_recreated_hue_room_is_recognized_by_its_lamps() -> None:
     data["rooms"][0] = {**data["rooms"][0], "id": NEW_ID, "name": "Stube"}
     data["scenes"][0]["room"] = NEW_ID
     assert old != NEW_ID
-    changes = found(compare(data))["wohnzimmer.hue_room"]
-    assert changes["rooms", "wohnzimmer", "hue_room"] == NEW_ID
+    assert found(compare(data))["wohnzimmer.hue_room"] == {
+        ("rooms", "wohnzimmer", "hue_room"): "Stube",
+        ("ids", "hue_rooms", "Stube"): NEW_ID,
+    }
 
 
 def test_a_sensor_goes_to_the_room_in_its_name_or_to_the_assigned_one() -> None:
@@ -89,9 +93,10 @@ def test_a_sensor_goes_to_the_room_in_its_name_or_to_the_assigned_one() -> None:
     assert found(by_name) == {
         "flur.sensors.garderobe": {
             ("rooms", "flur", "sensors", "garderobe"): {
-                "zigbee": NEW_ADDRESS,
+                "zigbee": "Flur/Garderobe",
                 "detects": "motion",
-            }
+            },
+            ("ids", "zigbee", "Flur/Garderobe"): NEW_ADDRESS,
         }
     }
     [note] = by_name.notes
@@ -99,6 +104,14 @@ def test_a_sensor_goes_to_the_room_in_its_name_or_to_the_assigned_one() -> None:
     assigned = compare(data, "0x00000000000000bb=wohnzimmer")
     assert not assigned.notes
     assert any(key.startswith("wohnzimmer.sensors.") for key in found(assigned))
+
+
+def test_hue_scenes_that_share_a_name_in_their_room_stay_out() -> None:
+    data = inventory()
+    data["scenes"].append({**data["scenes"][0], "hue_scene_id": NEW_ID})
+    assert compare(data) == Comparison(
+        (), ('wohnzimmer: Several Hue scenes are called "Abendrot", so they stay out.',)
+    )
 
 
 @pytest.fixture
@@ -142,14 +155,15 @@ def test_sync_only_writes_what_is_accepted(sync: Inspect, path: Path) -> None:
     assert sync(with_new_lamp()) == {"saved": [], "proposals": proposals, "notes": []}
     assert path.read_text(encoding="utf-8") == before
     assert sync(with_new_lamp(), "--accept", key) == {"saved": [key], "proposals": [], "notes": []}
-    after = path.read_text(encoding="utf-8")
-    position = (
-        before.splitlines().index("      tv: {hue: 00000000-0000-4000-8000-000000000002}") + 1
-    )
-    assert after.splitlines() == [
-        *before.splitlines()[:position],
-        f"      leselampe: {{hue: {NEW_ID}}}",
-        *before.splitlines()[position:],
+    lines = before.splitlines()
+    lamp = lines.index("      tv: {hue: TV}") + 1
+    pin = lines.index("    TV: 00000000-0000-4000-8000-000000000002") + 1
+    assert path.read_text(encoding="utf-8").splitlines() == [
+        *lines[:lamp],
+        "      leselampe: {hue: Leselampe}",
+        *lines[lamp:pin],
+        f"    Leselampe: {NEW_ID}",
+        *lines[pin:],
     ]
     assert sync(with_new_lamp())["proposals"] == []
 
@@ -178,9 +192,10 @@ def test_interactive_sync_asks_about_every_proposal(sync: Inspect, path: Path) -
 def test_sync_refuses_to_remove_a_lamp_that_a_scene_names(
     sync: Inspect, path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    text = path.read_text(encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
     scene = "    scenes: {kino: {stehlampe: {brightness: 5, warmth: 90}}}\n"
-    path.write_text(text + scene, encoding="utf-8", newline="")
+    text = before.replace("      abendrot: Abendrot\n", "      abendrot: Abendrot\n" + scene)
+    path.write_text(text, encoding="utf-8", newline="")
     data = inventory()
     data["lights"] = [light for light in data["lights"] if light["id"] != FLOOR_LAMP]
     with pytest.raises(SystemExit):
@@ -190,7 +205,65 @@ def test_sync_refuses_to_remove_a_lamp_that_a_scene_names(
     with pytest.raises(SystemExit):
         sync(data, "--accept", "typo")
     assert "There is no proposal typo." in json.loads(capsys.readouterr().out)["error"]
-    assert path.read_text(encoding="utf-8") == text + scene
+    assert path.read_text(encoding="utf-8") == text
+
+
+def test_sync_follows_new_names_and_drops_the_old_ones(sync: Inspect, path: Path) -> None:
+    data = inventory()
+    data["lights"][0]["name"] = "Leselampe"
+    data["devices"][0]["name"] = "Wohnzimmer/Tür"
+    data["rooms"][0]["name"] = "Stube"
+    data["scenes"][0]["name"] = "Sonnenuntergang"
+    assert sync(data)["proposals"] == [
+        {"key": "wohnzimmer.name", "message": 'Hue calls this room "Stube".'},
+        {"key": "wohnzimmer.hue_room", "message": 'Hue now calls the room "Wohnzimmer" "Stube".'},
+        {
+            "key": "wohnzimmer.lamps.stehlampe",
+            "message": 'Hue now calls "Stehlampe" "Leselampe".',
+        },
+        {
+            "key": "wohnzimmer.sensors.eingang",
+            "message": 'Zigbee2MQTT now calls "Wohnzimmer/Eingang" "Wohnzimmer/Tür".',
+        },
+    ]
+    sync(data, "--accept", "all")
+    assert sync(data)["proposals"] == []
+    home = load(path).home
+    living = home.rooms["wohnzimmer"]
+    assert str(living.hue_room) == data["rooms"][0]["id"]
+    assert str(living.lamps["stehlampe"].hue) == FLOOR_LAMP
+    assert living.sensors["eingang"].zigbee == DOOR
+    assert str(living.hue_scenes["abendrot"]) == data["scenes"][0]["hue_scene_id"]
+    assert list(home.ids.hue_rooms) == ["Flur", "Stube"]
+    assert list(home.ids.hue_lamps) == ["Flur", "TV", "Leselampe"]
+    assert list(home.ids.hue_scenes) == ["Stube"]
+    assert list(home.ids.hue_scenes["Stube"]) == ["Sonnenuntergang"]
+    assert "Wohnzimmer/Eingang" not in home.ids.zigbee
+    assert "Wohnzimmer/Tür" in home.ids.zigbee
+
+
+def test_a_new_scene_name_is_followed_within_its_room(sync: Inspect, path: Path) -> None:
+    data = inventory()
+    data["scenes"][0]["name"] = "Sonnenuntergang"
+    key = "wohnzimmer.hue_scenes.abendrot"
+    message = 'Hue now calls "Abendrot" "Sonnenuntergang".'
+    assert sync(data)["proposals"] == [{"key": key, "message": message}]
+    sync(data, "--accept", key)
+    assert load(path).home.ids.hue_scenes == {
+        "Wohnzimmer": {"Sonnenuntergang": UUID(data["scenes"][0]["hue_scene_id"])}
+    }
+
+
+def test_sync_drops_the_ids_of_removed_hardware(sync: Inspect, path: Path) -> None:
+    data = inventory()
+    data["lights"] = [light for light in data["lights"] if light["id"] != FLOOR_LAMP]
+    data["rooms"][0]["lights"].remove(FLOOR_LAMP)
+    data["scenes"] = []
+    sync(data, "--accept", "all")
+    text = path.read_text(encoding="utf-8")
+    assert "Stehlampe" not in text and "Abendrot" not in text
+    assert "\n  hue_scenes:" not in text, "The whole list of scenes under ids goes."
+    assert sync(data)["proposals"] == []
 
 
 def test_sync_says_when_a_room_is_no_longer_automated(sync: Inspect, path: Path) -> None:

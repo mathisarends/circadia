@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=circadia.schema.json
-# Example hardware IDs. Replace them, or let circadia init write this file.
+# Example devices. Let circadia init write this file for your home.
 timezone: Europe/Berlin
 location: {latitude: 52.52, longitude: 13.405}
 
@@ -26,18 +26,18 @@ defaults:
 rooms:
   wohnzimmer:
     name: Wohnzimmer
-    hue_room: 00000000-0000-4000-8000-000000000010
+    hue_room: Wohnzimmer
     dark_below_lux: 100
     hysteresis_lux: 15
     lamps:
-      stehlampe: {hue: 00000000-0000-4000-8000-000000000001}
-      tv_licht: {hue: 00000000-0000-4000-8000-000000000002}
-      decke: {hue: 00000000-0000-4000-8000-000000000003}
+      stehlampe: {hue: Wohnzimmer Stehlampe}
+      tv_licht: {hue: Wohnzimmer TV-Licht}
+      decke: {hue: Wohnzimmer Decke}
     sensors:
-      eingang: {zigbee: "0x0000000000000001", detects: motion}
-      sofa: {zigbee: "0x0000000000000002", detects: presence}
-      esstisch: {zigbee: "0x0000000000000003", detects: presence}
-      fenster: {zigbee: "0x0000000000000004", detects: daylight}
+      eingang: {zigbee: wohnzimmer/eingang, detects: motion}
+      sofa: {zigbee: wohnzimmer/sofa, detects: presence}
+      esstisch: {zigbee: wohnzimmer/esstisch, detects: presence}
+      fenster: {zigbee: wohnzimmer/fenster, detects: daylight}
 
     turn_off_after: 5m
     schedule:
@@ -54,15 +54,32 @@ rooms:
 
   flur:
     name: Flur
-    hue_room: 00000000-0000-4000-8000-000000000011
+    hue_room: Flur
     dark_below_lux: 80
     max_age: 2m
     lamps:
-      flurlicht: {hue: 00000000-0000-4000-8000-000000000004}
+      flurlicht: {hue: Flurlicht}
     sensors:
-      tuer: {zigbee: "0x0000000000000005", detects: motion}
+      tuer: {zigbee: flur/tuer, detects: motion}
 
     turn_off_after: 30s
     transitions: {leave: 3s}
     schedule:
       22:00: orientierung
+
+# circadia init and sync keep this list. It ties each name above to its device.
+ids:
+  hue_rooms:
+    Wohnzimmer: 00000000-0000-4000-8000-000000000010
+    Flur: 00000000-0000-4000-8000-000000000011
+  hue_lamps:
+    Wohnzimmer Stehlampe: 00000000-0000-4000-8000-000000000001
+    Wohnzimmer TV-Licht: 00000000-0000-4000-8000-000000000002
+    Wohnzimmer Decke: 00000000-0000-4000-8000-000000000003
+    Flurlicht: 00000000-0000-4000-8000-000000000004
+  zigbee:
+    wohnzimmer/eingang: "0x0000000000000001"
+    wohnzimmer/sofa: "0x0000000000000002"
+    wohnzimmer/esstisch: "0x0000000000000003"
+    wohnzimmer/fenster: "0x0000000000000004"
+    flur/tuer: "0x0000000000000005"

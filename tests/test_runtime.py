@@ -95,7 +95,13 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
         assert 'rooms.study.schedule.06:30: There is no scene "abendrot".' in str(error)
 
         scene = "00000000-0000-4000-8000-00000000002{}"
-        first = {**plan, "rooms/study/hue_scenes": {"abendrot": scene.format(0)}}
+        named = {
+            **plan,
+            "rooms/study/hue_room": "Study",
+            "rooms/study/hue_scenes": {"abendrot": "Abendrot"},
+            "ids/hue_rooms/Study": "00000000-0000-4000-8000-000000000010",
+        }
+        first = {**named, "ids/hue_scenes/Study/Abendrot": scene.format(0)}
         assert await service.reload(first) == ("config_reloaded", None)
         await engine.handle(ROOM, TickEvent())
         assert engine.states[ROOM].manual_override and commands == [ApplyScene("bright")]
@@ -107,7 +113,7 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
         expected = [ApplyScene("bright"), TurnOff(), ApplyScene("abendrot")]
         assert commands == expected
 
-        second = {**plan, "rooms/study/hue_scenes": {"abendrot": scene.format(1)}}
+        second = {**named, "ids/hue_scenes/Study/Abendrot": scene.format(1)}
         assert await service.reload(second) == ("config_reloaded", None)
         assert commands == expected
         await engine.handle(ROOM, TickEvent())
@@ -123,12 +129,17 @@ async def test_rooms_lamps_and_sensors_change_without_a_restart(
     service = Service(write_example(tmp_path, "circadia"), monkeypatch)
     radar = "0x0000000000000009"
     bath = {
-        "lamps": {"mirror": {"hue": "00000000-0000-4000-8000-000000000009"}},
-        "sensors": {"radar": {"zigbee": radar, "detects": "presence"}},
+        "rooms/bath": {
+            "lamps": {"mirror": {"hue": "Bath mirror"}},
+            "sensors": {"radar": {"zigbee": "bath radar", "detects": "presence"}},
+        },
+        "rooms/kitchen": None,
+        "ids/hue_lamps/Bath mirror": "00000000-0000-4000-8000-000000000009",
+        "ids/zigbee/bath radar": radar,
     }
 
     async def drive(engine: Engine) -> None:
-        kind, _ = await service.reload({"rooms/bath": bath, "rooms/kitchen": None})
+        kind, _ = await service.reload(bath)
         assert kind == "config_reloaded"
         assert engine.states.keys() == {"hallway", "study", "bath"}
         await enter(engine, "bath", radar)

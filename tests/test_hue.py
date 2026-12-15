@@ -308,8 +308,12 @@ async def test_native_scene_recall_and_colored_light_feedback(outside_room: bool
     config = example(
         "circadia",
         {
-            "rooms/hallway/lamps/wall": {"hue": second_light},
-            "rooms/hallway/hue_scenes": {"red": scene_id},
+            "rooms/hallway/lamps/wall": {"hue": "Hallway wall"},
+            "rooms/hallway/hue_room": "Hallway",
+            "rooms/hallway/hue_scenes": {"red": "Abendrot"},
+            "ids/hue_rooms/Hallway": "00000000-0000-4000-8000-000000000030",
+            "ids/hue_lamps/Hallway wall": second_light,
+            "ids/hue_scenes/Hallway/Abendrot": scene_id,
         },
     )
     light = lamp_id(config, "hallway", "ceiling")
@@ -417,12 +421,12 @@ async def test_connecting_without_credentials_names_the_variables(
 
 async def test_a_moved_lamp_belongs_to_its_new_room_at_once() -> None:
     config = load(Path("config/circadia.yaml"))
-    ceiling, desk = lamp_id(config, "hallway", "ceiling"), lamp_id(config, "study", "desk")
+    ceiling = lamp_id(config, "hallway", "ceiling")
     moved = example(
         "circadia",
         {
-            "rooms/hallway/lamps/ceiling/hue": desk,
-            "rooms/study/lamps/desk/hue": ceiling,
+            "rooms/hallway/lamps/ceiling/hue": "Study Desk",
+            "rooms/study/lamps/desk/hue": "Hallway Ceiling",
         },
     )
     bridge = FakeBridge()

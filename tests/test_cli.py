@@ -110,6 +110,8 @@ def test_show_prints_the_room_as_it_would_stand_in_the_file(
         "23:00": "orientierung",
     }
     assert shown["turn_off_after"] == "30s" and shown["pause_for"] == "30m"
+    assert shown["lamps"] == {"flurlicht": {"hue": "Flurlicht"}}
+    assert shown["sensors"] == {"tuer": {"zigbee": "flur/tuer", "detects": "motion"}}
     assert shown["transitions"] == {"enter": "200ms", "phase_change": "15m", "leave": "3s"}
     assert shown["scenes"] == {
         "hell": {"brightness": 85, "warmth": 28},
@@ -143,15 +145,18 @@ def test_show_includes_external_modes_daylight_and_hue_scenes(
         tmp_path,
         "adaptive",
         {
-            "rooms/studio/hue_scenes": {"aurora": aurora},
+            "rooms/studio/hue_room": "Studio",
+            "rooms/studio/hue_scenes": {"aurora": "Aurora"},
             "rooms/studio/schedule/night": "aurora",
+            "ids/hue_rooms/Studio": "00000000-0000-4000-8000-000000000010",
+            "ids/hue_scenes/Studio/Aurora": aurora,
         },
     )
     args = ["circadia", "--config", str(path), "show", "studio", "--json"]
     monkeypatch.setattr(sys, "argv", args)
     main()
     shown = json.loads(capsys.readouterr().out)
-    assert shown["scenes"]["aurora"] == {"hue": aurora}
+    assert shown["scenes"]["aurora"] == {"hue": "Aurora"}
     assert shown["contexts"]["computer"] == {
         "states": {"active": "work", "locked": None},
         "priority": 10,

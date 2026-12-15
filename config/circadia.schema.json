@@ -231,16 +231,14 @@
         "hue_room": {
           "anyOf": [
             {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/$defs/HueId"
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Hue room to compare with in circadia sync.",
-          "title": "Hue Room"
+          "description": "The name of the Hue room that circadia sync compares."
         },
         "spots": {
           "default": [],
@@ -317,10 +315,9 @@
         },
         "hue_scenes": {
           "additionalProperties": {
-            "format": "uuid",
-            "type": "string"
+            "$ref": "#/$defs/HueId"
           },
-          "description": "Hue scenes that this room can use by name.",
+          "description": "Scenes of the Hue room by their name in Hue, for schedules and modes.",
           "propertyNames": {
             "$ref": "#/$defs/Name"
           },
@@ -428,6 +425,68 @@
       "title": "HomeRoom",
       "type": "object"
     },
+    "HueId": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "Ids": {
+      "additionalProperties": false,
+      "description": "Which device each name stands for. circadia init and sync keep this list.",
+      "properties": {
+        "hue_rooms": {
+          "additionalProperties": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Hue Rooms",
+          "type": "object"
+        },
+        "hue_lamps": {
+          "additionalProperties": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Hue Lamps",
+          "type": "object"
+        },
+        "hue_scenes": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/$defs/Label"
+            },
+            "type": "object"
+          },
+          "description": "The scenes of each Hue room.",
+          "propertyNames": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Hue Scenes",
+          "type": "object"
+        },
+        "zigbee": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Address"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Zigbee",
+          "type": "object"
+        }
+      },
+      "title": "Ids",
+      "type": "object"
+    },
     "Ignored": {
       "additionalProperties": false,
       "description": "Hardware that circadia sync no longer proposes.",
@@ -460,14 +519,16 @@
       "title": "Ignored",
       "type": "object"
     },
+    "Label": {
+      "minLength": 1,
+      "type": "string"
+    },
     "Lamp": {
       "additionalProperties": false,
       "properties": {
         "hue": {
-          "description": "Hue light ID.",
-          "format": "uuid",
-          "title": "Hue",
-          "type": "string"
+          "$ref": "#/$defs/HueId",
+          "description": "The name of the lamp in Hue."
         },
         "spot": {
           "anyOf": [
@@ -633,8 +694,8 @@
       "additionalProperties": false,
       "properties": {
         "zigbee": {
-          "$ref": "#/$defs/Address",
-          "description": "IEEE address, in quotes."
+          "$ref": "#/$defs/ZigbeeId",
+          "description": "The name of the device in Zigbee2MQTT."
         },
         "detects": {
           "description": "A daylight sensor must not see the lamps of its room.",
@@ -711,6 +772,10 @@
     "Wait": {
       "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
       "type": "string"
+    },
+    "ZigbeeId": {
+      "minLength": 1,
+      "type": "string"
     }
   },
   "additionalProperties": false,
@@ -777,6 +842,10 @@
       },
       "title": "Ignored",
       "type": "object"
+    },
+    "ids": {
+      "$ref": "#/$defs/Ids",
+      "description": "The ID of each name in this file."
     }
   },
   "required": [

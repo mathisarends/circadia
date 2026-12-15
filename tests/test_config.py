@@ -36,14 +36,28 @@ def test_the_checked_in_schema_matches_the_models() -> None:
         ({f"{LIVING}/sensors/sofa/detects": "presense"}, 'Did you mean "presence"?'),
         ({f"{LIVING}/sensors/sofa/detects": "daylight"}, "Name one of them in daylight_from"),
         ({f"{LIVING}/sensors/sofa/zigbee": 5}, "sofa.zigbee: Write the IEEE address in quotes"),
-        ({f"{LIVING}/lamps/decke/hue": "abc"}, "decke.hue: Use the ID that circadia discover"),
+        (
+            {f"{LIVING}/lamps/decke/hue": "Wohnzimmer Deke"},
+            'decke.hue: There is no lamp "Wohnzimmer Deke" under ids. circadia sync adds new ones.',
+        ),
+        ({f"{LIVING}/lamps/decke/hue": HUE_ID}, "decke.hue: Write the name that Hue shows. Its ID"),
+        (
+            {f"{LIVING}/sensors/sofa/zigbee": "0x0000000000000009"},
+            "sofa.zigbee: Write the name that Zigbee2MQTT shows.",
+        ),
+        ({"rooms/flur/hue_room": "Flr"}, 'There is no Hue room "Flr" under ids. circadia sync'),
+        ({"rooms/flur/hue_room": None, "rooms/flur/hue_scenes": {"a": "A"}}, "Name the Hue room"),
+        ({"ids/hue_lamps/Flurlicht": "abc"}, "ids.hue_lamps.Flurlicht: Use the ID that circadia"),
         ({f"{LIVING}/lamps/decke/spot": "tisch"}, '"tisch" is missing in the spots'),
         ({f"{LIVING}/max_age": 300}, "max_age: Write a duration with its unit"),
         ({f"{LIVING}/dark_below_lux": -1}, "dark_below_lux: Use a light level of 0 lux or more."),
-        ({f"{LIVING}/hue_scenes": {"hell": HUE_ID}}, "There already is a scene hell"),
         (
-            {f"{LIVING}/lamps/decke/hue": "00000000-0000-4000-8000-000000000004"},
-            "rooms.flur.lamps.flurlicht: rooms.wohnzimmer.lamps.decke already uses this ID.",
+            {f"{LIVING}/hue_scenes": {"hell": "Hell"}, "ids/hue_scenes/Wohnzimmer/Hell": HUE_ID},
+            "There already is a scene hell",
+        ),
+        (
+            {f"{LIVING}/lamps/decke/hue": "Flurlicht"},
+            "rooms.flur.lamps.flurlicht: rooms.wohnzimmer.lamps.decke already uses this device.",
         ),
     ],
 )
@@ -158,10 +172,8 @@ def test_rooms_inherit_level_by_level_but_a_light_stays_one_value() -> None:
             f"{LIVING}/scenes/kino/decke": {"brightness": 0},
             f"{LIVING}/bright_above_lux": 300,
             "rooms/flur/bright_above_lux": 200,
-            "rooms/flur/sensors/fenster": {
-                "zigbee": "0x0000000000000006",
-                "detects": "daylight",
-            },
+            "rooms/flur/sensors/fenster": {"zigbee": "Flurfenster", "detects": "daylight"},
+            "ids/zigbee/Flurfenster": "0x0000000000000006",
         },
     )
     hallway, living = config.rooms["flur"], config.rooms["wohnzimmer"]

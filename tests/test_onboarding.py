@@ -62,23 +62,42 @@ def test_init_review_and_exclusive_output(
     assert path.read_text(encoding="utf-8") == result["yaml"]
 
 
-def test_unmatched_and_duplicate_names_need_explicit_room_assignment() -> None:
+def test_unmatched_names_need_explicit_room_assignment() -> None:
     data = inventory()
-    data["rooms"][1]["name"] = "Wohnzimmer"
-    data["lights"][1]["name"] = "Stehlampe"
+    data["rooms"][0]["name"] = "Stube"
+    data["rooms"][1]["name"] = "Diele"
     with pytest.raises(ValueError, match="No usable rooms"):
         draft(data, "UTC", [])
-    assignments = ["0x0000000000000001=wohnzimmer", "0x0000000000000004=wohnzimmer_2"]
+    assignments = ["0x0000000000000001=stube", "0x0000000000000004=diele"]
     result = draft(data, "UTC", assignments)
     config = parse(result.text)
     assert config.timezone == "UTC"
-    assert list(config.home.rooms["wohnzimmer"].lamps) == ["stehlampe", "stehlampe_2"]
-    assert list(config.home.rooms["wohnzimmer_2"].sensors) == ["tuer"]
+    assert list(config.home.rooms["diele"].sensors) == ["tuer"]
     assert len([note for note in result.warnings if "has no room" in note]) == 2
     with pytest.raises(ValueError, match="Not a new sensor: typo"):
-        draft(data, "UTC", ["typo=wohnzimmer"])
+        draft(data, "UTC", ["typo=stube"])
     with pytest.raises(ValueError, match="Available rooms"):
         draft(data, "UTC", ["0x0000000000000001=missing"])
+
+
+def test_lamps_that_share_a_name_in_hue_add_their_room() -> None:
+    data = inventory()
+    for light in data["lights"]:
+        light["name"] = "Lampe"
+    config = parse(draft(data, "UTC", []).text)
+    assert list(config.home.rooms["wohnzimmer"].lamps) == ["lampe", "lampe_2"]
+    assert {name: str(light) for name, light in config.home.ids.hue_lamps.items()} == {
+        "Lampe (Flur)": data["lights"][2]["id"],
+        "Lampe (Wohnzimmer)": data["lights"][0]["id"],
+        "Lampe (Wohnzimmer) 2": data["lights"][1]["id"],
+    }
+
+
+def test_hue_rooms_that_share_a_name_stay_out() -> None:
+    data = inventory()
+    data["rooms"][1]["name"] = "Wohnzimmer"
+    with pytest.raises(ValueError, match='Several Hue rooms are called "Wohnzimmer"'):
+        draft(data, "UTC", [])
 
 
 def test_partial_import_never_guesses_cross_room_scene_or_lights() -> None:

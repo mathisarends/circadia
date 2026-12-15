@@ -193,10 +193,12 @@ async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
         "circadia",
         {
             "rooms/bath": {
-                "lamps": {"mirror": {"hue": "00000000-0000-4000-8000-000000000009"}},
-                "sensors": {"door": {"zigbee": "0x0000000000000009", "detects": "motion"}},
+                "lamps": {"mirror": {"hue": "Bath mirror"}},
+                "sensors": {"door": {"zigbee": "bath door", "detects": "motion"}},
             },
             "rooms/study": None,
+            "ids/hue_lamps/Bath mirror": "00000000-0000-4000-8000-000000000009",
+            "ids/zigbee/bath door": "0x0000000000000009",
         },
     )
     try:

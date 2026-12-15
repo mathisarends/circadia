@@ -207,7 +207,7 @@ async def test_older_presence_cannot_reverse_a_newer_report(
     fake.add_device(
         "desk", ieee=DESK, exposes=[binary("presence"), numeric("illuminance"), numeric("battery")]
     )
-    chair = {"zigbee": DESK, "detects": "presence"}
+    chair = {"zigbee": "study/chair", "detects": "presence"}
     if field is not None:
         chair["field"] = field
     config = example("circadia", {"rooms/study/sensors/chair": chair})
@@ -575,7 +575,7 @@ async def test_a_sensor_reports_to_its_new_room_without_a_reconnect(fake: FakeZ2
     moved = example(
         "circadia",
         {
-            "rooms/hallway/sensors/door": {"zigbee": KITCHEN, "detects": "presence"},
+            "rooms/hallway/sensors/door": {"zigbee": "kitchen/radar", "detects": "presence"},
             "rooms/kitchen/sensors/radar": _pir(),
         },
     )
@@ -616,7 +616,7 @@ async def test_a_new_configuration_waits_for_the_end_of_an_outage(fake: FakeZ2M)
 
 def _pir(**fields: str | None) -> dict[str, object]:
     chosen = {name: value for name, value in fields.items() if value is not None}
-    return {"zigbee": PIR, "detects": "motion", **chosen}
+    return {"zigbee": "hallway/door", "detects": "motion", **chosen}
 
 
 def _is_report(delivery: tuple[str, Event]) -> bool:

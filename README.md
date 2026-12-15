@@ -125,11 +125,17 @@ rooms:
     name: Hallway
     dark_below_lux: 80          # circadia calibrate measures this for you
     lamps:
-      ceiling: {hue: 00000000-0000-4000-8000-000000000001}
+      ceiling: {hue: Hallway Ceiling}          # the name in the Hue app
     sensors:
-      door: {zigbee: "0x0000000000000001", detects: motion}
+      door: {zigbee: hallway/door, detects: motion}   # the name in Zigbee2MQTT
 
     turn_off_after: 30s
+
+ids:                            # circadia init and sync keep this list
+  hue_lamps:
+    Hallway Ceiling: 00000000-0000-4000-8000-000000000001
+  zigbee:
+    hallway/door: "0x0000000000000001"
 ```
 
 Already have Hue rooms and paired Zigbee sensors? Let Circadia write this file. Set

@@ -14,6 +14,7 @@ from astral.sun import sunrise, sunset
 from circadia.config.behavior import AdaptiveRange, Light, Rule
 from circadia.config.documents import Document, read_document
 from circadia.config.home import Home, HomeRoom, Location, Sensor
+from circadia.config.names import look_up
 from circadia.config.problems import ConfigError, Place, Problem, dotted, suggest, validate
 from circadia.config.types import is_clock
 from circadia.controls import AdaptivePlan, Bounds, Source
@@ -119,7 +120,9 @@ def read_text(path: Path) -> str:
 
 def parse(text: str, file: str = "circadia.yaml") -> Config:
     document = read_document(file, text)
-    home, problems = validate(Home, document)
+    named, problems = look_up(document)
+    home, layout = validate(Home, named)
+    problems.extend(layout)
     if home is None:
         raise ConfigError(problems)
     return _Resolver(home, _Mistakes(document, problems)).resolve()
@@ -181,7 +184,7 @@ class _Resolver:
     def _claim(self, owners: dict[object, str], device: object, place: Place) -> None:
         owner = owners.setdefault(device, dotted(place))
         if owner != dotted(place):
-            self._mistakes.add(place, f"{owner} already uses this ID.")
+            self._mistakes.add(place, f"{owner} already uses this device.")
 
     def _check_spot(self, room: HomeRoom, place: Place, spot: str | None) -> None:
         if spot is not None and spot not in room.spots:

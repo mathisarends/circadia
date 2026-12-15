@@ -3,6 +3,8 @@
 from collections.abc import Mapping
 from datetime import date
 
+from pydantic import BaseModel
+
 from circadia.config import AdaptiveRange, Config, Context, Light, duration
 
 
@@ -43,13 +45,9 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
             }
             for rule, zone in zip(settings.rules, policy.rules.zones, strict=True)
         ],
-        "lamps": {
-            key: lamp.model_dump(mode="json", exclude_none=True)
-            for key, lamp in settings.lamps.items()
-        },
+        "lamps": {key: _named(config, lamp, "hue") for key, lamp in settings.lamps.items()},
         "sensors": {
-            key: sensor.model_dump(mode="json", exclude_none=True)
-            for key, sensor in settings.sensors.items()
+            key: _named(config, sensor, "zigbee") for key, sensor in settings.sensors.items()
         },
         "scenes": {scene: _scene(config, name, scene) for scene in room.scenes if scene in used},
     }
@@ -75,11 +73,21 @@ def _range(limits: AdaptiveRange) -> dict[str, object]:
 def _scene(config: Config, room: str, scene: str) -> Mapping[str, object]:
     settings = config.rooms[room].settings
     if scene in settings.hue_scenes:
-        return {"hue": str(settings.hue_scenes[scene])}
+        return {"hue": _name(config, settings.hue_scenes[scene])}
     if scene in config.home.scenes:
         return _light(config.home.scenes[scene])
     lights = settings.scenes.get(scene, {})
     return {key: _light(lights.get(key, Light(brightness=0))) for key in settings.lamps}
+
+
+def _named(config: Config, device: BaseModel, key: str) -> dict[str, object]:
+    """A lamp or sensor as the file writes it, with its name instead of its ID."""
+    entry = device.model_dump(mode="json", exclude_none=True)
+    return {**entry, key: _name(config, entry[key])}
+
+
+def _name(config: Config, identifier: object) -> str:
+    return config.home.ids.names().get(str(identifier), str(identifier))
 
 
 def _light(light: Light) -> dict[str, object]:

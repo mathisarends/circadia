@@ -156,8 +156,13 @@ async def test_a_new_lamp_gets_the_scene_of_an_occupied_room() -> None:
     await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("hallway", SensorAvailabilityEvent(PIR, online=True))
     await engine.handle("hallway", SensorReportEvent(PIR, True))
-    lamp = {"hue": "00000000-0000-4000-8000-000000000009"}
-    lit = example("circadia", {"rooms/hallway/lamps/wall": lamp})
+    lit = example(
+        "circadia",
+        {
+            "rooms/hallway/lamps/wall": {"hue": "Hallway wall"},
+            "ids/hue_lamps/Hallway wall": "00000000-0000-4000-8000-000000000009",
+        },
+    )
     engine.update_policies(lit.policies(), changed_scenes={"hallway": {"bright"}})
     clock.seconds = 1
     await engine.handle("hallway", TickEvent())
@@ -177,7 +182,10 @@ async def test_a_light_still_goes_off_when_its_only_sensor_moves_away() -> None:
     await engine.handle("hallway", SensorAvailabilityEvent(PIR, online=True))
     await engine.handle("hallway", SensorReportEvent(PIR, True, 20))
     replacement = "0x0000000000000009"
-    swapped = example("circadia", {"rooms/hallway/sensors/door/zigbee": replacement})
+    swapped = example(
+        "circadia",
+        {"rooms/hallway/sensors/door/zigbee": "spare", "ids/zigbee/spare": replacement},
+    )
     engine.update_policies(swapped.policies(), changed_scenes={})
     clock.seconds = 5
     await engine.handle("hallway", SensorAvailabilityEvent(replacement, online=True))

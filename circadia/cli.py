@@ -309,6 +309,7 @@ def _sync(args: argparse.Namespace) -> None:
         changes.update(known[key].ignoring)
     known_hints = {(hint.place, hint.message) for hint in file.config.hints}
     file.change(changes)
+    file.drop_unused_ids()
     file.save()
     consequences = [
         f"{hint.path}: {hint.message}"
