@@ -14,7 +14,7 @@ defaults:
     06:30: bright
     18:30: warm
     23:00: dim
-  vacant_after: 2m
+  turn_off_after: 2m
 
 rooms:
   hallway:
@@ -24,7 +24,7 @@ rooms:
       ceiling: {hue: 00000000-0000-4000-8000-000000000001}
     sensors:
       door: {zigbee: "0x0000000000000001", detects: motion}
-    vacant_after: 30s
+    turn_off_after: 30s
 
   study:
     name: Study

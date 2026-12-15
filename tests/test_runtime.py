@@ -80,7 +80,7 @@ async def enter(engine: Engine, room: str, sensor: str) -> None:
 async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    short = {"rooms/study/vacant_after": "30s"}
+    short = {"rooms/study/turn_off_after": "30s"}
     service = Service(write_example(tmp_path, "circadia", short), monkeypatch)
     commands = service.commands
 

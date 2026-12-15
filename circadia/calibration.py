@@ -46,8 +46,8 @@ def review_history(
     if below is not None and buffer is not None:
         file.change(_daylight(file, room, below, buffer))
     seconds = report["vacancy_seconds"]
-    if seconds is not None and seconds != file.config.rooms[room].settings.vacant_after:
-        file.change({("rooms", room, "vacant_after"): f"{seconds}s"})
+    if seconds is not None and seconds != file.config.rooms[room].settings.turn_off_after:
+        file.change({("rooms", room, "turn_off_after"): f"{seconds}s"})
     diff = file.diff()
     if apply and diff:
         file.save()

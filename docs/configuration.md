@@ -23,7 +23,7 @@ rooms:
     sensors:
       door: {zigbee: "0x0000000000000001", detects: motion}
 
-    vacant_after: 30s
+    turn_off_after: 30s
 ```
 
 A room first says what is in it, then how it behaves.
@@ -240,7 +240,7 @@ A room inherits every setting below that it doesn't write itself, level by level
 
 ```yaml
 defaults:
-  vacant_after: 2m
+  turn_off_after: 2m
   transitions: {enter: 200ms, phase_change: 15m, leave: 8s}
 rooms:
   flur:
@@ -254,9 +254,9 @@ never mixed from two places.
 | --- | --- | --- |
 | `schedule` | | A scene per phase or time. |
 | `turn_on_when` | `dark` | `dark` compares the daylight with `dark_below_lux`. `always` ignores it. |
-| `vacant_after` | `2m` | Time until lights-out. Starts after the last motion, or once all presence sensors report clear. |
+| `turn_off_after` | `2m` | Time until lights-out. Starts after the last motion, or once all presence sensors report clear. |
 | `transitions` | `0s` each | Fades for `enter`, `phase_change` and `leave`. Commands are sent at once, the bridge performs the fade. |
-| `manual_override` | `until_vacant` | How long a [manual change](#manual-control-and-wall-switches) lasts. A duration also limits it while someone is there. |
+| `manual_override` | `until_empty` | How long a [manual change](#manual-control-and-wall-switches) lasts. A duration also limits it while someone is there. |
 | `pause_for` | `30m` | How long the MQTT action `set_override` pauses the schedule. Also the least time that light chosen for an empty room stays on. |
 | `modes` | | A scene per mode, see below. |
 | `contexts` | | [Devices that select a mode](#external-modes). |
@@ -389,7 +389,7 @@ alone. With a scene for all rooms it sets the lamps at its own spot.
 The room's normal occupancy and daylight checks still govern entry. Any active
 detector at the spot starts the timer for `after` (default zero). Repeated reports
 preserve the start time while the spot remains occupied. A motion detector counts
-until it reports clear or `vacant_after` passes since its last motion. For someone
+until it reports clear or `turn_off_after` passes since its last motion. For someone
 sitting still, use a presence sensor. The last person leaving starts the usual room
 countdown without flashing back to the schedule. Omit `phases` for all times. They
 follow the shared phases, even when a room has its own schedule.
@@ -407,7 +407,7 @@ can never win.
 
 ## Manual control and wall switches
 
-The default is `manual_override: until_vacant`. Turn up the reading lamp in
+The default is `manual_override: until_empty`. Turn up the reading lamp in
 Hue and only that lamp keeps your choice. The other lamps follow phase and
 mode changes. A timed override counts separately from each lamp's last change.
 For a native Hue scene that would touch a protected lamp, Circadia sends the
@@ -422,13 +422,13 @@ during a deliberate room choice keeps room control manual. Send
 `{"action":"clear_override"}` to the [room intent topic](mqtt.md) to release
 all choices early. Use `explain` to inspect the lamps and release conditions.
 
-With `vacant_after: 5m`, all presence sensors must report clear and the room
+With `turn_off_after: 5m`, all presence sensors must report clear and the room
 must remain empty for five minutes. Returning during those five minutes keeps
 the override. With motion detectors alone, the timer runs from the last
 motion. Once the visit ends, the next entry uses the current mode or phase
 and the daylight rule. A room-specific `manual_override: 30m` would also
 expire the choice after 30 minutes while occupied, including a manual off.
-Keep `until_vacant` for rooms where an off choice must last the whole visit.
+Keep `until_empty` for rooms where an off choice must last the whole visit.
 
 A conventional wall switch can remove power. Circadia cannot reach an
 unpowered bulb. It tracks Zigbee connectivity through the Hue Bridge and
@@ -516,7 +516,7 @@ uv run --env-file .env circadia --config local/home/circadia.yaml run --learn wo
 
 In another terminal, inspect the sample counts, uncertainty, reasons for
 abstaining and the proposed changes. Only `--apply` writes the light levels and
-`vacant_after` of the room. It recomputes the estimate from the visits available
+`turn_off_after` of the room. It recomputes the estimate from the visits available
 at that moment and uses the same validation, concurrent-edit check and atomic
 replacement as one-time calibration. Keep a backup. A reset deletes observations
 for the named room and leaves the YAML file intact.

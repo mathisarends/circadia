@@ -41,7 +41,7 @@ rooms:
       decke: {hue: 00000000-0000-4000-8000-000000000002}
     sensors:
       tuer: {zigbee: "0x0000000000000002", detects: motion}
-    vacant_after: 30s
+    turn_off_after: 30s
     schedule:
       morning: warm
       evening: warm

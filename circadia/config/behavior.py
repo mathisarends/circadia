@@ -102,10 +102,13 @@ class Behavior(Model):
     turn_on_when: Literal["dark", "always"] = Field(
         default="dark", description="dark compares the daylight with dark_below_lux."
     )
-    vacant_after: Wait = 120
+    turn_off_after: Wait = Field(
+        default=120,
+        description="Lights-out after the last motion, or after all presence sensors report clear.",
+    )
     transitions: Fades = Fades()
     manual_override: Release = Field(
-        default="until_vacant", description="How long a manual change of the lamps lasts."
+        default="until_empty", description="How long a manual change of the lamps lasts."
     )
     pause_for: Wait = Field(
         default=1800, description="How long the MQTT action set_override pauses the schedule."

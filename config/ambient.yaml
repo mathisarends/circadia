@@ -20,7 +20,7 @@ defaults:
     day: hell
     evening: warm
     night: orientierung
-  vacant_after: 2m
+  turn_off_after: 2m
   transitions: {enter: 200ms, phase_change: 15m, leave: 8s}
 
 rooms:
@@ -39,7 +39,7 @@ rooms:
       esstisch: {zigbee: "0x0000000000000003", detects: presence}
       fenster: {zigbee: "0x0000000000000004", detects: daylight}
 
-    vacant_after: 5m
+    turn_off_after: 5m
     schedule:
       evening: abendrot
     modes:
@@ -62,7 +62,7 @@ rooms:
     sensors:
       tuer: {zigbee: "0x0000000000000005", detects: motion}
 
-    vacant_after: 30s
+    turn_off_after: 30s
     transitions: {leave: 3s}
     schedule:
       22:00: orientierung

@@ -55,10 +55,10 @@ type Wait = Annotated[
     WithJsonSchema({"type": "string", "pattern": _DURATION}),
 ]
 type Release = Annotated[
-    float | Literal["until_vacant"],
+    float | Literal["until_empty"],
     BeforeValidator(_release),
     WithJsonSchema(
-        {"anyOf": [{"const": "until_vacant"}, {"type": "string", "pattern": _DURATION}]}
+        {"anyOf": [{"const": "until_empty"}, {"type": "string", "pattern": _DURATION}]}
     ),
 ]
 type ScheduleKey = Annotated[
@@ -152,9 +152,9 @@ def _positive_seconds(value: object) -> float:
 
 
 def _release(value: object) -> object:
-    if value == "until_vacant":
+    if value == "until_empty":
         return value
     try:
         return _positive_seconds(value)
     except PydanticCustomError:
-        raise advise("Use until_vacant or a duration such as 2h.") from None
+        raise advise("Use until_empty or a duration such as 2h.") from None

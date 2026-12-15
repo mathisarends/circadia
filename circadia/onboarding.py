@@ -29,7 +29,7 @@ defaults:
     evening: cosy
     night: dim
   turn_on_when: dark
-  vacant_after: 2m
+  turn_off_after: 2m
   transitions: {{enter: 200ms, phase_change: 15m, leave: 8s}}
 
 # circadia sync compares the rooms with Hue and Zigbee2MQTT.

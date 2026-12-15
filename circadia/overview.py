@@ -21,7 +21,7 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
         "turn_on_when": settings.turn_on_when,
         "dark_below_lux": settings.dark_below_lux,
         "hysteresis_lux": settings.hysteresis_lux,
-        "vacant_after": duration(settings.vacant_after),
+        "turn_off_after": duration(settings.turn_off_after),
         "transitions": {
             "enter": duration(settings.transitions.enter),
             "phase_change": duration(settings.transitions.phase_change),

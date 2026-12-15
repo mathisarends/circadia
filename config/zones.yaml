@@ -26,7 +26,7 @@ rooms:
       sofa: {zigbee: "0x0000000000000002", detects: presence, spot: sofa}
       esstisch: {zigbee: "0x0000000000000003", detects: presence, spot: esstisch}
 
-    vacant_after: 30s
+    turn_off_after: 30s
     transitions: {enter: 500ms, phase_change: 5m, leave: 3s}
     schedule:
       day: hell

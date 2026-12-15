@@ -84,16 +84,17 @@
           "title": "Turn On When",
           "type": "string"
         },
-        "vacant_after": {
+        "turn_off_after": {
           "$ref": "#/$defs/Wait",
-          "default": "2m"
+          "default": "2m",
+          "description": "Lights-out after the last motion, or after all presence sensors report clear."
         },
         "transitions": {
           "$ref": "#/$defs/Fades"
         },
         "manual_override": {
           "$ref": "#/$defs/Release",
-          "default": "until_vacant",
+          "default": "until_empty",
           "description": "How long a manual change of the lamps lasts."
         },
         "pause_for": {
@@ -347,16 +348,17 @@
           "title": "Turn On When",
           "type": "string"
         },
-        "vacant_after": {
+        "turn_off_after": {
           "$ref": "#/$defs/Wait",
-          "default": "2m"
+          "default": "2m",
+          "description": "Lights-out after the last motion, or after all presence sensors report clear."
         },
         "transitions": {
           "$ref": "#/$defs/Fades"
         },
         "manual_override": {
           "$ref": "#/$defs/Release",
-          "default": "until_vacant",
+          "default": "until_empty",
           "description": "How long a manual change of the lamps lasts."
         },
         "pause_for": {
@@ -582,7 +584,7 @@
     "Release": {
       "anyOf": [
         {
-          "const": "until_vacant"
+          "const": "until_empty"
         },
         {
           "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",

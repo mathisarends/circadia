@@ -296,14 +296,14 @@ class _Resolver:
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(item.zigbee for item in sensors if item.detects != "daylight"),
             presence=frozenset(item.zigbee for item in sensors if item.detects == "presence"),
-            vacancy_timeout_seconds=room.vacant_after,
+            vacancy_timeout_seconds=room.turn_off_after,
             scene_pause_seconds=room.pause_for,
             daylight=room.dark_below_lux if room.turn_on_when == "dark" else None,
             ambient=Daylight(source, room.max_age, room.hysteresis_lux),
             schedule=fixed,
             calendar=calendar,
             modes=tuple(room.modes.items()),
-            manual_seconds=None if room.manual_override == "until_vacant" else room.manual_override,
+            manual_seconds=None if room.manual_override == "until_empty" else room.manual_override,
             transitions=Transitions(
                 room.transitions.enter, room.transitions.leave, room.transitions.phase_change
             ),

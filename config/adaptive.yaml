@@ -27,7 +27,7 @@ rooms:
       sofa: {zigbee: "0x0000000000000001", detects: presence}
       window: {zigbee: "0x0000000000000002", detects: daylight}
 
-    vacant_after: 30s
+    turn_off_after: 30s
     transitions: {enter: 500ms, phase_change: 10s, leave: 3s}
     schedule:
       day: bright
