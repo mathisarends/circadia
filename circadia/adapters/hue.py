@@ -335,7 +335,15 @@ class HueLights:
 async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]:
     try:
         settings = HueSettings()
-        bridge = Hue(bridge_ip=settings.bridge_ip, app_key=settings.app_key.get_secret_value())
+        # Writes share the HTTP/2 connection of the event stream, which never goes idle.
+        # On a connection of their own, the first write after five idle seconds, such as
+        # the one for a motion sensor, would first wait about 150 ms for a TLS handshake.
+        connection = httpx2.AsyncHTTPTransport(http2=True, verify=False)
+        bridge = Hue(
+            bridge_ip=settings.bridge_ip,
+            app_key=settings.app_key.get_secret_value(),
+            transport=connection,
+        )
     except ValidationError:
         raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
     async with bridge:
