@@ -19,11 +19,17 @@ rooms:
     name: Hallway
     dark_below_lux: 80
     lamps:
-      ceiling: {hue: 00000000-0000-4000-8000-000000000001}
+      ceiling: {hue: Hallway Ceiling}
     sensors:
-      door: {zigbee: "0x0000000000000001", detects: motion}
+      door: {zigbee: hallway/door, detects: motion}
 
-    vacant_after: 30s
+    turn_off_after: 30s
+
+ids:
+  hue_lamps:
+    Hallway Ceiling: 00000000-0000-4000-8000-000000000001
+  zigbee:
+    hallway/door: "0x0000000000000001"
 ```
 
 A room first says what is in it, then how it behaves.
@@ -33,8 +39,9 @@ A room first says what is in it, then how it behaves.
 | [Equipment](#rooms-lamps-and-sensors) | Lamps, sensors and measured light levels | `init`, `sync` and `calibrate`, or you |
 | [Behavior](#light-and-schedule) | Schedule, scenes, modes and timeouts | You. `defaults` holds what all rooms share. |
 
-The addresses of a lamp or sensor appear once. Everything else uses its name, so
-replacing a device changes a single line.
+A room names its lamps and sensors as Hue and Zigbee2MQTT show them. `ids` at
+the end of the file ties each of these names to its device. `init` and `sync`
+write that list, so you rarely read it.
 
 There is one way to write each thing:
 
@@ -77,6 +84,8 @@ an evening phase at local sunset. Without coordinates, evening starts at 18:30.
 - Lamps that can only be dimmed get `tone: fixed`.
 - Hue scenes of a room end up in its `hue_scenes`. Circadia uses them once you
   [name them in a schedule](#use-a-hue-scene).
+- Lamps that share a name in Hue get the name of their room, such as
+  `Deckenlicht (Flur)`.
 
 For offline editing, save the UTF-8 output of `circadia discover --hue --json`
 privately or use [the sample inventory](../examples/inventory.json). The following
@@ -92,7 +101,7 @@ uv run circadia --config local/demo/circadia.yaml simulate wohnzimmer --motion -
 ## Keep up with your hardware
 
 `sync` compares your rooms with Hue and Zigbee2MQTT. It finds new rooms, lamps,
-sensors and Hue scenes, lamps that moved to another Hue room, renamed rooms and
+sensors and Hue scenes, lamps that moved to another Hue room, new names and
 hardware that is gone. It only proposes. Nothing changes until you accept.
 
 ```sh
@@ -111,6 +120,8 @@ guessed needs `--assign IEEE=ROOM`.
   accept it. It follows your `defaults`. Without a light sensor it also gets
   `turn_on_when: always`.
 - If Hue no longer has a room, accepting that removes the room with all its settings.
+- A new name in Hue or Zigbee2MQTT changes the room and `ids`. The device stays the same.
+- Names under `ids` that no room uses any more are removed.
 - A change that breaks the file is refused, for example removing a lamp that a scene names.
 
 Use `--json` for agents and `--inventory FILE` to work from a saved inventory.
@@ -121,35 +132,58 @@ Use `--json` for agents and `--inventory FILE` to work from a saved inventory.
 rooms:
   wohnzimmer:
     name: Wohnzimmer
-    hue_room: 00000000-0000-4000-8000-000000000010
+    hue_room: Wohnzimmer
     spots: [sofa, esstisch]
     dark_below_lux: 100
     lamps:
-      stehlampe: {hue: 00000000-0000-4000-8000-000000000001, spot: sofa}
-      pendel: {hue: 00000000-0000-4000-8000-000000000002, spot: esstisch}
-      regal: {hue: 00000000-0000-4000-8000-000000000003, tone: fixed}
+      stehlampe: {hue: Stehlampe, spot: sofa}
+      pendel: {hue: Pendel, spot: esstisch}
+      regal: {hue: Regal, tone: fixed}
     sensors:
-      eingang: {zigbee: "0x0000000000000001", detects: motion}
-      sofa: {zigbee: "0x0000000000000002", detects: presence, spot: sofa}
-      fenster: {zigbee: "0x0000000000000004", detects: daylight}
+      eingang: {zigbee: wohnzimmer/eingang, detects: motion}
+      sofa: {zigbee: wohnzimmer/sofa, detects: presence, spot: sofa}
+      fenster: {zigbee: wohnzimmer/fenster, detects: daylight}
     hue_scenes:
-      polarlicht: 00000000-0000-4000-8000-000000000020
+      polarlicht: Polarlicht
+
+ids:
+  hue_rooms:
+    Wohnzimmer: 00000000-0000-4000-8000-000000000010
+  hue_lamps:
+    Stehlampe: 00000000-0000-4000-8000-000000000001
+    Pendel: 00000000-0000-4000-8000-000000000002
+    Regal: 00000000-0000-4000-8000-000000000003
+  hue_scenes:
+    Wohnzimmer:
+      Polarlicht: 00000000-0000-4000-8000-000000000020
+  zigbee:
+    wohnzimmer/eingang: "0x0000000000000001"
+    wohnzimmer/sofa: "0x0000000000000002"
+    wohnzimmer/fenster: "0x0000000000000004"
 ```
+
+- **`hue`** and **`zigbee`** name a lamp or sensor as Hue and Zigbee2MQTT show it.
+  Zigbee2MQTT names such as `wohnzimmer/sofa` show the room at a glance.
 
 - **`spots`** are the places in a room that matter to you. Give a lamp or sensor
   a `spot`, and [a rule](#light-a-part-of-the-room) can refer to it.
 - **`detects`** is `motion`, `presence` or `daylight`. Use `daylight` only for a
   sensor that cannot see the lamps of its room.
 - **`tone: fixed`** marks a lamp that can only be dimmed. Scenes set its brightness.
-- **`hue_room`** lets `sync` recognize the room after a rename.
+- **`hue_room`** names the Hue room that `sync` compares. Its Hue scenes are listed
+  under its name in `ids`.
+- **`ids`** ties each name to the ID of its device. Hue scenes are listed per Hue
+  room, because two rooms may each have a scene called `Hell`. `ignored` keeps IDs,
+  because the devices there have no place in a room.
 - **`field`**, **`lux_field`** and **`battery_field`** select a Zigbee2MQTT property
   of a sensor, for example `field: occupancy_left` for one endpoint. Without them
   Circadia uses what Zigbee2MQTT declares, including binary values such as `"ON"`.
+  A presence sensor that only declares `occupancy`, like many radar sensors, is read there.
   An undeclared activity key must carry a JSON boolean. A sensor without a usable
   reading is logged as `sensor_without_capability`.
 
-Each lamp and each sensor belongs to one room. You can rename devices in
-Zigbee2MQTT without touching this file.
+Each lamp and each sensor belongs to one room. The file keeps working when you
+rename a device in Hue or Zigbee2MQTT. `sync` then proposes the new name.
 
 Circadia automates every room with at least one lamp and a motion or presence
 sensor. It leaves other rooms alone, and `check` names them. To switch a room by
@@ -240,7 +274,7 @@ A room inherits every setting below that it doesn't write itself, level by level
 
 ```yaml
 defaults:
-  vacant_after: 2m
+  turn_off_after: 2m
   transitions: {enter: 200ms, phase_change: 15m, leave: 8s}
 rooms:
   flur:
@@ -254,9 +288,9 @@ never mixed from two places.
 | --- | --- | --- |
 | `schedule` | | A scene per phase or time. |
 | `turn_on_when` | `dark` | `dark` compares the daylight with `dark_below_lux`. `always` ignores it. |
-| `vacant_after` | `2m` | Time until lights-out. Starts after the last motion, or once all presence sensors report clear. |
+| `turn_off_after` | `2m` | Time until lights-out. Starts after the last motion, or once all presence sensors report clear. |
 | `transitions` | `0s` each | Fades for `enter`, `phase_change` and `leave`. Commands are sent at once, the bridge performs the fade. |
-| `manual_override` | `until_vacant` | How long a [manual change](#manual-control-and-wall-switches) lasts. A duration also limits it while someone is there. |
+| `manual_override` | `until_empty` | How long a [manual change](#manual-control-and-wall-switches) lasts. A duration also limits it while someone is there. |
 | `pause_for` | `30m` | How long the MQTT action `set_override` pauses the schedule. Also the least time that light chosen for an empty room stays on. |
 | `modes` | | A scene per mode, see below. |
 | `contexts` | | [Devices that select a mode](#external-modes). |
@@ -272,10 +306,14 @@ in a schedule or mode.
 ```yaml
 rooms:
   wohnzimmer:
+    hue_room: Wohnzimmer
     hue_scenes:
-      polarlicht: 00000000-0000-4000-8000-000000000020
+      polarlicht: Polarlicht
     schedule: {evening: polarlicht}
 ```
+
+`polarlicht` is the name in your schedule. `Polarlicht` is the scene of the Hue room
+`Wohnzimmer`, which `ids` lists.
 
 Changes you make to the scene in the Hue app apply the next time Circadia recalls
 it. The scene may only contain lamps of that room. If the room has rules, it must
@@ -389,7 +427,7 @@ alone. With a scene for all rooms it sets the lamps at its own spot.
 The room's normal occupancy and daylight checks still govern entry. Any active
 detector at the spot starts the timer for `after` (default zero). Repeated reports
 preserve the start time while the spot remains occupied. A motion detector counts
-until it reports clear or `vacant_after` passes since its last motion. For someone
+until it reports clear or `turn_off_after` passes since its last motion. For someone
 sitting still, use a presence sensor. The last person leaving starts the usual room
 countdown without flashing back to the schedule. Omit `phases` for all times. They
 follow the shared phases, even when a room has its own schedule.
@@ -407,7 +445,7 @@ can never win.
 
 ## Manual control and wall switches
 
-The default is `manual_override: until_vacant`. Turn up the reading lamp in
+The default is `manual_override: until_empty`. Turn up the reading lamp in
 Hue and only that lamp keeps your choice. The other lamps follow phase and
 mode changes. A timed override counts separately from each lamp's last change.
 For a native Hue scene that would touch a protected lamp, Circadia sends the
@@ -422,13 +460,13 @@ during a deliberate room choice keeps room control manual. Send
 `{"action":"clear_override"}` to the [room intent topic](mqtt.md) to release
 all choices early. Use `explain` to inspect the lamps and release conditions.
 
-With `vacant_after: 5m`, all presence sensors must report clear and the room
+With `turn_off_after: 5m`, all presence sensors must report clear and the room
 must remain empty for five minutes. Returning during those five minutes keeps
 the override. With motion detectors alone, the timer runs from the last
 motion. Once the visit ends, the next entry uses the current mode or phase
 and the daylight rule. A room-specific `manual_override: 30m` would also
 expire the choice after 30 minutes while occupied, including a manual off.
-Keep `until_vacant` for rooms where an off choice must last the whole visit.
+Keep `until_empty` for rooms where an off choice must last the whole visit.
 
 A conventional wall switch can remove power. Circadia cannot reach an
 unpowered bulb. It tracks Zigbee connectivity through the Hue Bridge and
@@ -516,7 +554,7 @@ uv run --env-file .env circadia --config local/home/circadia.yaml run --learn wo
 
 In another terminal, inspect the sample counts, uncertainty, reasons for
 abstaining and the proposed changes. Only `--apply` writes the light levels and
-`vacant_after` of the room. It recomputes the estimate from the visits available
+`turn_off_after` of the room. It recomputes the estimate from the visits available
 at that moment and uses the same validation, concurrent-edit check and atomic
 replacement as one-time calibration. Keep a backup. A reset deletes observations
 for the named room and leaves the YAML file intact.

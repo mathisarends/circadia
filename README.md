@@ -29,7 +29,7 @@ flowchart LR
 | A lamp loses power and Hue reports it back online | Rechecks the room after the lamps settle. A manual choice still has priority. |
 | A sensor goes offline | Another online detector can still light the room. A missing presence sensor blocks automatic lights-out. |
 | The Zigbee bridge goes offline | Cancels shutdown timers. After recovery the room needs fresh evidence of vacancy from its presence sensors. |
-| You light a room known to be empty | Allows at least the longer of `vacant_after` and `pause_for` for the manual choice. |
+| You light a room known to be empty | Allows at least the longer of `turn_off_after` and `pause_for` for the manual choice. |
 | You move a lamp, replace a sensor or rename a room | `circadia sync` compares your rooms with Hue and Zigbee2MQTT and proposes the changes. The running service adopts them without a restart. |
 
 The rules live in one synchronous function, `decide` in [domain.py](circadia/domain.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
@@ -125,11 +125,17 @@ rooms:
     name: Hallway
     dark_below_lux: 80          # circadia calibrate measures this for you
     lamps:
-      ceiling: {hue: 00000000-0000-4000-8000-000000000001}
+      ceiling: {hue: Hallway Ceiling}          # the name in the Hue app
     sensors:
-      door: {zigbee: "0x0000000000000001", detects: motion}
+      door: {zigbee: hallway/door, detects: motion}   # the name in Zigbee2MQTT
 
-    vacant_after: 30s
+    turn_off_after: 30s
+
+ids:                            # circadia init and sync keep this list
+  hue_lamps:
+    Hallway Ceiling: 00000000-0000-4000-8000-000000000001
+  zigbee:
+    hallway/door: "0x0000000000000001"
 ```
 
 Already have Hue rooms and paired Zigbee sensors? Let Circadia write this file. Set

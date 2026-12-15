@@ -2,7 +2,8 @@
 
 from .behavior import AdaptiveRange, Context, Light
 from .documents import Document, read_document, render, save
-from .home import Equipment, Home, HomeRoom, Ignored, Lamp, Location, Sensor
+from .home import Equipment, Home, HomeRoom, Ids, Ignored, Lamp, Location, Sensor
+from .names import unused_ids
 from .problems import ConfigError, Problem
 from .resolve import (
     Config,
@@ -30,6 +31,7 @@ __all__ = [
     "HomeRoom",
     "HueScene",
     "HueSettings",
+    "Ids",
     "Ignored",
     "Lamp",
     "Light",
@@ -48,4 +50,5 @@ __all__ = [
     "read_text",
     "render",
     "save",
+    "unused_ids",
 ]

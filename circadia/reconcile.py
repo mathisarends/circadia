@@ -117,6 +117,9 @@ class _Comparison:
         self._inventory = inventory
         self._taken_scenes = {*taken_scenes, "off", "manual", "skip"}
         self._lights = {light.id: light for light in inventory.lights}
+        self._names = home.ids.names()
+        self._twins = _twins(light.name for light in inventory.lights)
+        self._lamp_names: set[str] = set()
         self._ignored = {str(device.hue or device.zigbee) for device in home.ignored.values()}
         self._targets: dict[str, _Target] = {}
         self._proposals: list[Proposal] = []
@@ -134,6 +137,7 @@ class _Comparison:
             if target.found is not None:
                 self._compare_scenes(name, target, target.found)
             self._add_sensors(name, target, sensors.get(name, []))
+        self._find_renames()
         self._find_missing()
         return Comparison(tuple(_combine(self._proposals, self._targets)), tuple(self._notes))
 
@@ -155,9 +159,11 @@ class _Comparison:
             )
             if found is None:
                 unlinked.append(name)
-            elif found.name != room.name:
+                continue
+            if found.name != room.name:
                 message = f'Hue calls this room "{found.name}".'
                 self._propose(f"{name}.name", message, {("rooms", name, "name"): found.name})
+            self._rename_hue_room(name, found)
         for name in unlinked:
             target = self._targets[name]
             lamps = {lamp.hue for lamp in target.home.lamps.values()}
@@ -168,19 +174,25 @@ class _Comparison:
                 self._propose(
                     f"{name}.hue_room",
                     f'Its lamps are in the Hue room "{match.name}".',
-                    {("rooms", name, "hue_room"): str(match.id)},
+                    self._naming(("rooms", name, "hue_room"), "hue_rooms", match.name, match.id),
                 )
             elif target.home.hue_room is not None:
                 message = "Hue no longer has this room. Accepting removes all its settings."
                 self._propose(name, message, {("rooms", name): None})
+        twins = _twins(room.name for room in self._inventory.rooms)
         for room in sorted(free.values(), key=lambda item: (item.name, item.id)):
+            if room.name in twins:
+                self._notes.append(
+                    f'Several Hue rooms are called "{room.name}". Rename them in the Hue app.'
+                )
+                continue
             name = _unique(_slug(room.name, "room"), self._targets)
             self._targets[name] = _Target(room, HomeRoom(), is_new=True)
 
     def _propose_room(self, name: str, target: _Target, found: FoundRoom) -> None:
         changes: dict[tuple[str, ...], object] = {
             ("rooms", name, "name"): found.name,
-            ("rooms", name, "hue_room"): str(found.id),
+            **self._naming(("rooms", name, "hue_room"), "hue_rooms", found.name, found.id),
         }
         for light in self._by_name(found.lights):
             changes.update(self._lamp_changes(name, target, light))
@@ -228,11 +240,29 @@ class _Comparison:
         label = target.found.name if target.found is not None else name
         alias = _unique(_local_slug(found.name, label, "lamp"), target.lamps)
         target.lamps.add(alias)
-        entry = {"hue": str(light)}
+        place = ("rooms", name, "lamps", alias)
+        changes.update(self._naming(place, "hue_lamps", self._lamp_name(found, label), light))
+        entry = {"hue": changes[place]}
         if not found.temperature:
             entry["tone"] = "fixed"
-        changes["rooms", name, "lamps", alias] = entry
+        changes[place] = entry
         return changes
+
+    def _lamp_name(self, light: FoundLight, room: str) -> str:
+        """The name of a lamp under ids. Lamps that share a name in Hue add their room."""
+        pinned = self._names.get(str(light.id))
+        if pinned is not None:
+            return pinned
+        if light.name not in self._twins:
+            return light.name
+        taken = self._home.ids.hue_lamps
+        base = f"{light.name} ({room})"
+        candidate, suffix = base, 1
+        while candidate in taken or candidate in self._lamp_names:
+            suffix += 1
+            candidate = f"{base} {suffix}"
+        self._lamp_names.add(candidate)
+        return candidate
 
     def _owner(self, light: UUID) -> tuple[str, str] | None:
         for name, room in self._home.rooms.items():
@@ -244,11 +274,17 @@ class _Comparison:
     def _compare_scenes(self, name: str, target: _Target, found: FoundRoom) -> None:
         known = set(target.home.hue_scenes.values())
         usable = {light for light in found.lights if self._is_usable(light)}
-        for scene in sorted(
-            self._inventory.scenes, key=lambda item: (item.name, item.hue_scene_id)
-        ):
+        scenes = [scene for scene in self._inventory.scenes if scene.room == found.id]
+        twins = _twins(scene.name for scene in scenes)
+        label = self._names.get(str(found.id), found.name)
+        for scene in sorted(scenes, key=lambda item: (item.name, item.hue_scene_id)):
             identifier = scene.hue_scene_id
-            if scene.room != found.id or identifier in known or str(identifier) in self._ignored:
+            if identifier in known or str(identifier) in self._ignored:
+                continue
+            if scene.name in twins:
+                self._notes.append(
+                    f'{name}: Several Hue scenes are called "{scene.name}", so they stay out.'
+                )
                 continue
             if not scene.lights or not usable.issuperset(scene.lights):
                 self._notes.append(
@@ -261,7 +297,13 @@ class _Comparison:
             self._propose(
                 f"{name}.hue_scenes.{alias}",
                 f'New Hue scene "{scene.name}".',
-                {("rooms", name, "hue_scenes", alias): str(identifier)},
+                self._naming(
+                    ("rooms", name, "hue_scenes", alias),
+                    "hue_scenes",
+                    scene.name,
+                    identifier,
+                    label,
+                ),
                 {"hue": str(identifier)},
             )
 
@@ -321,12 +363,9 @@ class _Comparison:
             alias = _unique(_local_slug(local, label, "sensor"), target.sensors)
             target.sensors.add(alias)
             added[alias] = sensor
-            changes: dict[tuple[str, ...], object] = {
-                ("rooms", name, "sensors", alias): {
-                    "zigbee": sensor.ieee,
-                    "detects": sensor.detects,
-                }
-            }
+            place = ("rooms", name, "sensors", alias)
+            changes = self._naming(place, "zigbee", sensor.name, sensor.ieee)
+            changes[place] = {"zigbee": sensor.name, "detects": sensor.detects}
             if sensor.detects == "daylight":
                 sources.append(alias)
                 if len(sources) == 2 and home.daylight_from is None:
@@ -357,6 +396,67 @@ class _Comparison:
                 f"{name}: Several sensors measure light. daylight_from picks {measuring[0]}."
             )
 
+    def _rename_hue_room(self, name: str, found: FoundRoom) -> None:
+        """Follow a new name of the Hue room. Its scenes move along under ids."""
+        old = self._names.get(str(found.id))
+        if old is None or old == found.name:
+            return
+        changes = self._naming(("rooms", name, "hue_room"), "hue_rooms", found.name, found.id)
+        scenes = {scene.hue_scene_id: scene.name for scene in self._inventory.scenes}
+        for alias, scene in self._home.rooms[name].hue_scenes.items():
+            pinned = self._names[str(scene)]  # The file names each of its scenes under ids.
+            current = scenes.get(scene, pinned)
+            if current != pinned:
+                changes["rooms", name, "hue_scenes", alias] = current
+            changes["ids", "hue_scenes", found.name, current] = str(scene)
+        message = f'Hue now calls the room "{old}" "{found.name}".'
+        self._propose(f"{name}.hue_room", message, changes)
+
+    def _find_renames(self) -> None:
+        """Follow names that changed in Hue or Zigbee2MQTT. The IDs stay the same."""
+        sensors = {device.ieee: device.name for device in self._inventory.devices}
+        scenes = {scene.hue_scene_id: scene.name for scene in self._inventory.scenes}
+        for name, room in self._home.rooms.items():
+            for alias, lamp in room.lamps.items():
+                light = self._lights.get(lamp.hue)
+                if light is not None and light.name not in self._twins:
+                    place = ("rooms", name, "lamps", alias, "hue")
+                    self._rename(place, "hue_lamps", lamp.hue, light.name)
+            for alias, sensor in room.sensors.items():
+                if sensor.zigbee in sensors:
+                    place = ("rooms", name, "sensors", alias, "zigbee")
+                    self._rename(place, "zigbee", sensor.zigbee, sensors[sensor.zigbee])
+            found = self._targets[name].found
+            label = self._names.get(str(room.hue_room))
+            if found is None or label != found.name:
+                continue  # A new name of the Hue room renames its scenes too.
+            for alias, scene in room.hue_scenes.items():
+                if scene in scenes:
+                    place = ("rooms", name, "hue_scenes", alias)
+                    self._rename(place, "hue_scenes", scene, scenes[scene], label)
+
+    def _rename(
+        self, place: tuple[str, ...], kind: str, identifier: object, new: str, *within: str
+    ) -> None:
+        old = self._names.get(str(identifier))
+        if old is None or old == new:
+            return
+        app = "Zigbee2MQTT" if kind == "zigbee" else "Hue"
+        changes = self._naming(place, kind, new, identifier, *within)
+        self._propose(".".join(place[1:4]), f'{app} now calls "{old}" "{new}".', changes)
+
+    def _naming(
+        self, place: tuple[str, ...], kind: str, name: str, identifier: object, *within: str
+    ) -> dict[tuple[str, ...], object]:
+        """Write a name into the room, and its ID under ids unless it is there already.
+
+        circadia sync then drops the names that no room uses any more.
+        """
+        changes: dict[tuple[str, ...], object] = {place: name}
+        if str(self._home.ids.table(kind, *within).get(name)) != str(identifier):
+            changes["ids", kind, *within, name] = str(identifier)
+        return changes
+
     def _find_missing(self) -> None:
         sensors = {device.ieee for device in self._inventory.devices}
         scenes = {scene.hue_scene_id for scene in self._inventory.scenes}
@@ -373,6 +473,17 @@ class _Comparison:
 
     def _remove(self, message: str, *place: str) -> None:
         self._propose(".".join(place), message, {("rooms", *place): None})
+
+
+def _twins(names: Iterable[str]) -> set[str]:
+    """Names that several devices share, so that a name alone cannot tell them apart."""
+    seen: set[str] = set()
+    twins = set()
+    for name in names:
+        if name in seen:
+            twins.add(name)
+        seen.add(name)
+    return twins
 
 
 def _combine(proposals: Iterable[Proposal], targets: Mapping[str, _Target]) -> Iterable[Proposal]:

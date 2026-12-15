@@ -241,8 +241,11 @@ async def test_reloaded_adaptive_settings_continue_from_confirmed_levels() -> No
 
 async def test_replaced_daylight_sensor_holds_levels_until_its_first_reading() -> None:
     def lit_by(sensor: str) -> Config:
-        door = {"zigbee": DOOR, "detects": "daylight"}
-        home = {f"rooms/{ROOM}/sensors/door": door, f"rooms/{ROOM}/daylight_from": sensor}
+        home = {
+            f"rooms/{ROOM}/sensors/door": {"zigbee": "studio door", "detects": "daylight"},
+            f"rooms/{ROOM}/daylight_from": sensor,
+            "ids/zigbee/studio door": DOOR,
+        }
         return example("adaptive", home)
 
     engine, clock, lamps = await ready(lit_by("window"))

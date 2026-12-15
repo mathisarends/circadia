@@ -18,15 +18,15 @@ rooms:
     dark_below_lux: 150
     spots: [sofa, esstisch]
     lamps:
-      stehlampe: {hue: 00000000-0000-4000-8000-000000000001}
-      pendel: {hue: 00000000-0000-4000-8000-000000000002}
-      decke: {hue: 00000000-0000-4000-8000-000000000003}
-      wand: {hue: 00000000-0000-4000-8000-000000000004}
+      stehlampe: {hue: Wohnzimmer Stehlampe}
+      pendel: {hue: Wohnzimmer Pendel}
+      decke: {hue: Wohnzimmer Decke}
+      wand: {hue: Wohnzimmer Wand}
     sensors:
-      sofa: {zigbee: "0x0000000000000002", detects: presence, spot: sofa}
-      esstisch: {zigbee: "0x0000000000000003", detects: presence, spot: esstisch}
+      sofa: {zigbee: wohnzimmer/sofa, detects: presence, spot: sofa}
+      esstisch: {zigbee: wohnzimmer/esstisch, detects: presence, spot: esstisch}
 
-    vacant_after: 30s
+    turn_off_after: 30s
     transitions: {enter: 500ms, phase_change: 5m, leave: 3s}
     schedule:
       day: hell
@@ -49,3 +49,14 @@ rooms:
       leselicht:
         stehlampe: {brightness: 55, warmth: 52}
         decke: {brightness: 10, warmth: 76}
+
+# circadia init and sync keep this list. It ties each name above to its device.
+ids:
+  hue_lamps:
+    Wohnzimmer Stehlampe: 00000000-0000-4000-8000-000000000001
+    Wohnzimmer Pendel: 00000000-0000-4000-8000-000000000002
+    Wohnzimmer Decke: 00000000-0000-4000-8000-000000000003
+    Wohnzimmer Wand: 00000000-0000-4000-8000-000000000004
+  zigbee:
+    wohnzimmer/sofa: "0x0000000000000002"
+    wohnzimmer/esstisch: "0x0000000000000003"

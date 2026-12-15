@@ -14,6 +14,7 @@ from astral.sun import sunrise, sunset
 from circadia.config.behavior import AdaptiveRange, Light, Rule
 from circadia.config.documents import Document, read_document
 from circadia.config.home import Home, HomeRoom, Location, Sensor
+from circadia.config.names import look_up
 from circadia.config.problems import ConfigError, Place, Problem, dotted, suggest, validate
 from circadia.config.types import is_clock
 from circadia.controls import AdaptivePlan, Bounds, Source
@@ -119,7 +120,9 @@ def read_text(path: Path) -> str:
 
 def parse(text: str, file: str = "circadia.yaml") -> Config:
     document = read_document(file, text)
-    home, problems = validate(Home, document)
+    named, problems = look_up(document)
+    home, layout = validate(Home, named)
+    problems.extend(layout)
     if home is None:
         raise ConfigError(problems)
     return _Resolver(home, _Mistakes(document, problems)).resolve()
@@ -181,7 +184,7 @@ class _Resolver:
     def _claim(self, owners: dict[object, str], device: object, place: Place) -> None:
         owner = owners.setdefault(device, dotted(place))
         if owner != dotted(place):
-            self._mistakes.add(place, f"{owner} already uses this ID.")
+            self._mistakes.add(place, f"{owner} already uses this device.")
 
     def _check_spot(self, room: HomeRoom, place: Place, spot: str | None) -> None:
         if spot is not None and spot not in room.spots:
@@ -296,14 +299,14 @@ class _Resolver:
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(item.zigbee for item in sensors if item.detects != "daylight"),
             presence=frozenset(item.zigbee for item in sensors if item.detects == "presence"),
-            vacancy_timeout_seconds=room.vacant_after,
+            vacancy_timeout_seconds=room.turn_off_after,
             scene_pause_seconds=room.pause_for,
             daylight=room.dark_below_lux if room.turn_on_when == "dark" else None,
             ambient=Daylight(source, room.max_age, room.hysteresis_lux),
             schedule=fixed,
             calendar=calendar,
             modes=tuple(room.modes.items()),
-            manual_seconds=None if room.manual_override == "until_vacant" else room.manual_override,
+            manual_seconds=None if room.manual_override == "until_empty" else room.manual_override,
             transitions=Transitions(
                 room.transitions.enter, room.transitions.leave, room.transitions.phase_change
             ),

@@ -162,7 +162,7 @@ class ZigbeeSensors:
     def _accept_activity(self, report: StateReported, sensor: Sensor) -> bool:
         # A partial lux or battery update must never advance the activity timestamp.
         stamp = (
-            report.value_updated_at(_activity_kind(sensor))
+            report.value_updated_at(_activity_kind(sensor, report.device))
             if sensor.field is None
             else report.device_state.updated_at.get(sensor.field)
         )
@@ -184,7 +184,7 @@ class ZigbeeSensors:
         if sensor.detects == "daylight":
             missing = sensor.lux_field is None and not device.has(Illuminance)
         else:
-            missing = sensor.field is None and not device.has(_activity_kind(sensor))
+            missing = sensor.field is None and not device.has(_activity_kind(sensor, device))
         if missing:
             self._journal.record(
                 "sensor_without_capability", room, sensor=device.ieee, detects=sensor.detects
@@ -319,12 +319,17 @@ def _rooms_by_sensor(config: Config) -> dict[str, tuple[str, Sensor]]:
     return result
 
 
-def _activity_kind(sensor: Sensor) -> type[BinarySensor]:
-    return Occupancy if sensor.detects == "motion" else Presence
+def _activity_kind(sensor: Sensor, device: Device) -> type[BinarySensor]:
+    if sensor.detects == "motion":
+        return Occupancy
+    # Many radar presence sensors, such as the SONOFF SNZB-06P, only declare occupancy.
+    if not device.has(Presence) and device.has(Occupancy):
+        return Occupancy
+    return Presence
 
 
 def _activity(report: StateReported, sensor: Sensor) -> bool | None:
-    kind = _activity_kind(sensor)
+    kind = _activity_kind(sensor, report.device)
     key = sensor.field
     if key is None:
         if not report.contains(kind):

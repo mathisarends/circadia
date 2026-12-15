@@ -23,7 +23,7 @@ from circadia.config.problems import ConfigError, Place, Problem
 
 _INDENT = 2
 # So deep do entries get lines of their own. A lamp, a sensor or a light fits on a single line.
-_BLOCK_LEVELS = {"rooms": 3, "defaults": 2}
+_BLOCK_LEVELS = {"rooms": 3, "defaults": 2, "ids": 3}
 _PLAIN = re.compile(r"[^\W\d_][\w ()/.-]*(?<! )")
 _PLAIN_NUMBERLIKE = re.compile(
     r"\d[\d.]*(ms|s|m|h)|\d\d:\d\d|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Callable
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, WithJsonSchema
 from pydantic_core import PydanticCustomError
@@ -29,6 +30,14 @@ type Address = Annotated[
     ),
     WithJsonSchema({"type": "string", "pattern": _ADDRESS}),
 ]
+type Label = Annotated[
+    str,
+    BeforeValidator(_text(r"\S(.*\S)?", "Write the name as Hue or Zigbee2MQTT shows it.")),
+    WithJsonSchema({"type": "string", "minLength": 1}),
+]
+# The file names a device. Before the check, its ID from the ids section takes its place.
+type HueId = Annotated[UUID, WithJsonSchema({"type": "string", "minLength": 1})]
+type ZigbeeId = Annotated[Address, WithJsonSchema({"type": "string", "minLength": 1})]
 type Color = Annotated[
     str,
     BeforeValidator(_text(_COLOR, 'Write the color in quotes, for example "#FF914D".')),
@@ -55,11 +64,9 @@ type Wait = Annotated[
     WithJsonSchema({"type": "string", "pattern": _DURATION}),
 ]
 type Release = Annotated[
-    float | Literal["until_vacant"],
+    float | Literal["until_empty"],
     BeforeValidator(_release),
-    WithJsonSchema(
-        {"anyOf": [{"const": "until_vacant"}, {"type": "string", "pattern": _DURATION}]}
-    ),
+    WithJsonSchema({"anyOf": [{"const": "until_empty"}, {"type": "string", "pattern": _DURATION}]}),
 ]
 type ScheduleKey = Annotated[
     str,
@@ -152,9 +159,9 @@ def _positive_seconds(value: object) -> float:
 
 
 def _release(value: object) -> object:
-    if value == "until_vacant":
+    if value == "until_empty":
         return value
     try:
         return _positive_seconds(value)
     except PydanticCustomError:
-        raise advise("Use until_vacant or a duration such as 2h.") from None
+        raise advise("Use until_empty or a duration such as 2h.") from None

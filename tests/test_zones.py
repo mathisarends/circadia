@@ -30,6 +30,13 @@ from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 HOME = example("zones")
 ROOM = "wohnzimmer"
+SCENE = "00000000-0000-4000-8000-000000000020"
+ABENDROT = {
+    f"rooms/{ROOM}/hue_room": "Wohnzimmer",
+    f"rooms/{ROOM}/hue_scenes": {"abendrot": "Abendrot"},
+    "ids/hue_rooms/Wohnzimmer": "00000000-0000-4000-8000-000000000010",
+    "ids/hue_scenes/Wohnzimmer/Abendrot": SCENE,
+}
 SOFA = HOME.rooms[ROOM].settings.sensors["sofa"].zigbee
 TABLE = HOME.rooms[ROOM].settings.sensors["esstisch"].zigbee
 FLOOR, PENDANT, CEILING, WALL = map(str, HOME.lights_for(ROOM))
@@ -225,13 +232,10 @@ async def test_motion_zone_expires_independently_while_other_zone_remains_occupi
     ],
 )
 def test_rules_need_a_spot_a_sensor_and_lamps(rule: Entries, entries: Entries, error: str) -> None:
-    changes = {
-        "hue_scenes/abendrot": "00000000-0000-4000-8000-000000000020",
-        "rules": [{"at": "sofa", "scene": "leselicht", **rule}],
-        **entries,
-    }
+    changes = {"rules": [{"at": "sofa", "scene": "leselicht", **rule}], **entries}
+    room = {f"rooms/{ROOM}/{path}": value for path, value in changes.items()}
     with pytest.raises(ValueError, match=error):
-        example("zones", {f"rooms/{ROOM}/{path}": value for path, value in changes.items()})
+        example("zones", {**ABENDROT, **room})
 
 
 async def test_a_shared_scene_only_lights_the_lamps_at_the_spot() -> None:
@@ -317,14 +321,7 @@ async def test_zone_writes_only_changed_lamps_and_restores_the_baseline(
 async def test_native_baseline_covers_zone_lights_without_recalling_over_a_winner(
     monkeypatch: pytest.MonkeyPatch, partial: bool
 ) -> None:
-    scene_id = "00000000-0000-4000-8000-000000000020"
-    config = example(
-        "zones",
-        {
-            f"rooms/{ROOM}/hue_scenes": {"abendrot": scene_id},
-            f"rooms/{ROOM}/schedule/evening": "abendrot",
-        },
-    )
+    config = example("zones", {**ABENDROT, f"rooms/{ROOM}/schedule/evening": "abendrot"})
     engine, clock, lights = await ready(config)
     await engine.handle(ROOM, SensorReportEvent(TABLE, True))
     writes: dict[str, dict[str, object]] = {}
@@ -335,9 +332,9 @@ async def test_native_baseline_covers_zone_lights_without_recalling_over_a_winne
         key = request.url.path.split("/")[-1]
         if request.method == "GET":
             resource = {
-                "id": scene_id,
+                "id": SCENE,
                 "metadata": {"name": "Evening"},
-                "group": {"rid": scene_id, "rtype": "room"},
+                "group": {"rid": SCENE, "rtype": "room"},
                 "actions": [
                     {
                         "target": {"rid": lamp, "rtype": "light"},

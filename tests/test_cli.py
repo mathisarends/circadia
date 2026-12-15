@@ -109,7 +109,9 @@ def test_show_prints_the_room_as_it_would_stand_in_the_file(
         "22:00": "orientierung",
         "23:00": "orientierung",
     }
-    assert shown["vacant_after"] == "30s" and shown["pause_for"] == "30m"
+    assert shown["turn_off_after"] == "30s" and shown["pause_for"] == "30m"
+    assert shown["lamps"] == {"flurlicht": {"hue": "Flurlicht"}}
+    assert shown["sensors"] == {"tuer": {"zigbee": "flur/tuer", "detects": "motion"}}
     assert shown["transitions"] == {"enter": "200ms", "phase_change": "15m", "leave": "3s"}
     assert shown["scenes"] == {
         "hell": {"brightness": 85, "warmth": 28},
@@ -143,15 +145,18 @@ def test_show_includes_external_modes_daylight_and_hue_scenes(
         tmp_path,
         "adaptive",
         {
-            "rooms/studio/hue_scenes": {"aurora": aurora},
+            "rooms/studio/hue_room": "Studio",
+            "rooms/studio/hue_scenes": {"aurora": "Aurora"},
             "rooms/studio/schedule/night": "aurora",
+            "ids/hue_rooms/Studio": "00000000-0000-4000-8000-000000000010",
+            "ids/hue_scenes/Studio/Aurora": aurora,
         },
     )
     args = ["circadia", "--config", str(path), "show", "studio", "--json"]
     monkeypatch.setattr(sys, "argv", args)
     main()
     shown = json.loads(capsys.readouterr().out)
-    assert shown["scenes"]["aurora"] == {"hue": aurora}
+    assert shown["scenes"]["aurora"] == {"hue": "Aurora"}
     assert shown["contexts"]["computer"] == {
         "states": {"active": "work", "locked": None},
         "priority": 10,
@@ -169,7 +174,7 @@ def test_show_includes_external_modes_daylight_and_hue_scenes(
 def test_check_reports_every_mistake_with_its_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    mistakes = {"rooms/study/vacant_after": 120, "defaults/schedule/06:30": "brigt"}
+    mistakes = {"rooms/study/turn_off_after": 120, "defaults/schedule/06:30": "brigt"}
     path = write_example(tmp_path, "circadia", mistakes)
     args = ["circadia", "--config", str(path), "check"]
     monkeypatch.setattr(sys, "argv", args)
@@ -179,7 +184,7 @@ def test_check_reports_every_mistake_with_its_line(
     assert capsys.readouterr().err == (
         'circadia.yaml:14  defaults.schedule.06:30: There is no scene "brigt". Did you mean '
         '"bright"?\n'
-        "circadia.yaml:37  rooms.study.vacant_after: Write a duration with its unit, for example "
+        "circadia.yaml:37  rooms.study.turn_off_after: Write a duration with its unit, for example "
         "30s, 5m or 200ms.\n"
         "2 problems to fix.\n"
     )
@@ -190,7 +195,7 @@ def test_check_reports_every_mistake_with_its_line(
     assert not report["valid"]
     assert [(item["file"], item["line"], item["path"]) for item in report["problems"]] == [
         ("circadia.yaml", 14, "defaults.schedule.06:30"),
-        ("circadia.yaml", 37, "rooms.study.vacant_after"),
+        ("circadia.yaml", 37, "rooms.study.turn_off_after"),
     ]
 
 

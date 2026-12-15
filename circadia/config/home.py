@@ -1,12 +1,23 @@
 """The layout of the YAML file: one home with its rooms."""
 
-from typing import Literal
+from collections.abc import Mapping
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
 
 from circadia.config.behavior import Behavior, Light, Rule
-from circadia.config.types import Address, Lux, Model, Name, PhaseStart, Wait
+from circadia.config.types import (
+    Address,
+    HueId,
+    Label,
+    Lux,
+    Model,
+    Name,
+    PhaseStart,
+    Wait,
+    ZigbeeId,
+)
 
 
 class Location(Model):
@@ -15,7 +26,7 @@ class Location(Model):
 
 
 class Lamp(Model):
-    hue: UUID = Field(description="Hue light ID.")
+    hue: HueId = Field(description="The name of the lamp in Hue.")
     spot: Name | None = Field(default=None, description="Where in the room the lamp stands.")
     tone: Literal["fixed"] | None = Field(
         default=None, description="The lamp can only be dimmed. Circadia sends it no color."
@@ -23,7 +34,7 @@ class Lamp(Model):
 
 
 class Sensor(Model):
-    zigbee: Address = Field(description="IEEE address, in quotes.")
+    zigbee: ZigbeeId = Field(description="The name of the device in Zigbee2MQTT.")
     detects: Literal["motion", "presence", "daylight"] = Field(
         description="A daylight sensor must not see the lamps of its room."
     )
@@ -43,8 +54,8 @@ class Equipment(Model):
     """What is in a room. These facts belong to one room, so defaults cannot set them."""
 
     name: str | None = Field(default=None, min_length=1, description="The name people read.")
-    hue_room: UUID | None = Field(
-        default=None, description="Hue room to compare with in circadia sync."
+    hue_room: HueId | None = Field(
+        default=None, description="The name of the Hue room that circadia sync compares."
     )
     spots: tuple[Name, ...] = Field(
         default=(), description="Places in the room that lamps, sensors and rules refer to."
@@ -67,8 +78,9 @@ class Equipment(Model):
     )
     lamps: dict[Name, Lamp] = Field(default_factory=dict)
     sensors: dict[Name, Sensor] = Field(default_factory=dict)
-    hue_scenes: dict[Name, UUID] = Field(
-        default_factory=dict, description="Hue scenes that this room can use by name."
+    hue_scenes: dict[Name, HueId] = Field(
+        default_factory=dict,
+        description="Scenes of the Hue room by their name in Hue, for schedules and modes.",
     )
 
 
@@ -94,6 +106,33 @@ class Ignored(Model):
     zigbee: Address | None = None
 
 
+class Ids(Model):
+    """Which device each name stands for. circadia init and sync keep this list."""
+
+    hue_rooms: dict[Label, UUID] = Field(default_factory=dict)
+    hue_lamps: dict[Label, UUID] = Field(default_factory=dict)
+    hue_scenes: dict[Label, dict[Label, UUID]] = Field(
+        default_factory=dict, description="The scenes of each Hue room."
+    )
+    zigbee: dict[Label, Address] = Field(default_factory=dict)
+
+    def table(self, kind: str, *within: str) -> Mapping[str, UUID | str]:
+        """One list of names, such as table("hue_lamps") or table("hue_scenes", "Flur")."""
+        tables: dict[str, Any] = dict(self)
+        found = tables[kind]
+        for room in within:
+            found = found.get(room, {})
+        return found
+
+    def names(self) -> dict[str, str]:
+        """Each name by the ID it stands for."""
+        found: dict[str, str] = {}
+        for kind, table in self:
+            for names in table.values() if kind == "hue_scenes" else [table]:
+                found.update({str(identifier): name for name, identifier in names.items()})
+        return found
+
+
 class Home(Model):
     timezone: str = Field(description="IANA name, for example Europe/Berlin.")
     location: Location | None = Field(default=None, description="For sunrise and sunset.")
@@ -106,3 +145,4 @@ class Home(Model):
     ignored: dict[Name, Ignored] = Field(
         default_factory=dict, description="Devices that circadia sync no longer proposes."
     )
+    ids: Ids = Field(default_factory=Ids, description="The ID of each name in this file.")

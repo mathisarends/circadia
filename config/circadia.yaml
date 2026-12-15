@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=circadia.schema.json
-# Example hardware IDs. Replace them, or let circadia init write this file.
+# Example devices. Let circadia init write this file for your home.
 timezone: Europe/Berlin
 
 # One light for every lamp of a room. Both values run from 0 to 100.
@@ -14,31 +14,43 @@ defaults:
     06:30: bright
     18:30: warm
     23:00: dim
-  vacant_after: 2m
+  turn_off_after: 2m
 
 rooms:
   hallway:
     name: Hallway
     dark_below_lux: 150
     lamps:
-      ceiling: {hue: 00000000-0000-4000-8000-000000000001}
+      ceiling: {hue: Hallway Ceiling}
     sensors:
-      door: {zigbee: "0x0000000000000001", detects: motion}
-    vacant_after: 30s
+      door: {zigbee: hallway/door, detects: motion}
+    turn_off_after: 30s
 
   study:
     name: Study
     dark_below_lux: 150
     lamps:
-      desk: {hue: 00000000-0000-4000-8000-000000000002}
+      desk: {hue: Study Desk}
     sensors:
-      chair: {zigbee: "0x0000000000000002", detects: presence}
-      door: {zigbee: "0x0000000000000003", detects: motion}
+      chair: {zigbee: study/chair, detects: presence}
+      door: {zigbee: study/door, detects: motion}
 
   kitchen:
     name: Kitchen
     dark_below_lux: 150
     lamps:
-      ceiling: {hue: 00000000-0000-4000-8000-000000000003}
+      ceiling: {hue: Kitchen Ceiling}
     sensors:
-      radar: {zigbee: "0x0000000000000004", detects: presence}
+      radar: {zigbee: kitchen/radar, detects: presence}
+
+# circadia init and sync keep this list. It ties each name above to its device.
+ids:
+  hue_lamps:
+    Hallway Ceiling: 00000000-0000-4000-8000-000000000001
+    Study Desk: 00000000-0000-4000-8000-000000000002
+    Kitchen Ceiling: 00000000-0000-4000-8000-000000000003
+  zigbee:
+    hallway/door: "0x0000000000000001"
+    study/chair: "0x0000000000000002"
+    study/door: "0x0000000000000003"
+    kitchen/radar: "0x0000000000000004"

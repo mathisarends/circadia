@@ -18,6 +18,7 @@ _EXAMPLES = {
     "Rule": "Write a rule as {at: sofa, scene: reading}.",
     "HomeRoom": "Write the lamps and sensors of the room below it.",
 }
+_RENAMED = {"vacant_after": "turn_off_after"}
 
 type Place = tuple[str | int, ...]
 type _Schema = Mapping[str, Any]
@@ -129,6 +130,8 @@ def _explain(error: ErrorDetails, schema: _Schema) -> str:
             return "This entry is missing."
         case "extra_forbidden":
             *parent, name = error["loc"]
+            if str(name) in _RENAMED:
+                return f"{name} is now called {_RENAMED[str(name)]}."
             message = f'There is no setting "{name}" here.'
             return suggest(message, name, _allowed(schema, parent))
         case "literal_error":

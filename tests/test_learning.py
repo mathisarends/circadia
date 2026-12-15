@@ -67,7 +67,7 @@ async def test_two_seasons_preview_then_apply_and_reset(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = edited("adaptive").replace("\n", "\r\n")
-    text = text.replace("vacant_after: 30s", "vacant_after: 30s  # leave delay")
+    text = text.replace("turn_off_after: 30s", "turn_off_after: 30s  # leave delay")
     path = tmp_path / "circadia.yaml"
     path.write_bytes(text.encode("utf-8-sig"))
 
@@ -92,13 +92,13 @@ async def test_two_seasons_preview_then_apply_and_reset(
     assert report["median_contribution_lux"] == 2 and report["contribution_samples"] == 6
     assert report["median_visit_seconds"] == 42
     assert report["vacancy_seconds"] == 17 and report["gap_mad_seconds"] == 0
-    assert "vacant_after: 17s" in report["diff"] and not report["applied"]
+    assert "turn_off_after: 17s" in report["diff"] and not report["applied"]
     capsys.readouterr()
     args = ["circadia", "--config", str(path), "learn", ROOM, "--history-dir", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", args)
     main()
     preview = capsys.readouterr().out
-    assert "Preview only" in preview and "vacant_after: 17s" in preview
+    assert "Preview only" in preview and "turn_off_after: 17s" in preview
     assert "12 visits" in preview and "Median lamp difference" in preview
     assert saved() == text
     monkeypatch.setattr(sys, "argv", [*args, "--apply"])
@@ -106,7 +106,7 @@ async def test_two_seasons_preview_then_apply_and_reset(
     assert "Saved." in capsys.readouterr().out
     expected = text.replace(
         "dark_below_lux: 150\r\n", "dark_below_lux: 148\r\n    hysteresis_lux: 15\r\n"
-    ).replace("vacant_after: 30s", "vacant_after: 17s")
+    ).replace("turn_off_after: 30s", "turn_off_after: 17s")
     assert saved() == expected
     assert load(path).policies()[ROOM].vacancy_timeout_seconds == 17
     assert not review_history(path, ROOM, tmp_path)["diff"]
@@ -132,11 +132,11 @@ async def test_abstain_on_sparse_noisy_and_replaced_hardware(tmp_path: Path) -> 
     assert report["vacancy_seconds"] is None and report["below_lux"] is None
     assert "Inconsistent" in report["vacancy_reason"]
     assert "poorly constrained" in report["daylight_reason"]
-    for entry, identifier in (
-        ("sensors/window/zigbee", WINDOW),
-        ("lamps/reading/hue", READING),
+    for entry, pin, identifier in (
+        ("sensors/window/zigbee", "zigbee", WINDOW),
+        ("lamps/reading/hue", "hue_lamps", READING),
     ):
-        other = {f"rooms/{ROOM}/{entry}": identifier[:-1] + "9"}
+        other = {f"rooms/{ROOM}/{entry}": "spare", f"ids/{pin}/spare": identifier[:-1] + "9"}
         write_example(tmp_path, "adaptive", other)
         assert review_history(path, ROOM, tmp_path)["visits"] == 0
 
