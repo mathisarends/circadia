@@ -28,6 +28,7 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
             "enter": duration(settings.transitions.enter),
             "phase_change": duration(settings.transitions.phase_change),
             "leave": duration(settings.transitions.leave),
+            "warn": duration(policy.transitions.warn_seconds),
         },
         "manual_override": settings.manual_override
         if isinstance(settings.manual_override, str)

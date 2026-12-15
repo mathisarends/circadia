@@ -63,13 +63,13 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 | Field | Meaning |
 | --- | --- |
 | `zigbee_ready` | The Zigbee bridge and all configured motion and presence sensors are online. A healthy sensor can still trigger entry when another is missing. Hue connectivity is checked separately when a light command is sent. |
-| `vacancy_deadline` | When the room is due to be marked vacant and the light switched off. |
+| `vacancy_deadline` | When the room is due to be marked vacant and the light switched off. A room that [warns first](configuration.md#warning-before-lights-out) dims at this time and then moves the deadline. |
 | `turn_off_retry_at` | When Circadia can retry a failed switch-off. New activity cancels a vacancy switch-off. An explicit off request still takes priority. |
 | `automatic_scenes_paused_until` | When a timed `set_override` request expires. The vacancy timer can end the pause sooner. |
 | `manual_override` / `manual_until` | A manual choice has priority. The optional time limit can expire before vacancy. |
 | `manual_lights` | Individual holds by Hue light UUID, including reported `properties`, UTC `until` (or null) and `release`. A lamp hold alone leaves the room-wide `manual_override` false. The reason is `manual_lights` during normal occupancy. |
 | `lamp_rules` | The winning `rule` and `scene` by light UUID. Examples include `schedule`, `mode.movie`, `manual` and `sofa.leselicht` for a rule at the sofa. A null scene means there is no confirmed scene for that lamp. Check `unreachable_lights` separately. |
-| `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment, `hands_off` a schedule entry or mode that leaves the lamps to you. |
+| `mode` / `reason` | Selected mode and the reason for the last room decision. `manual_off` means a deliberate off choice, `manual` another manual adjustment, `hands_off` a schedule entry or mode that leaves the lamps to you, `warning` that the lamps are dimmed before lights-out. |
 | `mode_source` / `mode_expires_at` | Winning external source and UTC deadline including a pending release. Explicit modes show `intent` and no deadline. |
 | `adaptive_brightness` / `adaptive_kelvin` / `adaptive_at` | Last confirmed adaptive targets and timestamp of the last independent daylight sample. Kelvin applies only to white recipes that specify it. |
 | `unreachable_lights` | Hue light UUIDs whose devices have reported a connectivity loss. `explain` shows their configured aliases where available. Power reports can be stale during the outage. |

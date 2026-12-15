@@ -289,7 +289,7 @@ never mixed from two places.
 | `schedule` | | A scene per phase or time. |
 | `turn_on_when` | `dark` | `dark` compares the daylight with `dark_below_lux`. `always` ignores it. |
 | `turn_off_after` | `2m` | Time until lights-out. Starts after the last motion, or once all presence sensors report clear. |
-| `transitions` | `0s` each | Fades for `enter`, `phase_change` and `leave`. Commands are sent at once, the bridge performs the fade. |
+| `transitions` | `0s` each | Fades for `enter`, `phase_change` and `leave`. Commands are sent at once, the bridge performs the fade. `warn` sets the [warning before lights-out](#warning-before-lights-out). |
 | `manual_override` | `until_empty` | How long a [manual change](#manual-control-and-wall-switches) lasts. A duration also limits it while someone is there. |
 | `pause_for` | `30m` | How long the MQTT action `set_override` pauses the schedule. Also the least time that light chosen for an empty room stays on. |
 | `modes` | | A scene per mode, see below. |
@@ -297,6 +297,26 @@ never mixed from two places.
 | `adaptive` | | [Dim while daylight rises](#follow-the-daylight). |
 
 `rules`, `scenes` and the equipment belong to a single room and have no defaults.
+
+### Warning before lights-out
+
+Motion detectors miss somebody who reads on the sofa. A room without a presence sensor
+therefore warns before it goes dark. After `turn_off_after`, the lamps dim to 40% of their
+brightness within three seconds and stay there for the rest of `warn`. Then the `leave`
+fade starts.
+
+Any motion brings back exactly the light from before, including lamps you adjusted by
+hand. So does using the lights or choosing a scene or mode, which also starts
+`turn_off_after` over.
+
+```yaml
+defaults:
+  transitions: {warn: 15s, leave: 8s}
+```
+
+Without `warn`, rooms that only have motion detectors use `15s` and all others `0s`. Set
+`0s` to switch the warning off. Scenes of at most 10% brightness just fade out, unless you
+adjusted a lamp. The warning never makes a lamp brighter.
 
 ### Use a Hue scene
 

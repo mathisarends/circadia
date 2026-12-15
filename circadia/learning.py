@@ -24,6 +24,7 @@ from circadia.domain import (
     SensorReportEvent,
     zigbee_ready,
 )
+from circadia.lighting import Dim
 
 _RETENTION_DAYS = 365
 _MAX_VISITS = 256
@@ -317,8 +318,8 @@ class _Visit:
                 self._manual(obs)
         if self.quality != "clean":
             return
-        if isinstance(obs.command, ApplyScene):
-            # A second scene, zone change or adaptation invalidates the first pair.
+        if isinstance(obs.command, ApplyScene | Dim):
+            # A second scene, zone change, adaptation or warning invalidates the first pair.
             if obs.elapsed == self.start:
                 self.settled_at = obs.elapsed + obs.command.transition_seconds + _SETTLE_SECONDS
             else:

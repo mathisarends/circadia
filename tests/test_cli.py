@@ -62,7 +62,7 @@ def test_replay_prints_a_summary(
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["circadia", "replay", "examples/hallway.jsonl"])
     main()
-    assert json.loads(capsys.readouterr().out.splitlines()[-1])["elapsed"] == 42
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["elapsed"] == 57
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,12 @@ def test_show_prints_the_room_as_it_would_stand_in_the_file(
     assert shown["turn_off_after"] == "30s" and shown["pause_for"] == "30m"
     assert shown["lamps"] == {"flurlicht": {"hue": "Flurlicht"}}
     assert shown["sensors"] == {"tuer": {"zigbee": "flur/tuer", "detects": "motion"}}
-    assert shown["transitions"] == {"enter": "200ms", "phase_change": "15m", "leave": "3s"}
+    assert shown["transitions"] == {
+        "enter": "200ms",
+        "phase_change": "15m",
+        "leave": "3s",
+        "warn": "15s",
+    }
     assert shown["scenes"] == {
         "hell": {"brightness": 85, "warmth": 28},
         "warm": {"brightness": 40, "warmth": 67},

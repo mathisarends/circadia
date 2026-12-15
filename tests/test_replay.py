@@ -58,7 +58,7 @@ def test_motion_at_exact_deadline_precedes_timer(
     trace = Path("examples/hallway.jsonl").read_text().splitlines()
     trace[-1:] = [
         '{"at":42,"topic":"zigbee2mqtt/hall_pir","payload":{"occupancy":true}}',
-        '{"at":72}',
+        '{"at":87}',
     ]
     path = tmp_path / "trace.jsonl"
     path.write_text("\n".join(trace))
@@ -67,9 +67,10 @@ def test_motion_at_exact_deadline_precedes_timer(
     )
     final = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert final == {
-        "elapsed": 72,
+        "elapsed": 87,
         "commands": [
             ["hallway", {"action": "apply_scene", "scene": "bright"}],
+            ["hallway", {"action": "dim", "scene": None, "share": 0.4, "transition_seconds": 3}],
             ["hallway", {"action": "turn_off", "scene": None}],
         ],
     }
@@ -91,7 +92,8 @@ def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> N
     ]
     assert commands == [
         ("2026-01-01T12:00:01+00:00", "apply_scene"),
-        ("2026-01-01T12:00:42+00:00", "turn_off"),
+        ("2026-01-01T12:00:42+00:00", "dim"),
+        ("2026-01-01T12:00:57+00:00", "turn_off"),
     ]
 
 
@@ -206,7 +208,11 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
         # The countdown starts once the sensor is back at 60 s, without a new report.
         (
             "outage",
-            [("00:01", "apply_scene", "bright"), ("01:30", "turn_off", None)],
+            [
+                ("00:01", "apply_scene", "bright"),
+                ("01:30", "dim", None),
+                ("01:45", "turn_off", None),
+            ],
         ),
         # The request is retried at 16 s; the 30-minute pause starts with the next tick.
         (
