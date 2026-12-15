@@ -272,6 +272,15 @@ async def test_a_sensor_without_its_reading_is_noted(fake: FakeZ2M) -> None:
     assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN, None, 5))]
 
 
+async def test_a_presence_sensor_that_only_declares_occupancy_reports_it(fake: FakeZ2M) -> None:
+    fake.add_device("kitchen", ieee=KITCHEN, exposes=[binary("occupancy"), numeric("illuminance")])
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        await fake.report("kitchen", {"occupancy": True, "illuminance": 4})
+    assert rooms.notes == []
+    assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN, True, 4))]
+
+
 async def test_configured_keys_replace_the_devices_readings(fake: FakeZ2M) -> None:
     sensor = _pir(field="moving", lux_field="lux", battery_field="charge")
     config = example("circadia", {"rooms/hallway/sensors/door": sensor})

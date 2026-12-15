@@ -145,6 +145,7 @@ rooms:
 - **`field`**, **`lux_field`** and **`battery_field`** select a Zigbee2MQTT property
   of a sensor, for example `field: occupancy_left` for one endpoint. Without them
   Circadia uses what Zigbee2MQTT declares, including binary values such as `"ON"`.
+  A presence sensor that only declares `occupancy`, like many radar sensors, is read there.
   An undeclared activity key must carry a JSON boolean. A sensor without a usable
   reading is logged as `sensor_without_capability`.
 
