@@ -27,6 +27,8 @@ _RESERVED = {
     HANDS_OFF: "leaves the lamps alone",
     _SKIP: "drops an inherited entry",
 }
+_WARN_SECONDS = 15
+_FAINT_BRIGHTNESS = 10
 _COLDEST_MIRED = 1_000_000 / 6500
 _WARMEST_MIRED = 1_000_000 / 2000
 
@@ -295,10 +297,15 @@ class _Resolver:
         sensors = room.sensors.values()
         contexts = sorted(room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0]))
         source = _daylight_source(room)
+        presence = frozenset(item.zigbee for item in sensors if item.detects == "presence")
+        warn_seconds = room.transitions.warn
+        if warn_seconds is None:
+            # Motion detectors miss somebody who sits still.
+            warn_seconds = 0 if presence else _WARN_SECONDS
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(item.zigbee for item in sensors if item.detects != "daylight"),
-            presence=frozenset(item.zigbee for item in sensors if item.detects == "presence"),
+            presence=presence,
             vacancy_timeout_seconds=room.turn_off_after,
             scene_pause_seconds=room.pause_for,
             daylight=room.dark_below_lux if room.turn_on_when == "dark" else None,
@@ -308,7 +315,11 @@ class _Resolver:
             modes=tuple(room.modes.items()),
             manual_seconds=None if room.manual_override == "until_empty" else room.manual_override,
             transitions=Transitions(
-                room.transitions.enter, room.transitions.leave, room.transitions.phase_change
+                room.transitions.enter,
+                room.transitions.leave,
+                room.transitions.phase_change,
+                warn_seconds,
+                frozenset(name for name, recipe in scenes.items() if _is_faint(recipe)),
             ),
             rules=RoomRules(
                 zones=rules,
@@ -495,6 +506,12 @@ class _Resolver:
 
 def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
     return {name: item for name, item in room.sensors.items() if item.detects == "daylight"}
+
+
+def _is_faint(recipe: Recipe | HueScene) -> bool:
+    if isinstance(recipe, HueScene):
+        return False
+    return all(setting.brightness <= _FAINT_BRIGHTNESS for setting in recipe.values())
 
 
 def _daylight_source(room: HomeRoom) -> str | None:

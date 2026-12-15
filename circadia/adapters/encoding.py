@@ -6,6 +6,7 @@ from typing import NotRequired, TypedDict
 from pydantic import BaseModel
 
 from circadia.domain import ApplyScene, LightCommand, RestoreManual, TurnOff
+from circadia.lighting import Dim, Undim
 
 
 class CommandPayload(TypedDict):
@@ -19,6 +20,7 @@ class CommandPayload(TypedDict):
     only: NotRequired[list[str]]
     brightness: NotRequired[float]
     kelvin: NotRequired[int]
+    share: NotRequired[float]
 
 
 def command_payload(command: LightCommand) -> CommandPayload:
@@ -40,6 +42,10 @@ def command_payload(command: LightCommand) -> CommandPayload:
             payload["only"] = sorted(command.only)
     if isinstance(command, RestoreManual):
         payload.update(action="restore_manual", lights=sorted(command.lights))
+    if isinstance(command, Dim):
+        payload.update(action="dim", share=command.share)
+    if isinstance(command, Undim):
+        payload["action"] = "undim"
     if command.transition_seconds:
         payload["transition_seconds"] = command.transition_seconds
     return payload
@@ -47,7 +53,7 @@ def command_payload(command: LightCommand) -> CommandPayload:
 
 def encode(obj: object) -> str:
     def normalize(value: object) -> object:
-        if isinstance(value, ApplyScene | RestoreManual | TurnOff):
+        if isinstance(value, ApplyScene | RestoreManual | TurnOff | Dim | Undim):
             return command_payload(value)
         if isinstance(value, BaseModel):
             return value.model_dump(mode="json")

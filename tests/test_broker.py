@@ -134,7 +134,10 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
         "PASSWORD": "test",
     }.items():
         monkeypatch.setenv("MQTT_" + key, value)
-    config = example("circadia", {"rooms/hallway/turn_off_after": "600ms"})
+    config = example(
+        "circadia",
+        {"rooms/hallway/turn_off_after": "600ms", "rooms/hallway/transitions": {"warn": "0s"}},
+    )
     # Paho needs socket callbacks, which the default Windows event loop lacks.
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         observed, retained = runner.run(exercise(config, broker))

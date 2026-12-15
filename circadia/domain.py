@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from circadia.controls import DaylightControl, Inputs, Levels, Signal
-from circadia.lighting import RoomRules, ZoneChoice, ZoneState
+from circadia.lighting import Dim, RoomRules, Undim, ZoneChoice, ZoneState
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 LIGHT_RECOVERY_SECONDS = 1
@@ -43,6 +43,9 @@ class Transitions:
     enter_seconds: float = 0
     leave_seconds: float = 0
     phase_seconds: float = 0
+    warn_seconds: float = 0
+    # Already so dark that these scenes only fade out.
+    unwarned_scenes: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -200,6 +203,17 @@ type Event = (
 )
 
 
+# Somebody who does one of these is still interested in the light.
+_CHOICES = (
+    ManualLightChangeEvent,
+    OffRequestedEvent,
+    SceneRequestedEvent,
+    PauseAutomaticScenesEvent,
+    ResumeAutomaticScenesEvent,
+    ModeEvent,
+)
+
+
 @dataclass(frozen=True)
 class ApplyScene:
     scene: str
@@ -222,7 +236,7 @@ class RestoreManual:
     transition_seconds: float = 0
 
 
-type LightCommand = ApplyScene | TurnOff | RestoreManual
+type LightCommand = ApplyScene | TurnOff | RestoreManual | Dim | Undim
 
 
 @dataclass(frozen=True)
@@ -255,7 +269,8 @@ class LampHold:
 
 
 @dataclass(frozen=True)
-class Context:
+# One flat snapshot per room, so that a change never reaches into nested state.
+class Context:  # pylint: disable=too-many-instance-attributes
     lux: float | None = None
     ambient: AmbientReading | None = None
     mode: str | None = None
@@ -264,6 +279,8 @@ class Context:
     manual_until: float | None = None
     fading_until: float | None = None
     leaving: bool = False
+    # The lamps are dimmed until the vacancy deadline.
+    warning: bool = False
     unreachable_lights: frozenset[str] = frozenset()
     recovery: Recovery | None = None
     holds: tuple[LampHold, ...] = ()
@@ -330,9 +347,17 @@ def decide(
         state = _select_mode(policy, state, event, now)
         if previous_mode != state.context.mode and policy.rules.adaptive:
             state = replace(state, schedule_scene_at_last_write=None)
+    warned = state.context.warning
+    if warned:
+        state = _continue_warning(policy, state, event, now)
     if isinstance(event, (ModeEvent, ContextEvent)):
         event = TickEvent()
     state, command = _room_decision(policy, state, event, now, local)
+    if state.context.warning:
+        # Wait with every other change until somebody is back.
+        return state, command
+    if warned and command is None and state.light_on is not False:
+        command = Undim()
     if policy.rules.zones or state.context.zones != ZoneState():
         state = _observe_zones(policy, state, event, now)
         if isinstance(event, (SensorReportEvent, TickEvent)):
@@ -343,8 +368,18 @@ def decide(
         protected = frozenset(h.light for h in state.context.holds)
         recovery = state.context.recovery
         restore = protected & recovery.lights if recovery else frozenset()
+        if warned:
+            restore = protected
         command = replace(command, protected=protected, restore=restore)
     return state, command
+
+
+def _continue_warning(policy: Policy, state: State, event: Event, now: float) -> State:
+    """Keep the warning unless somebody uses the lights or the countdown was dropped."""
+    if isinstance(event, _CHOICES):
+        deadline = now + policy.vacancy_timeout_seconds
+        return replace(state.with_context(warning=False), vacancy_deadline=deadline)
+    return state.with_context(warning=state.vacancy_deadline is not None)
 
 
 def _select_mode(policy: Policy, state: State, event: Event, now: float) -> State:
@@ -507,6 +542,8 @@ def reason(policy: Policy, state: State, now: float) -> str:
         return "bridge_offline"
     if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:
         return "light_retry"
+    if state.context.warning:
+        return "warning"
     if state.manual_override:
         return "manual_off" if state.scene_override == "manual_off" else "manual"
     if state.context.fading_until is not None:
@@ -563,6 +600,8 @@ def with_transition(
     command: LightCommand, policy: Policy, state: State, event: Event
 ) -> LightCommand:
     fades = policy.transitions
+    if isinstance(command, Dim | Undim):
+        return command
     if isinstance(command, TurnOff):
         if (
             state.context.recovery
@@ -757,7 +796,7 @@ def _report(
         if all_presence_sensors_reported and not presence_detected and _can_clear(policy, state):
             vacancy_deadline = now + policy.vacancy_timeout_seconds
         state = replace(
-            state.with_context(leaving=False),
+            state.with_context(leaving=False, warning=False),
             occupied=True,
             vacancy_deadline=vacancy_deadline,
             turn_off_retry_at=state.turn_off_retry_at
@@ -828,14 +867,14 @@ def _can_clear(policy: Policy, state: State) -> bool:
 
 def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
     if state.vacancy_deadline is not None and now >= state.vacancy_deadline:
-        state = replace(state, occupied=False, vacancy_deadline=None)
-        return _turn_off_vacant_room(state)
+        return _end_countdown(policy, state, now)
     if state.turn_off_retry_at is not None and now >= state.turn_off_retry_at:
         if state.scene_override == "manual_off":
             return replace(state, turn_off_retry_at=None), TurnOff()
         return _turn_off_vacant_room(state)
     state = _start_missing_countdown(policy, state, now)
-    if state.automatic_scene_retry_at is not None and now < state.automatic_scene_retry_at:
+    retry_at = state.automatic_scene_retry_at
+    if state.context.warning or (retry_at is not None and now < retry_at):
         return state, None
     if state.requested_scene is not None:
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(
@@ -852,6 +891,26 @@ def _tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
     if state.light_on or _needs_light(policy, state, now):
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
     return state, None
+
+
+def _end_countdown(policy: Policy, state: State, now: float) -> Decision:
+    if _should_warn(policy, state):
+        seconds = policy.transitions.warn_seconds
+        state = replace(state.with_context(warning=True), vacancy_deadline=now + seconds)
+        return state, Dim(transition_seconds=min(Dim.transition_seconds, seconds))
+    return _turn_off_vacant_room(replace(state, occupied=False, vacancy_deadline=None))
+
+
+def _should_warn(policy: Policy, state: State) -> bool:
+    context = state.context
+    if not policy.transitions.warn_seconds or context.warning:
+        return False
+    if state.light_on is not True or context.hands_off or context.recovery is not None:
+        return False
+    if state.applied_scene is None or context.holds or context.control.applied:
+        return True
+    scenes = {state.applied_scene, *(choice.scene for choice in context.zones.applied)}
+    return not scenes <= policy.transitions.unwarned_scenes
 
 
 def _reconcile(
@@ -925,7 +984,7 @@ def _turn_off_vacant_room(state: State) -> Decision:
     if state.context.inputs.leases:
         state = state.with_context(inputs=Inputs(), mode=None)
     state = replace(
-        state.with_context(manual_until=None, leaving=False, holds=()),
+        state.with_context(manual_until=None, leaving=False, warning=False, holds=()),
         scene_override=None,
         turn_off_retry_at=None,
         automatic_scene_retry_at=None,

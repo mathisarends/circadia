@@ -41,6 +41,13 @@ class Fades(Model):
     enter: Duration = 0
     phase_change: Duration = 0
     leave: Duration = 0
+    warn: Duration | None = Field(
+        default=None,
+        description=(
+            "How long the lamps stay dimmed before they fade out. Without it 15s in rooms "
+            "with only motion detectors and 0s in all others."
+        ),
+    )
 
 
 class Context(Model):

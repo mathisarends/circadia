@@ -12,6 +12,7 @@ from circadia.domain import (
     LightCommand,
     ModeEvent,
     Policy,
+    Recovery,
     RestoreManual,
     State,
     TickEvent,
@@ -22,6 +23,7 @@ from circadia.domain import (
     recheck_daylight,
     with_transition,
 )
+from circadia.lighting import Dim, Undim
 
 type Delivery = tuple[str, Event]
 
@@ -176,6 +178,14 @@ class Engine:
             self._journal.record("light_error", room, error=str(exc))
             # A timed-out REST write may already have reached the Hue bridge.
             retry_at = now + _LIGHT_RETRY_DELAY_SECONDS
+            if isinstance(command, Dim):
+                # The warning is a courtesy. Lights-out follows either way.
+                return state
+            if isinstance(command, Undim):
+                recovery = Recovery(retry_at, frozenset(policy.lights))
+                return replace(
+                    state.with_context(recovery=recovery), automatic_scene_retry_at=retry_at
+                )
             state = replace(
                 state,
                 light_on=None,
@@ -186,6 +196,8 @@ class Engine:
             if isinstance(command, TurnOff):
                 return replace(state, turn_off_retry_at=retry_at)
             return state
+        if isinstance(command, Dim | Undim):
+            return state if power is None else replace(state, light_on=power)
         if isinstance(command, RestoreManual):
             return replace(
                 state.with_context(recovery=None, fading_until=None),

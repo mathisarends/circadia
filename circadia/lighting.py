@@ -8,6 +8,22 @@ from circadia.controls import AdaptivePlan, Source
 
 
 @dataclass(frozen=True)
+class Dim:
+    """Warn before lights-out. Every lit lamp keeps this share of its brightness."""
+
+    share: float = 0.4
+    # Quick enough to be noticed, unlike the final fade.
+    transition_seconds: float = 3
+
+
+@dataclass(frozen=True)
+class Undim:
+    """Give the lamps back the brightness they had before the warning."""
+
+    transition_seconds: float = 0.5
+
+
+@dataclass(frozen=True)
 class ZoneRule:
     name: str
     sensors: frozenset[str]

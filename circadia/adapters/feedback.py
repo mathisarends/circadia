@@ -14,10 +14,25 @@ class ExpectedUpdate:
     start: LightUpdate | None
     sent: float
     duration_seconds: float
+    # How long after the fade the bridge may still report the target.
+    echo_seconds: float = _ECHO_SECONDS
+
+    def brightness_at(self, now: float) -> float | None:
+        """Estimate how far the fade has come. Return None if it has no known brightness."""
+        start, end = self.start, self.desired.brightness
+        if end is None or self.desired.is_on is False:
+            return None
+        elapsed = now - self.sent
+        if start is None or elapsed >= self.duration_seconds:
+            return end
+        before = 0 if start.is_on is False else start.brightness
+        if before is None:
+            return end
+        return before + (end - before) * elapsed / self.duration_seconds
 
     def matches(self, event: LightEvent, now: float) -> bool:
         elapsed = now - self.sent
-        if elapsed > self.duration_seconds + _ECHO_SECONDS:
+        if elapsed > self.duration_seconds + self.echo_seconds:
             return False
         if event.is_on is not None and event.is_on != self.desired.is_on:
             return False

@@ -489,6 +489,7 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         "vacant": "The room is empty.",
         "unknown_presence": "Waiting for fresh activity reports.",
         "vacancy_countdown": "Waiting for the vacancy timer before switching off.",
+        "warning": "Nobody seems to be here. The lamps are dimmed and go out soon.",
         "fading_out": "The room is empty and the lights are fading out.",
         "light_retry": "The last light command failed. Waiting to retry.",
     }
