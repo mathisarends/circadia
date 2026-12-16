@@ -97,7 +97,7 @@ class MqttGateway:
                 self._publish_error = error
 
     async def _connect(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
-        async with _broker_client(settings) as client:
+        async with _engine_client(settings) as client:
             try:
                 await self._session(client, engine, inbox)
             except (asyncio.CancelledError, aiomqtt.MqttError):
@@ -144,15 +144,23 @@ class MqttGateway:
             inbox.put(room, event)
 
 
-def _broker_client(settings: MqttSettings) -> aiomqtt.Client:
+def broker_client(
+    settings: MqttSettings, *, identifier: str | None = None, will: aiomqtt.Will | None = None
+) -> aiomqtt.Client:
+    """Connect with the configured credentials. Without an identifier the broker picks one."""
     return aiomqtt.Client(
         settings.host,
         settings.port,
         username=settings.username,
         password=settings.password.get_secret_value(),
-        identifier="circadia-engine",
-        will=aiomqtt.Will(MqttTopic.STATUS, _OFFLINE, qos=1, retain=True),
+        identifier=identifier,
+        will=will,
     )
+
+
+def _engine_client(settings: MqttSettings) -> aiomqtt.Client:
+    will = aiomqtt.Will(MqttTopic.STATUS, _OFFLINE, qos=1, retain=True)
+    return broker_client(settings, identifier="circadia-engine", will=will)
 
 
 async def _messages_with_idle_checks(

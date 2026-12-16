@@ -49,6 +49,12 @@ class Transitions:
 
 
 @dataclass(frozen=True)
+class ScheduledChange:
+    at: datetime
+    scene: str
+
+
+@dataclass(frozen=True)
 class Daylight:
     sensor: str | None = None
     max_age_seconds: float = 300
@@ -79,6 +85,16 @@ class Policy:
         if scene is None:
             raise ValueError("A room schedule needs a fixed start")
         return scene
+
+    def next_change(self, local: datetime) -> ScheduledChange | None:
+        """The next start, today or tomorrow, that brings another scene than the current one."""
+        current = self.scene_at(local)
+        for day in (local.date(), local.date() + timedelta(days=1)):
+            for start, scene in self.schedule_on(day):
+                change = datetime.combine(day, start, tzinfo=local.tzinfo)
+                if change > local and scene != current:
+                    return ScheduledChange(change, scene)
+        return None
 
 
 class EventKind(StrEnum):
@@ -200,6 +216,15 @@ type Event = (
     | ModeEvent
     | ContextEvent
     | TickEvent
+)
+
+# What a person can ask of a room, through Circadia's MQTT interface.
+type RoomRequest = (
+    OffRequestedEvent
+    | SceneRequestedEvent
+    | PauseAutomaticScenesEvent
+    | ResumeAutomaticScenesEvent
+    | ModeEvent
 )
 
 

@@ -20,6 +20,7 @@ jobs:
       - run: uv run --locked pylint circadia
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
       - run: uv run --locked pytest --cov=circadia --cov-report=term-missing
+      - run: uv run --locked fastapi-canon generate --check --diff
       - run: uv build
-      - run: docker compose config --quiet && docker compose build ambient-engine
+      - run: docker compose config --quiet && docker compose --profile api build ambient-engine api
       - run: docker compose run --rm --no-deps ambient-engine check

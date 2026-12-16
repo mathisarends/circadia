@@ -5,12 +5,15 @@ import pytest
 from pydantic import ValidationError
 
 from circadia.adapters.encoding import encode
-from circadia.adapters.room_api import RequestDecoder
+from circadia.adapters.room_api import RequestDecoder, intent_payload
 from circadia.config import load
 from circadia.domain import (
     EventKind,
+    ModeEvent,
+    OffRequestedEvent,
     PauseAutomaticScenesEvent,
     ResumeAutomaticScenesEvent,
+    RoomRequest,
     SceneRequestedEvent,
 )
 
@@ -41,3 +44,21 @@ def test_nonretained_intent_and_schema() -> None:
         requests.decode(topic, b'{"action":"unknown"}')
     with pytest.raises(ValueError, match="Unexpected scene"):
         requests.decode(topic, b'{"action":"set_override","scene":"bright"}')
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        SceneRequestedEvent("dim"),
+        OffRequestedEvent(),
+        PauseAutomaticScenesEvent(),
+        ResumeAutomaticScenesEvent(),
+        ModeEvent(None),
+    ],
+)
+def test_intent_payloads_decode_to_the_same_request(request_: RoomRequest) -> None:
+    topic = "circadia/rooms/study/intent"
+
+    assert RequestDecoder(load(CONFIG)).decode(topic, intent_payload(request_)) == [
+        ("study", request_)
+    ]

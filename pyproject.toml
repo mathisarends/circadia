@@ -25,6 +25,10 @@ circadia = "circadia.cli:main"
 dashboard = [
     "aiohttp>=3.13,<4",
 ]
+api = [
+    "fastapi-canon[websockets]>=0.34,<0.35",
+    "uvicorn[standard]>=0.38,<1",
+]
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
@@ -45,6 +49,8 @@ dev = [
     "amqtt>=0.12.2,<0.13",
     "smelt-cli==0.21.0",
     "aiohttp>=3.13,<4",
+    "fastapi-canon[codegen,websockets]>=0.34,<0.35",
+    "uvicorn>=0.38,<1",
 ]
 
 [tool.ruff]
@@ -77,3 +83,14 @@ max-branches = 16
 max-args = 6
 max-positional-arguments = 6
 max-locals = 17
+
+[tool.fastapi-canon.codegen]
+version = 2
+app = "circadia.api:create_app"
+contracts = "contracts"
+
+# The browser client for the dashboard: npm install ../clients/api from dashboard/.
+[tool.fastapi-canon.codegen.targets.app]
+generator = "app-sdk"
+output = "clients/api"
+package-name = "@circadia/api"
