@@ -5,9 +5,16 @@
 import { defineNotification, defineRoute } from "./core.js";
 import type {
   Change,
+  EventPage,
   FloorplanRemoveRoomParams,
   FloorplanReplaceParams,
   FloorplanRoom,
+  HistoryEvent,
+  HistoryEventsParams,
+  HistoryExplainParams,
+  HistorySnapshot,
+  HistorySnapshotParams,
+  HistoryStatisticsParams,
   PreviewSimulateParams,
   RoomsApplySceneParams,
   RoomsPauseParams,
@@ -16,6 +23,7 @@ import type {
   RoomsTurnOffParams,
   Simulation,
   Snapshot,
+  WeeklyStatistics,
 } from "./models.js";
 
 export const routes = {
@@ -57,6 +65,22 @@ export const routes = {
   }),
   previewSimulate: defineRoute<PreviewSimulateParams, Simulation>({
     method: "preview.simulate",
+    server: "rpc_api_session",
+  }),
+  historyEvents: defineRoute<HistoryEventsParams, EventPage>({
+    method: "history.events",
+    server: "rpc_api_session",
+  }),
+  historySnapshot: defineRoute<HistorySnapshotParams, HistorySnapshot>({
+    method: "history.snapshot",
+    server: "rpc_api_session",
+  }),
+  historyExplain: defineRoute<HistoryExplainParams, HistoryEvent[]>({
+    method: "history.explain",
+    server: "rpc_api_session",
+  }),
+  historyStatistics: defineRoute<HistoryStatisticsParams, WeeklyStatistics[]>({
+    method: "history.statistics",
     server: "rpc_api_session",
   }),
 } as const;

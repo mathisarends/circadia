@@ -6,3 +6,4 @@ export { Home } from "./home.js";
 export { Floorplan } from "./floorplan.js";
 export { Rooms } from "./rooms.js";
 export { Preview } from "./preview.js";
+export { History } from "./history.js";

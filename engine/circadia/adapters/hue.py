@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from math import inf
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 from hueify import (
@@ -31,7 +31,7 @@ from pydantic import ValidationError
 
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.adapters.reachability import Reachability
-from circadia.application import Clock, LightUnavailable
+from circadia.application import Clock, Journal, LightUnavailable, correlated
 from circadia.config import Config, HueScene, HueSettings, Recipe, Setting
 from circadia.controls import Levels
 from circadia.domain import (
@@ -52,6 +52,7 @@ type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], 
 
 class HueLights:
     def __init__(self, hue: Hue, config: Config, clock: Clock) -> None:
+        self.history: Journal | None = None
         self._hue = hue
         self._config = config
         self._clock = clock
@@ -120,7 +121,9 @@ class HueLights:
                     # A lamp's startup reports only make sense after its connectivity change,
                     # so one watch keeps both resource types in order.
                     async with self._hue.watch() as changes:
-                        await self._reachability.refresh(missed, self._expected_updates)
+                        await self._reachability.refresh(
+                            missed, self._expected_updates, history=self.history
+                        )
                         async for event in changes:
                             self._handle(event, report)
                 finally:
@@ -141,20 +144,25 @@ class HueLights:
     def _light_changed(self, event: LightEvent, report: _Report) -> None:
         room = self._rooms_by_light.get(event.id)
         properties = changed_properties(event)
-        if room is None or not properties:
-            return
-        if self._reachability.restarting(event.id):
+        if room is None:
             return
         echo = self._expected_updates.get(event.id)
-        if echo is not None and echo.matches(event, self._clock.elapsed()):
-            return
-        self._reachability.remember(event.id, event)
-        self._expected_updates.pop(event.id, None)
-        on = self._reachability.room_is_on(room)
-        if on is False and event.is_on is None:
-            # Final brightness feedback after power-off is not a new choice.
-            return
-        report(room, ManualLightChangeEvent(on, str(event.id), properties))
+        matches = echo is not None and echo.matches(event, self._clock.elapsed())
+        cause = echo.cause if matches and echo is not None else None
+        if self.history is not None and not matches:
+            cause = uuid4().hex
+        with correlated(cause):
+            if self.history is not None:
+                self.history.record("hue", room, event=event, echo=matches)
+            if not properties or self._reachability.restarting(event.id) or matches:
+                return
+            self._reachability.remember(event.id, event)
+            self._expected_updates.pop(event.id, None)
+            on = self._reachability.room_is_on(room)
+            if on is False and event.is_on is None:
+                # Final brightness feedback after power-off is not a new choice.
+                return
+            report(room, ManualLightChangeEvent(on, str(event.id), properties))
 
     def _restore(
         self, available: tuple[UUID, ...], lights: frozenset[str], seconds: float

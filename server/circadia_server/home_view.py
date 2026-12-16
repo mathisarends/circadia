@@ -16,8 +16,9 @@ from circadia.domain import (
     SensorReportEvent,
     ZigbeeBridgeAvailabilityEvent,
 )
+from circadia.status import LampReport, RoomStatus
 from circadia_server.floorplan import Floorplan, FloorplanRoom
-from circadia_server.status import LampReport, LampStatus, RoomStatus, SensorStatus
+from circadia_server.status import LampStatus, SensorStatus
 
 # Changes a screen may fall behind by. It notices the dropped ones by their numbers.
 _PENDING_CHANGES = 1024

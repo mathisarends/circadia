@@ -78,7 +78,28 @@ Values stay `null` until the device first reports them.
 | `preview.simulate` | `minute`, `lux`, `occupied`, `day` | How every room would respond, without touching a lamp. Only the asking screen gets the answer. |
 
 Room requests return once the broker has the intent. Their effect arrives through
-the feed, as a `room` change and the lamps' own reports.
+the feed, as a `room` change and the lamps' own reports. All `rooms.*` methods
+accept an optional unique `correlation_id` string (1 to 128 characters). This
+travels with the MQTT intent so a screen can find its recorded decision.
+
+## Read history
+
+The same session can read [local history](history.md) when `history.api` is
+explicitly enabled. Every connected screen can then see activity patterns.
+The history methods return summaries. Raw packets, error text, the database
+path, deletion and replay export stay on the engine. A new event becomes
+visible after the next batch commits.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `history.events` | `start`, `end`, optional `room`, `after_id`, `limit` | Time-ordered summaries, 100 by default and at most 500. Pass `next_after_id` back as `after_id` until null. |
+| `history.snapshot` | `at`, optional `room` | Last known status by room and device name, plus `last_gap`. Use the live floor plan for geometry. |
+| `history.explain` | `event_id` | Related events in the same room, including a matching Hue echo when available |
+| `history.statistics` | `start`, `end`, optional `room`, `within_seconds` | Counts by room and local ISO week, with a default return window of 20 seconds |
+
+Supply ISO timestamps with UTC offsets. Intervals include `start` and exclude
+`end`. The durable event ID survives restarts. Keep it separate from the live
+`seq`. Reading past events has no effect on the live feed.
 
 ## Errors
 
@@ -91,6 +112,9 @@ Errors follow [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) and carr
 | `scene_not_found` | The room has no such scene |
 | `mode_not_found` | The room has no such mode |
 | `request_not_delivered` | The broker cannot be reached. Try again in a moment. |
+| `history_unavailable` | History access is off or the engine's database is unavailable |
+| `event_not_found` | The event is unknown or has expired |
+| `invalid_history_range` | The end of the range must be later than its start |
 
 ## The floor plan file
 

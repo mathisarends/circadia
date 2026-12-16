@@ -21,13 +21,14 @@ import {
   type WebSocketFactory,
   type WebSocketCredentialsProvider,
 } from "./transport.js";
-import { Home, Floorplan, Rooms, Preview } from "./namespaces/index.js";
+import { Home, Floorplan, Rooms, Preview, History } from "./namespaces/index.js";
 
 export class RpcClient {
   readonly home: Home;
   readonly floorplan: Floorplan;
   readonly rooms: Rooms;
   readonly preview: Preview;
+  readonly history: History;
 
   readonly #rpc: RpcClientCore;
 
@@ -68,6 +69,7 @@ export class RpcClient {
     this.floorplan = new Floorplan(this.#rpc);
     this.rooms = new Rooms(this.#rpc);
     this.preview = new Preview(this.#rpc);
+    this.history = new History(this.#rpc);
   }
 
   /** Build a client on transports the caller owns, for tests and adapters. */

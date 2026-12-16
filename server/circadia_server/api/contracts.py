@@ -204,6 +204,57 @@ class Simulation(Contract):
     rooms: list[RoomPreview]
 
 
+class HistoryEvent(Contract):
+    """A screen-safe summary. Raw hardware payloads and diagnostics stay on the engine."""
+
+    id: int
+    at: datetime
+    room: str
+    kind: str
+    correlation_id: str | None
+    action: str | None = None
+    reason: str | None = None
+    scene: str | None = None
+    trigger: str | None = None
+    lamp: str | None = None
+    sensor: str | None = None
+    active: bool | None = None
+    lux: float | None = None
+    on: bool | None = None
+    online: bool | None = None
+    echo: bool | None = None
+
+
+class EventPage(Contract):
+    events: list[HistoryEvent]
+    next_after_id: int | None
+
+
+class HistoricalLamp(LampStatus):
+    observed_at: datetime | None = None
+
+
+class HistoricalRoom(Contract):
+    status: RoomStatus | None
+    lamps: dict[str, HistoricalLamp]
+    sensors: dict[str, SensorStatus]
+
+
+class HistorySnapshot(Contract):
+    rooms: dict[str, HistoricalRoom]
+    last_gap: datetime | None
+
+
+class WeeklyStatistics(Contract):
+    room: str
+    week: str = Field(description="ISO week in the home's time zone, for example 2026-W50.")
+    shutoffs: int
+    false_shutoffs: int = Field(
+        description="Automatic shutoffs followed by fresh activity within the window."
+    )
+    manual_corrections: int
+
+
 class Health(Contract):
     status: Literal["ok"] = "ok"
 

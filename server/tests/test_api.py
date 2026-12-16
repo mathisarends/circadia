@@ -14,9 +14,9 @@ from hue_bridge import FakeBridge, until
 from z2mify.testing import FakeZ2M, binary
 
 from circadia.domain import ScheduledChange, SensorReportEvent
+from circadia.status import LampReport, RoomStatus
 from circadia_server.api import SESSION_PATH, ApiOptions, create_app
 from circadia_server.home_view import HomeView
-from circadia_server.status import LampReport, RoomStatus
 
 CONFIG = Path("config/circadia.yaml")
 CONFIG_FILE = CONFIG.absolute()  # For tests that leave the working directory.
@@ -298,6 +298,10 @@ def test_the_contract_lists_every_method_and_the_feed(tmp_path: Path) -> None:
         "rooms.resume",
         "rooms.set_mode",
         "preview.simulate",
+        "history.events",
+        "history.snapshot",
+        "history.explain",
+        "history.statistics",
     ]
     assert [feed["name"] for feed in document["x-rpc-notifications"]] == ["home.changed"]
 

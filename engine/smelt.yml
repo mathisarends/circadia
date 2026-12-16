@@ -7,7 +7,7 @@ architecture:
       public: ['.']
   layers:
     domain:
-      modules: [circadia.domain, circadia.lighting, circadia.controls]
+      modules: [circadia.domain, circadia.lighting, circadia.controls, circadia.status]
       third_party: {default: deny}
     application:
       modules: [circadia.application]
@@ -26,7 +26,7 @@ architecture:
       modules: [circadia.wiring]
       may_depend_on: [application, configuration]
     execution:
-      modules: [circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
+      modules: [circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history]
       may_depend_on: [adapters, application, configuration, domain, simulation, wiring]
     cli:
       modules: [circadia.cli]

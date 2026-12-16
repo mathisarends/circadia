@@ -4,16 +4,15 @@ import logging
 from uuid import UUID
 
 import httpx2
-from hueify import Color, Hue, HueifyError, LightEvent
+from hueify import Hue, HueifyError, LightEvent
 from hueify.clip.models import Light
 
 from circadia.adapters.hue import follow_bridge
+from circadia.adapters.status import lamp_report
 from circadia.config import Config
 from circadia_server.home_view import HomeView
-from circadia_server.status import LampReport
 
 _LOG = logging.getLogger(__name__)
-_MIREK_PER_KELVIN = 1_000_000
 
 
 class LampFeed:
@@ -54,7 +53,7 @@ class LampFeed:
         found = self._lamps.get(light)
         if found is not None:
             room, lamp = found
-            self._view.report_lamp(room, lamp, _lamp_report(state))
+            self._view.report_lamp(room, lamp, lamp_report(state))
 
 
 def _lamps_by_light(config: Config) -> dict[UUID, tuple[str, str]]:
@@ -64,15 +63,3 @@ def _lamps_by_light(config: Config) -> dict[UUID, tuple[str, str]]:
         for name, lamp in config.rooms[room].settings.lamps.items():
             lamps[lamp.hue] = (room, name)
     return lamps
-
-
-def _lamp_report(state: Light | LightEvent) -> LampReport:
-    kelvin = color = None
-    temperature = state.color_temperature
-    # In color mode the bridge marks the white temperature as invalid.
-    mirek = temperature.mirek if temperature and temperature.mirek_valid is not False else None
-    if mirek is not None:
-        kelvin = round(_MIREK_PER_KELVIN / mirek)
-    elif state.xy is not None:
-        color = Color.from_xy(state.xy.x, state.xy.y).hex
-    return LampReport(on=state.is_on, brightness=state.brightness, kelvin=kelvin, color=color)

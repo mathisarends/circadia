@@ -1,5 +1,6 @@
 """Translate between the domain and the contracts, so neither has to know the other."""
 
+from circadia.status import RoomStatus
 from circadia_server import floorplan, home_view, status
 from circadia_server.api import contracts
 
@@ -123,7 +124,7 @@ def _sensor_status(sensor: status.SensorStatus) -> contracts.SensorStatus:
     )
 
 
-def _room_status(room: status.RoomStatus) -> contracts.RoomStatus:
+def _room_status(room: RoomStatus) -> contracts.RoomStatus:
     upcoming = room.next_change
     return contracts.RoomStatus(
         reason=room.reason,

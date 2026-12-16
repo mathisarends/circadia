@@ -6,8 +6,8 @@ import shutil
 import socket
 import subprocess
 import time
-from collections.abc import Iterator
-from contextlib import suppress
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -16,10 +16,14 @@ import aiomqtt
 import httpx2
 import pytest
 from homes import example
+from hue_bridge import FakeBridge, until
 from z2mify.testing import binary, numeric
 
+from circadia.adapters.hue import HueLights
+from circadia.application import Clock
 from circadia.calibration import calibrate
 from circadia.config import Config, HueScene, load
+from circadia.history import History
 from circadia.onboarding import draft
 from circadia.runtime import discover, explain, serve
 
@@ -144,6 +148,87 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
     assert state["occupied"] is False
     assert state["vacancy_deadline"] is None
     assert state["override_until"] == state["automatic_scenes_paused_until"] is not None
+
+
+@pytest.mark.broker
+def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
+    broker: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for key, value in {
+        "HOST": "127.0.0.1",
+        "PORT": str(broker),
+        "USERNAME": "test",
+        "PASSWORD": "test",
+    }.items():
+        monkeypatch.setenv("MQTT_" + key, value)
+    home = example("circadia", {"history": {"path": (tmp_path / "events.db").as_posix()}})
+    bridge = FakeBridge()
+    lamp = str(home.lights_for("hallway")[0])
+
+    @asynccontextmanager
+    async def connect(config: Config, clock: Clock) -> AsyncGenerator[HueLights]:
+        async with bridge.hue:
+            yield HueLights(bridge.hue, config, clock)
+
+    monkeypatch.setattr("circadia.runtime.connect_hue", connect)
+
+    async def probe() -> None:
+        async with aiomqtt.Client("127.0.0.1", broker) as device:
+            await device.subscribe("circadia/rooms/hallway/state")
+            for line in (
+                await asyncio.to_thread(Path("examples/hallway.jsonl").read_text)
+            ).splitlines()[:3]:
+                frame = json.loads(line)
+                await device.publish(
+                    frame["topic"], json.dumps(frame["payload"]), qos=1, retain=True
+                )
+            await device.publish("zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1, retain=True)
+            service = asyncio.create_task(serve(home))
+            try:
+                async for message in device.messages:
+                    if json.loads(bytes(message.payload))["ready"]:
+                        break
+                await bridge.settle()
+                for _ in range(2):
+                    await device.publish("zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1)
+                await until(lambda: len(bridge.writes) == 1)
+                await device.publish(
+                    "circadia/rooms/hallway/intent",
+                    '{"action":"off","correlation_id":"screen-42"}',
+                    qos=1,
+                )
+                async for message in device.messages:
+                    if json.loads(bytes(message.payload))["reason"] == "manual_off":
+                        break
+                bridge.report("light", lamp, on={"on": False})
+                bridge.report("light", lamp, on={"on": True})
+                await bridge.settle()
+                async for message in device.messages:
+                    if json.loads(bytes(message.payload))["reason"] == "manual":
+                        break
+            finally:
+                service.cancel()
+                with suppress(asyncio.CancelledError):
+                    await service
+
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+        runner.run(asyncio.wait_for(probe(), 15))
+    history = History(home)
+    events = list(history.events(room="hallway"))
+    readings = [row for row in events if row["kind"] == "zigbee"]
+    assert [row["payload"]["retained"] for row in readings] == [True, False, False]
+    assert readings[1]["payload"]["sensor"] == "door"
+    intent = next(row for row in events if row["kind"] == "intent")
+    assert intent["correlation_id"] == "screen-42"
+    related = history.explain(intent["id"])
+    assert [event["kind"] for event in related] == ["intent", "command", "state", "hue"]
+    assert related[-1]["payload"]["echo"] is True
+    assert related[1]["payload"]["reason"] == "manual_off"
+    assert [row["payload"]["light"] for row in events if row["kind"] == "manual"] == ["ceiling"]
+    assert history.statistics()[0]["manual_corrections"] == 1
+    snapshot = history.snapshot(datetime.now(UTC))["rooms"]["hallway"]
+    assert snapshot["lamps"]["ceiling"]["on"] is True
+    assert snapshot["sensors"]["door"]["active"] is True
 
 
 @pytest.mark.broker

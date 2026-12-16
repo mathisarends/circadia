@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi_canon import APIRouter, Composition, Feature
 from fastapi_canon.integrations.websockets import RpcChannel
 
-from circadia_server.api import floorplan, home, preview, rooms
+from circadia_server.api import floorplan, history, home, preview, rooms
 from circadia_server.api.contracts import Health
 from circadia_server.api.services import ApiOptions, Services, follow_home
 
@@ -16,7 +16,13 @@ def create_app(options: ApiOptions | None = None) -> FastAPI:
     """Build the app. Nothing is read or connected until it starts."""
     options = options if options is not None else ApiOptions()
     session = RpcChannel()
-    for channel in (home.channel, floorplan.channel, rooms.channel, preview.channel):
+    for channel in (
+        home.channel,
+        floorplan.channel,
+        rooms.channel,
+        preview.channel,
+        history.channel,
+    ):
         session.include_channel(channel)
     router = APIRouter(prefix="/api")
     router.include_channel(session, path=SESSION_PATH.removeprefix("/api"))

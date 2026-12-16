@@ -1,4 +1,18 @@
 export type Change = LampChanged | SensorChanged | RoomChanged | FloorplanChanged | FloorplanRemoved;
+export type EventNotFoundProblem = {
+  code: "event_not_found";
+  detail?: string;
+  instance?: string;
+  status: 404;
+  title: string;
+  type: "urn:fastapi-canon:problem/event_not_found";
+  [key: string]: unknown;
+};
+export type EventNotFoundProblemEmbedded = globalThis.Pick<EventNotFoundProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
+export type EventPage = {
+  events: HistoryEvent[];
+  next_after_id: number | null;
+};
 export type Fixture = "ceiling" | "floor" | "table";
 export type FloorplanChanged = {
   room: FloorplanRoom;
@@ -40,6 +54,74 @@ export type FloorplanRoom = {
 export type Health = {
   status?: "ok";
 };
+export type HistoricalLamp = {
+  /** Percent, from 0 to 100. */
+  brightness?: number | null;
+  /** #rrggbb, null in white. */
+  color?: string | null;
+  /** White temperature, null in color. */
+  kelvin?: number | null;
+  observed_at?: string | null;
+  on?: boolean | null;
+  reachable?: boolean;
+};
+export type HistoricalRoom = {
+  lamps: { [key: string]: HistoricalLamp };
+  sensors: { [key: string]: SensorStatus };
+  status: RoomStatus | null;
+};
+export type HistoryEvent = {
+  action?: string | null;
+  active?: boolean | null;
+  at: string;
+  correlation_id: string | null;
+  echo?: boolean | null;
+  id: number;
+  kind: string;
+  lamp?: string | null;
+  lux?: number | null;
+  on?: boolean | null;
+  online?: boolean | null;
+  reason?: string | null;
+  room: string;
+  scene?: string | null;
+  sensor?: string | null;
+  trigger?: string | null;
+};
+export type HistoryEventsParams = {
+  after_id?: Id | null;
+  end: string;
+  limit?: number;
+  room?: string | null;
+  start: string;
+};
+export type HistoryExplainParams = {
+  event_id: Id;
+};
+export type HistorySnapshot = {
+  last_gap: string | null;
+  rooms: { [key: string]: HistoricalRoom };
+};
+export type HistorySnapshotParams = {
+  at: string;
+  room?: string | null;
+};
+export type HistoryStatisticsParams = {
+  end: string;
+  room?: string | null;
+  start: string;
+  within_seconds?: number;
+};
+export type HistoryUnavailableProblem = {
+  code: "history_unavailable";
+  detail?: string;
+  instance?: string;
+  status: 503;
+  title: string;
+  type: "urn:fastapi-canon:problem/history_unavailable";
+  [key: string]: unknown;
+};
+export type HistoryUnavailableProblemEmbedded = globalThis.Pick<HistoryUnavailableProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type HomeChangedNotification = {
   jsonrpc: "2.0";
   method: "home.changed";
@@ -54,6 +136,16 @@ export type InternalServerProblem = {
   type: "urn:fastapi-canon:problem/internal_server_error";
   [key: string]: unknown;
 };
+export type InvalidHistoryRangeProblem = {
+  code: "invalid_history_range";
+  detail?: string;
+  instance?: string;
+  status: 422;
+  title: string;
+  type: "urn:fastapi-canon:problem/invalid_history_range";
+  [key: string]: unknown;
+};
+export type InvalidHistoryRangeProblemEmbedded = globalThis.Pick<InvalidHistoryRangeProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type LampChanged = {
   lamp: string;
   room: string;
@@ -228,20 +320,25 @@ export type RoomView = {
   status: RoomStatus | null;
 };
 export type RoomsApplySceneParams = {
+  correlation_id?: Correlation;
   room: string;
   scene: string;
 };
 export type RoomsPauseParams = {
+  correlation_id?: Correlation;
   room: string;
 };
 export type RoomsResumeParams = {
+  correlation_id?: Correlation;
   room: string;
 };
 export type RoomsSetModeParams = {
+  correlation_id?: Correlation;
   mode: string | null;
   room: string;
 };
 export type RoomsTurnOffParams = {
+  correlation_id?: Correlation;
   room: string;
 };
 export type SceneNotFoundProblem = {
@@ -289,3 +386,14 @@ export type Snapshot = {
   rooms: RoomView[];
   seq: number;
 };
+export type WeeklyStatistics = {
+  /** Automatic shutoffs followed by fresh activity within the window. */
+  false_shutoffs: number;
+  manual_corrections: number;
+  room: string;
+  shutoffs: number;
+  /** ISO week in the home's time zone, for example 2026-W50. */
+  week: string;
+};
+export type Correlation = string | null;
+export type Id = number;
