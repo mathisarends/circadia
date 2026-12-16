@@ -295,6 +295,7 @@ never mixed from two places.
 | `modes` | | A scene per mode, see below. |
 | `contexts` | | [Devices that select a mode](#external-modes). |
 | `adaptive` | | [Dim while daylight rises](#follow-the-daylight). |
+| `wake_up` | | [Brighten the first visit of the day slowly](#wake-up-slowly). |
 
 `rules`, `scenes` and the equipment belong to a single room and have no defaults.
 
@@ -317,6 +318,30 @@ rooms:
 Without `warn`, or with `0s`, the lamps fade out at once. That suits a hallway, which you
 only pass through. Scenes of at most 10% brightness also just fade out, unless you adjusted
 a lamp. The warning never makes a lamp brighter.
+
+### Wake up slowly
+
+The day phase begins at a fixed time, even when you sleep longer. Without a ramp, the
+first trip to the bathroom gets the full light of the day.
+
+```yaml
+rooms:
+  flur:
+    wake_up: {after: day, over: 10m}
+```
+
+The first visit after the phase `day` begins starts with the light of the night, the
+scene scheduled just before `day`. Over the next ten minutes the bridge brightens the
+lamps to the scheduled scene. A later visit continues where the ramp is by then, so
+the light never jumps back. After the ramp, visits get the scheduled scene at once.
+Each ramp needs a night before it. After a restart during the day, the day keeps its
+light until the next morning.
+
+Both scenes need one white light for all lamps, and the scheduled one must be
+brighter. Otherwise the light comes at once. `check` points out a scene for the phase
+that cannot blend. A mode, a manual choice or an adjusted lamp ends the ramp for that
+visit. Adaptive light
+already sets the brightness, so a room uses either `wake_up` or `adaptive`.
 
 ### Use a Hue scene
 

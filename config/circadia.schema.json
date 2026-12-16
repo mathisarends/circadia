@@ -133,6 +133,17 @@
             }
           ],
           "default": null
+        },
+        "wake_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WakeUp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "Behavior",
@@ -393,6 +404,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Adaptive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "wake_up": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WakeUp"
             },
             {
               "type": "null"
@@ -777,6 +799,26 @@
     "Wait": {
       "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
       "type": "string"
+    },
+    "WakeUp": {
+      "additionalProperties": false,
+      "description": "Begin the first visit of a phase with the light of the night and brighten it slowly.",
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/Name",
+          "description": "The phase that begins the day."
+        },
+        "over": {
+          "$ref": "#/$defs/Wait",
+          "description": "How long the lamps take to reach the scheduled light."
+        }
+      },
+      "required": [
+        "after",
+        "over"
+      ],
+      "title": "WakeUp",
+      "type": "object"
     },
     "ZigbeeId": {
       "minLength": 1,

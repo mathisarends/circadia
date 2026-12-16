@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from circadia.controls import DaylightControl, Inputs, Levels, Signal
-from circadia.lighting import Dim, RoomRules, Undim, ZoneChoice, ZoneState
+from circadia.lighting import Dim, RoomRules, Undim, Waking, ZoneChoice, ZoneState
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 LIGHT_RECOVERY_SECONDS = 1
@@ -286,6 +286,7 @@ class Context:  # pylint: disable=too-many-instance-attributes
     holds: tuple[LampHold, ...] = ()
     zones: ZoneState = ZoneState()
     hands_off: bool = False
+    waking: Waking = Waking()
 
 
 @dataclass(frozen=True)
@@ -364,6 +365,7 @@ def decide(
             command = _zone_command(policy, state, command, now, local)
     if policy.rules.adaptive and isinstance(event, (SensorReportEvent, TickEvent)):
         command = _adapt(policy, state, command, now, local)
+    state, command = _wake_up(policy, state, command, now, local)
     if isinstance(command, ApplyScene) and state.context.holds:
         protected = frozenset(h.light for h in state.context.holds)
         recovery = state.context.recovery
@@ -414,14 +416,7 @@ def _adapt(
     if isinstance(command, ApplyScene):
         # A partial zone update cannot commit new levels for the whole room.
         return replace(command, levels=control.applied if command.only else levels)
-    if command or levels == control.applied:
-        return command
-    if (
-        not state.light_on
-        or state.applied_scene != scene
-        or state.context.recovery
-        or state.automatic_scene_retry_at is not None
-    ):
+    if command or levels == control.applied or not _settled(state, scene):
         return command
     # Keep zone recipes intact and avoid restarting their fades.
     zones = state.context.zones.applied
@@ -429,6 +424,31 @@ def _adapt(
     if eligible.issubset(hold.light for hold in state.context.holds):
         return None
     return ApplyScene(scene, zones=zones, only=eligible, levels=levels)
+
+
+def _wake_up(
+    policy: Policy, state: State, command: LightCommand | None, now: float, local: time | datetime
+) -> Decision:
+    """Begin the first visit of the phase with the night's light and let the bridge brighten it."""
+    plan, phase_at = policy.rules.wake_up, policy.rules.phase_at
+    if plan is None or phase_at is None:
+        return state, command
+    scene = policy.scene_at(local)
+    waking = state.context.waking.observe(plan, phase_at(local), scene, bool(state.occupied), now)
+    state = state.with_context(waking=waking)
+    levels = waking.levels(plan, scene, now)
+    if levels is None or _left_alone(state) or state.context.mode or state.context.holds:
+        return state, command
+    if isinstance(command, ApplyScene) and command.scene == scene and not command.only:
+        return state.with_context(waking=replace(waking, fading=False)), replace(
+            command, levels=levels
+        )
+    zones = state.context.zones.applied
+    lights = frozenset(policy.lights).difference(item.light for item in zones)
+    if command is not None or waking.fading or not lights or not _settled(state, scene):
+        return state, command
+    fade = ApplyScene(scene, waking.remaining_seconds(plan, now), zones=zones, only=lights)
+    return state.with_context(waking=replace(waking, fading=True)), fade
 
 
 def _observe_zones(policy: Policy, state: State, event: Event, now: float) -> State:
@@ -612,6 +632,9 @@ def with_transition(
         return TurnOff(fades.leave_seconds)
     if isinstance(command, RestoreManual):
         return RestoreManual(command.lights, fades.enter_seconds)
+    if command.transition_seconds:
+        # The room chose this fade itself, such as the rest of a wake-up ramp.
+        return command
     if (
         command.only
         and command.levels
@@ -998,3 +1021,14 @@ def _automatic_scenes_paused(state: State) -> bool:
 
 def _left_alone(state: State) -> bool:
     return state.context.hands_off or _automatic_scenes_paused(state)
+
+
+def _settled(state: State, scene: str) -> bool:
+    """The lit lamps show the scene, and no visit end, outage or retry is pending."""
+    return (
+        state.light_on is True
+        and state.applied_scene == scene
+        and not state.context.leaving
+        and state.context.recovery is None
+        and state.automatic_scene_retry_at is None
+    )
