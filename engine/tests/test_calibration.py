@@ -12,7 +12,7 @@ from homes import edited, write_example
 from circadia.calibration import calibrate
 from circadia.cli import main
 from circadia.config import MqttSettings, load
-from circadia.replay import Visit, simulate
+from circadia.preview import Visit, simulate
 
 AMBIENT = Path("config/ambient.yaml")
 ROOM = "wohnzimmer"

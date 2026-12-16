@@ -13,10 +13,10 @@ from pydantic import SecretStr
 
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
+from circadia.adapters.offline import RecordingLights, VirtualClock
 from circadia.application import Engine, RoomInbox
 from circadia.config import MqttSettings, load
 from circadia.domain import ZigbeeBridgeAvailabilityEvent
-from circadia.simulation import RecordingLights, VirtualClock
 
 CONFIG = load(Path("config/circadia.yaml"))
 SETTINGS = MqttSettings(username="test", password=SecretStr("test"))

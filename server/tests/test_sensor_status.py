@@ -7,12 +7,12 @@ from zoneinfo import ZoneInfo
 from screens import watch
 from z2mify.testing import FakeZ2M, binary, numeric
 
+from circadia.adapters.offline import VirtualClock
 from circadia.config import load
-from circadia.simulation import VirtualClock
-from circadia_server.adapters.sensor_status import SensorFeed
-from circadia_server.floorplan import Floorplan
-from circadia_server.home_view import HomeView, RoomInfo, SensorChanged, SensorInfo
-from circadia_server.status import SensorStatus
+from server.application.home_view import HomeView, RoomInfo, SensorChanged, SensorInfo
+from server.domain.floorplan import Floorplan
+from server.domain.status import SensorStatus
+from server.infrastructure.sensor_status import SensorFeed
 
 CONFIG = load(Path("config/circadia.yaml"))
 ROOMS = (

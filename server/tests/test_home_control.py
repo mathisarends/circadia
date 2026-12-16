@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from circadia.adapters.offline import VirtualClock
 from circadia.domain import (
     ModeEvent,
     OffRequestedEvent,
@@ -11,16 +12,7 @@ from circadia.domain import (
     RoomRequest,
     SceneRequestedEvent,
 )
-from circadia.simulation import VirtualClock
-from circadia_server.floorplan import (
-    Floorplan,
-    FloorplanRejected,
-    FloorplanRoom,
-    PlacedLamp,
-    PlacedSensor,
-    Point,
-)
-from circadia_server.home_control import (
+from server.application.home_control import (
     FloorplanEditor,
     ModeNotFound,
     RequestNotDelivered,
@@ -28,7 +20,15 @@ from circadia_server.home_control import (
     RoomNotFound,
     SceneNotFound,
 )
-from circadia_server.home_view import HomeView, RoomInfo, SensorInfo
+from server.application.home_view import HomeView, RoomInfo, SensorInfo
+from server.domain.floorplan import (
+    Floorplan,
+    FloorplanRejected,
+    FloorplanRoom,
+    PlacedLamp,
+    PlacedSensor,
+    Point,
+)
 
 ROOMS = (
     RoomInfo("hallway", "Hallway", lamps=("ceiling",), sensors=(SensorInfo("door", "motion"),)),

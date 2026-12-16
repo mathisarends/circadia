@@ -3,8 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from circadia_server.adapters.floorplan_file import FloorplanFile
-from circadia_server.floorplan import (
+from server.domain.floorplan import (
     Fixture,
     Floorplan,
     FloorplanRoom,
@@ -12,6 +11,7 @@ from circadia_server.floorplan import (
     PlacedSensor,
     Point,
 )
+from server.infrastructure.floorplan_file import FloorplanFile
 
 PLAN = Floorplan(
     (

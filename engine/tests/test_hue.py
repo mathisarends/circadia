@@ -11,6 +11,7 @@ from hue_bridge import FakeBridge, until
 from hueify import Hue
 
 from circadia.adapters.hue import HueLights, connect_hue
+from circadia.adapters.offline import VirtualClock
 from circadia.application import LightUnavailable
 from circadia.config import Config, load
 from circadia.domain import (
@@ -20,7 +21,6 @@ from circadia.domain import (
     RestoreManual,
     TurnOff,
 )
-from circadia.simulation import VirtualClock
 
 
 def virtual_clock() -> VirtualClock:

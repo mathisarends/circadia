@@ -193,12 +193,13 @@ The API connects with the client IDs `circadia-api` for Zigbee2MQTT and
 The server has its own layers. The domain knows the plan and the device
 statuses. The application keeps one view of the home for all screens and checks
 every change before it is saved and shown. Adapters fill the view from Hue,
-Zigbee2MQTT and MQTT and store the plan. Only `circadia_server/api` knows the transport.
+Zigbee2MQTT and MQTT and store the plan. The presentation layer defines the HTTP and WebSocket contracts.
 
 | Path | Layer | Purpose |
 | --- | --- | --- |
-| [floorplan.py](../server/circadia_server/floorplan.py), [status.py](../server/circadia_server/status.py) | Domain | The plan and its rules; what lamps, sensors and rooms report |
-| [home_view.py](../server/circadia_server/home_view.py) | Application | One live picture with numbered changes |
-| [home_control.py](../server/circadia_server/home_control.py) | Application | Edit the plan, ask the engine for a scene or mode |
-| [lamp_status.py](../server/circadia_server/adapters/lamp_status.py), [sensor_status.py](../server/circadia_server/adapters/sensor_status.py), [room_client.py](../server/circadia_server/adapters/room_client.py), [floorplan_file.py](../server/circadia_server/adapters/floorplan_file.py) | Adapters | Hue, Zigbee2MQTT, the engine's MQTT interface and the plan file |
-| [api](../server/circadia_server/api) | API | Contracts, RPC channels and the wiring with fastapi-canon |
+| [floorplan.py](../server/src/server/domain/floorplan.py), [status.py](../server/src/server/domain/status.py) | Domain | The plan and its rules; what lamps, sensors and rooms report |
+| [home_view.py](../server/src/server/application/home_view.py) | Application | One live picture with numbered changes |
+| [home_control.py](../server/src/server/application/home_control.py) | Application | Edit the plan, ask the engine for a scene or mode |
+| [lamp_status.py](../server/src/server/infrastructure/lamp_status.py), [sensor_status.py](../server/src/server/infrastructure/sensor_status.py), [room_client.py](../server/src/server/infrastructure/room_client.py), [floorplan_file.py](../server/src/server/infrastructure/floorplan_file.py) | Adapters | Hue, Zigbee2MQTT, the engine's MQTT interface and the plan file |
+| [presentation](../server/src/server/presentation), [app.py](../server/src/server/app.py) | API | Contracts, RPC channels and application composition with FastAPI Canon |
+| [simulation](../server/src/server/features/simulation) | Feature | Shared use case for the WebSocket preview and the standalone dashboard |

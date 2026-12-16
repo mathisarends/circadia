@@ -3,16 +3,15 @@ from zoneinfo import ZoneInfo
 
 from screens import watch
 
+from circadia.adapters.offline import VirtualClock
 from circadia.domain import (
     ScheduledChange,
     SensorAvailabilityEvent,
     SensorReportEvent,
     ZigbeeBridgeAvailabilityEvent,
 )
-from circadia.simulation import VirtualClock
 from circadia.status import LampReport, RoomStatus
-from circadia_server.floorplan import Floorplan, FloorplanRoom, Point
-from circadia_server.home_view import (
+from server.application.home_view import (
     FloorplanChanged,
     FloorplanRemoved,
     HomeView,
@@ -22,7 +21,8 @@ from circadia_server.home_view import (
     SensorChanged,
     SensorInfo,
 )
-from circadia_server.status import LampStatus, SensorStatus
+from server.domain.floorplan import Floorplan, FloorplanRoom, Point
+from server.domain.status import LampStatus, SensorStatus
 
 BERLIN = ZoneInfo("Europe/Berlin")
 ROOMS = (

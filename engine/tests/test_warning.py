@@ -8,9 +8,11 @@ from homes import Entries, example
 from hue_bridge import FakeBridge
 
 from circadia.adapters.journal import JsonLog
+from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.application import Engine, LightUnavailable
 from circadia.domain import (
     ApplyScene,
+    Dim,
     Event,
     LightAvailabilityEvent,
     LightCommand,
@@ -24,11 +26,10 @@ from circadia.domain import (
     SensorReportEvent,
     TickEvent,
     TurnOff,
+    Undim,
     ZigbeeBridgeAvailabilityEvent,
     reason,
 )
-from circadia.lighting import Dim, Undim
-from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 ROOM = "wohnzimmer"
 DOOR = "0x0000000000000001"

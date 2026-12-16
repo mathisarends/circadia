@@ -1,0 +1,104 @@
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from types import MappingProxyType
+from typing import Literal
+
+from .commands import LightCommand
+from .controls import DaylightControl, Inputs
+from .lighting import Waking, ZoneState
+
+
+@dataclass(frozen=True)
+class SceneRequest:
+    """A manual choice of scene that the lights have not confirmed yet."""
+
+    scene: str
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class AmbientReading:
+    sensor: str
+    lux: float
+    at: float
+    dark: bool
+
+
+@dataclass(frozen=True)
+class Recovery:
+    at: float
+    lights: frozenset[str]
+
+
+@dataclass(frozen=True)
+class LampHold:
+    light: str
+    properties: frozenset[str]
+    until: float | None
+
+
+@dataclass(frozen=True)
+# One flat snapshot per room, so that a change never reaches into nested state.
+class Context:  # pylint: disable=too-many-instance-attributes
+    lux: float | None = None
+    ambient: AmbientReading | None = None
+    mode: str | None = None
+    inputs: Inputs = Inputs()
+    control: DaylightControl = DaylightControl()
+    manual_until: float | None = None
+    fading_until: float | None = None
+    leaving: bool = False
+    warning: bool = False
+    unreachable_lights: frozenset[str] = frozenset()
+    recovery: Recovery | None = None
+    holds: tuple[LampHold, ...] = ()
+    zones: ZoneState = ZoneState()
+    hands_off: bool = False
+    waking: Waking = Waking()
+
+
+@dataclass(frozen=True)
+class State:
+    context: Context = Context()
+    zigbee_bridge_online: bool = False
+    online_sensors: frozenset[str] = frozenset()
+    readings: Mapping[str, bool] = field(default_factory=dict)
+    battery: Mapping[str, float] = field(default_factory=dict)
+    occupied: bool | None = None
+    light_on: bool | None = None
+    applied_scene: str | None = None
+    schedule_scene_at_last_write: str | None = None
+    vacancy_deadline: float | None = None
+    scene_override: float | SceneRequest | Literal["manual", "manual_off"] | None = None
+    turn_off_retry_at: float | None = None
+    automatic_scene_retry_at: float | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "readings", MappingProxyType(dict(self.readings)))
+        object.__setattr__(self, "battery", MappingProxyType(dict(self.battery)))
+
+    def with_context(self, **changes: object) -> "State":
+        return replace(self, context=replace(self.context, **changes))
+
+    @property
+    def lux(self) -> float | None:
+        return self.context.lux
+
+    @property
+    def automatic_scenes_paused_until(self) -> float | None:
+        return self.scene_override if isinstance(self.scene_override, (int, float)) else None
+
+    @property
+    def requested_scene(self) -> SceneRequest | None:
+        return self.scene_override if isinstance(self.scene_override, SceneRequest) else None
+
+    @property
+    def manual_override(self) -> bool:
+        return self.scene_override in ("manual", "manual_off") or self.requested_scene is not None
+
+    @property
+    def automatic_scenes_blocked(self) -> bool:
+        return self.context.hands_off or self.scene_override is not None
+
+
+type Decision = tuple[State, LightCommand | None]

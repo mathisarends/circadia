@@ -11,12 +11,13 @@ from fastapi_canon.integrations.websockets.testing import RpcTestClient, RpcTest
 from homes import write_example
 from hueify import LightEvent
 
+from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.recording import recording
 from circadia.application import Engine, correlated
 from circadia.config import load
 from circadia.domain import ManualLightChangeEvent, SensorReportEvent, ZigbeeBridgeAvailabilityEvent
-from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
-from circadia_server.api import SESSION_PATH, ApiOptions, create_app
+from server.app import SESSION_PATH, create_app
+from server.infrastructure.di import ApiOptions
 
 START = datetime(2026, 12, 16, 8, tzinfo=UTC)
 RANGE = {"start": START.isoformat(), "end": "2026-12-16T08:10:00Z", "room": "hallway"}

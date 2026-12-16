@@ -6,6 +6,7 @@ import pytest
 from homes import example
 
 from circadia.adapters.journal import JsonLog
+from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.room_api import RequestDecoder
 from circadia.application import Engine
 from circadia.config import load
@@ -21,7 +22,6 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
     decide,
 )
-from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 EXAMPLE = Path("config/ambient.yaml")
 ROOM = "wohnzimmer"

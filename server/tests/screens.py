@@ -2,7 +2,7 @@
 
 import asyncio
 
-from circadia_server.home_view import Change, HomeView
+from server.application.home_view import Change, HomeView
 
 
 class Screen:

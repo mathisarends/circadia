@@ -1,13 +1,11 @@
-version: 2
-
 architecture:
   packages:
-    simulation-api:
-      match: circadia.simulation
+    domain-api:
+      match: circadia.domain
       public: ['.']
   layers:
     domain:
-      modules: [circadia.domain, circadia.lighting, circadia.controls, circadia.status]
+      modules: [circadia.domain, circadia.status]
       third_party: {default: deny}
     application:
       modules: [circadia.application]
@@ -19,15 +17,15 @@ architecture:
     adapters:
       modules: [circadia.adapters]
       may_depend_on: [application, configuration, domain]
-    simulation:
-      modules: [circadia.simulation]
+    offline:
+      modules: [circadia.adapters.offline, circadia.adapters.trace]
       may_depend_on: [application, domain]
     wiring:
       modules: [circadia.wiring]
       may_depend_on: [application, configuration]
     execution:
-      modules: [circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history]
-      may_depend_on: [adapters, application, configuration, domain, simulation, wiring]
+      modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history]
+      may_depend_on: [adapters, application, configuration, domain, offline, wiring]
     cli:
       modules: [circadia.cli]
       may_depend_on: [configuration, execution]
