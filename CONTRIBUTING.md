@@ -95,11 +95,15 @@ uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked smelt check --fail-on warning
 uv run --locked ty check
-uv run --locked pylint engine/circadia server/circadia_server
+uv run --locked --directory engine pylint --rcfile ../pyproject.toml circadia
+uv run --locked --directory server pylint --rcfile ../pyproject.toml circadia_server
 uv run --locked pytest --cov=circadia --cov=circadia_server --cov-report=term-missing
 uv run --locked fastapi-canon generate --check --diff
 uv build --all-packages
 ```
+
+Run Pylint from each package directory so it identifies local imports consistently
+regardless of the checkout folder's name. Both packages use the root configuration.
 
 CI runs these checks and builds the container images. After changing the API, regenerate its client with `uv run --locked fastapi-canon generate`. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 

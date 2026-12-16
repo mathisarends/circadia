@@ -17,7 +17,8 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked smelt check --fail-on warning --format github
       - run: uv run --locked ty check
-      - run: uv run --locked pylint engine/circadia server/circadia_server
+      - run: uv run --locked --directory engine pylint --rcfile ../pyproject.toml circadia
+      - run: uv run --locked --directory server pylint --rcfile ../pyproject.toml circadia_server
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
       - run: uv run --locked pytest --cov=circadia --cov=circadia_server --cov-report=term-missing
       - run: uv run --locked fastapi-canon generate --check --diff
