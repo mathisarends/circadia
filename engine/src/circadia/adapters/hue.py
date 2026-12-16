@@ -30,6 +30,7 @@ from hueify.clip.models import (
 from pydantic import ValidationError
 
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
+from circadia.adapters.hue_targets import HueTargets
 from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, Journal, LightUnavailable, correlated
 from circadia.config import Config, HueScene, HueSettings, Recipe, Setting
@@ -60,15 +61,18 @@ class HueLights:
         self._rooms_by_light = _rooms_by_light(config)
         self._expected_updates: dict[UUID, ExpectedUpdate] = {}
         self._reachability = Reachability(hue, clock, self._rooms_by_light)
+        self._targets = HueTargets(hue)
         self._session: asyncio.Timeout | None = None
 
     def rebind(self, config: Config) -> None:
         """Follow the lamps and scenes of another configuration from now on."""
+        previous = self._config
         self._config = config
         before = dict(self._rooms_by_light)
         after = _rooms_by_light(config)
-        if after == before:
+        if after == before and _bindings(config) == _bindings(previous):
             return
+        self._targets = HueTargets(self._hue)
         for light, room in before.items():
             if after.get(light) != room:
                 self._expected_updates.pop(light, None)
@@ -94,13 +98,14 @@ class HueLights:
         try:
             if isinstance(command, TurnOff):
                 off = _update(Setting(0), seconds)
-                await self._apply_lamps(dict.fromkeys(available, off), seconds)
+                await self._apply_lamps(room, dict.fromkeys(available, off), seconds)
             elif isinstance(command, Dim):
                 await self._dim(available, command)
             elif isinstance(command, Undim):
                 await self._undim(available, seconds)
             elif isinstance(command, RestoreManual):
-                await self._apply_lamps(self._restore(available, command.lights, seconds), seconds)
+                targets = self._restore(available, command.lights, seconds)
+                await self._apply_lamps(room, targets, seconds)
             else:
                 await self._apply_scene(room, command, available)
         except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
@@ -122,12 +127,14 @@ class HueLights:
                     # A lamp's startup reports only make sense after its connectivity change,
                     # so one watch keeps both resource types in order.
                     async with self._hue.watch() as changes:
-                        await self._reachability.refresh(
+                        lights = await self._reachability.refresh(
                             missed, self._expected_updates, history=self.history
                         )
+                        await self._targets.prepare(self._config, lights)
                         async for event in changes:
                             self._handle(event, report)
                 finally:
+                    self._targets = HueTargets(self._hue)
                     self._session = None
         except TimeoutError:
             if session.expired():
@@ -136,6 +143,7 @@ class HueLights:
         return False
 
     def _handle(self, event: HueEvent, report: _Report) -> None:
+        self._targets.changed(event)
         match event:
             case LightEvent():
                 self._light_changed(event, report)
@@ -237,7 +245,7 @@ class HueLights:
                 targets[key] = _update(recipe[key], seconds)
                 eligible.remove(key)
         if not eligible:
-            await self._apply_lamps(targets, seconds)
+            await self._apply_lamps(room, targets, seconds)
             return
         if isinstance(scene, HueScene):
             actions = await self._native_actions(scene.id, room)
@@ -249,14 +257,14 @@ class HueLights:
             # eligible scene actions, with the same fade and echo tracking.
             for key, action in actions.items():
                 if key in eligible:
-                    action.dynamics = DynamicsState(duration=round(seconds * 1000))
-                    targets[key] = action
+                    fade = DynamicsState(duration=round(seconds * 1000))
+                    targets[key] = action.model_copy(update={"dynamics": fade})
         else:
             for key in eligible:
                 targets[key] = _update(scene[key], seconds, command.levels)
                 if command.levels:
                     self._reachability.limit_levels(key, targets[key])
-        await self._apply_lamps(targets, seconds)
+        await self._apply_lamps(room, targets, seconds)
 
     def _scene(self, room: str, name: str) -> Recipe | HueScene:
         scene = self._config.rooms[room].scenes.get(name)
@@ -267,7 +275,7 @@ class HueLights:
     async def _native_actions(self, scene_id: UUID, room: str) -> dict[UUID, LightUpdate]:
         # Another configuration can arrive while the bridge answers.
         policy = self._config.rooms[room].policy
-        scene = await self._hue.scenes.by_id(scene_id).read()
+        scene = await self._targets.scene(scene_id)
         targets = {entry.target.rid: entry.action for entry in scene.actions}
         if (
             not targets
@@ -280,18 +288,29 @@ class HueLights:
                 raise LightUnavailable(f"Hue scene {scene_id} must cover the lamps of all rules")
         return targets
 
-    async def _apply_lamps(self, targets: Mapping[UUID, LightUpdate], seconds: float) -> None:
+    async def _apply_lamps(
+        self, room: str, targets: Mapping[UUID, LightUpdate], seconds: float
+    ) -> None:
+        group = self._targets.group(self._config, room, targets)
+        if group is not None:
+            update = next(iter(targets.values()))
+            await self._write(targets, self._send_group(group, update), seconds)
+            return
         writes = []
         for light, desired in targets.items():
             writes.append(self._write({light: desired}, self._send(light, desired), seconds))
         await _finish(writes)
+
+    async def _send_group(self, group: UUID, desired: LightUpdate) -> None:
+        response = await self._hue.clip.grouped_lights.update(group, desired)
+        response.raise_for_errors()
 
     async def _send(self, light: UUID, desired: LightUpdate) -> None:
         response = await self._hue.clip.lights.update(light, desired)
         response.raise_for_errors()
 
     async def _write(
-        self, targets: dict[UUID, LightUpdate], write: Awaitable[None], seconds: float
+        self, targets: Mapping[UUID, LightUpdate], write: Awaitable[None], seconds: float
     ) -> None:
         sent = self._clock.elapsed()
         updates = {
@@ -372,6 +391,13 @@ async def _observe(watch: Callable[[], Awaitable[bool]]) -> None:
             # hueify logs the rejected key and gives up. A new watch tries again.
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
+
+
+def _bindings(config: Config) -> dict[str, tuple[UUID | None, Mapping[str, UUID]]]:
+    return {
+        name: (room.settings.hue_room, room.settings.hue_scenes)
+        for name, room in config.rooms.items()
+    }
 
 
 def _rooms_by_light(config: Config) -> dict[UUID, str]:

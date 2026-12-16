@@ -63,7 +63,7 @@ rooms:
       tuer: {zigbee: flur/tuer, detects: motion}
 
     turn_off_after: 30s
-    transitions: {leave: 3s}
+    transitions: {enter: 0s, leave: 3s}
     schedule:
       22:00: orientierung
 

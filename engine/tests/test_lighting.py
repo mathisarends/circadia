@@ -62,9 +62,9 @@ async def test_lamp_lux_never_blocks_a_return_even_mid_fade(return_at: int) -> N
     await engine.handle(room, SensorReportEvent(pir, True))
     assert engine.states[room].context.fading_until is None
     assert lamps.commands == [
-        (room, ApplyScene("warm", 0.2)),
+        (room, ApplyScene("warm", 0)),
         (room, TurnOff(3)),
-        (room, ApplyScene("warm", 0.2)),
+        (room, ApplyScene("warm", 0)),
     ]
 
 

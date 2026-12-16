@@ -113,7 +113,7 @@ def test_show_prints_the_room_as_it_would_stand_in_the_file(
     assert shown["lamps"] == {"flurlicht": {"hue": "Flurlicht"}}
     assert shown["sensors"] == {"tuer": {"zigbee": "flur/tuer", "detects": "motion"}}
     assert shown["transitions"] == {
-        "enter": "200ms",
+        "enter": "0s",
         "phase_change": "15m",
         "leave": "3s",
         "warn": "0s",

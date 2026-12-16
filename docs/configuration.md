@@ -177,7 +177,9 @@ ids:
   sensor that cannot see the lamps of its room.
 - **`tone: fixed`** marks a lamp that can only be dimmed. Scenes set its brightness.
 - **`hue_room`** names the Hue room that `sync` compares. Its Hue scenes are listed
-  under its name in `ids`.
+  under its name in `ids`. When the bridge confirms the same set of lamps,
+  Circadia can send one room command for identical settings. It addresses lamps
+  individually when a lamp needs different settings or must be left alone.
 - **`ids`** ties each name to the ID of its device. Hue scenes are listed per Hue
   room, because two rooms may each have a scene called `Hell`. `ignored` keeps IDs,
   because the devices there have no place in a room.
@@ -276,7 +278,7 @@ Not every day has a sunrise or sunset everywhere. Include one fixed time.
 ### Defaults and rooms
 
 A room inherits every setting below that it doesn't write itself, level by level. Here
-`flur` keeps `enter` and `phase_change` and replaces `leave`:
+`flur` turns on immediately, keeps the 15-minute phase change and fades out over three seconds.
 
 ```yaml
 defaults:
@@ -284,7 +286,7 @@ defaults:
   transitions: {enter: 200ms, phase_change: 15m, leave: 8s}
 rooms:
   flur:
-    transitions: {leave: 3s}
+    transitions: {enter: 0s, leave: 3s}
 ```
 
 `circadia show flur` prints the combined result. A light is a single value. It is
@@ -366,8 +368,9 @@ rooms:
 `polarlicht` is the name in your schedule. `Polarlicht` is the scene of the Hue room
 `Wohnzimmer`, which `ids` lists.
 
-Changes you make to the scene in the Hue app apply the next time Circadia recalls
-it. The scene may only contain lamps of that room. If the room has rules, it must
+Circadia reads the configured Hue scenes when it connects. After the bridge reports
+a scene edit, Circadia checks the updated actions before recalling it again.
+The scene may only contain lamps of that room. If the room has rules, it must
 include their lamps, so that each one can return to the scene. [Rules](#light-a-part-of-the-room)
 cannot use Hue scenes, because a rule sets single lamps.
 
