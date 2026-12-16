@@ -120,16 +120,17 @@ class Reachability:
         expected: Mapping[UUID, ExpectedUpdate],
         *,
         history: Journal | None = None,
-    ) -> None:
+    ) -> list[Light]:
         """Catch up with the bridge, which may not replay the events of an outage."""
         try:
-            await self._refresh(report, expected, history)
+            return await self._refresh(report, expected, history)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
             _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
+            return []
 
     async def _refresh(
         self, report: _Report, expected: Mapping[UUID, ExpectedUpdate], history: Journal | None
-    ) -> None:
+    ) -> list[Light]:
         # A Hue room contains light services. Connectivity belongs to their owning devices.
         lights, links = await asyncio.gather(
             self._hue.clip.lights.list(), self._hue.clip.zigbee_connectivity.list()
@@ -162,6 +163,7 @@ class Reachability:
         for key, properties in changed.items():
             room = self._rooms[key]
             report(room, ManualLightChangeEvent(self.room_is_on(room), str(key), properties))
+        return lights.data
 
     def _update(self, link: UUID, status: str | None, report: _Report) -> None:
         device = self._links.get(link)

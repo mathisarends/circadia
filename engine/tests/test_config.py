@@ -178,7 +178,9 @@ def test_rooms_inherit_level_by_level_but_a_light_stays_one_value() -> None:
     )
     hallway, living = config.rooms["flur"], config.rooms["wohnzimmer"]
     assert hallway.policy.transitions.leave_seconds == 3
-    assert hallway.policy.transitions.enter_seconds == 0.2
+    assert hallway.policy.transitions.enter_seconds == 0
+    assert hallway.policy.transitions.phase_seconds == 900
+    assert living.policy.transitions.enter_seconds == 0.2
     assert hallway.policy.vacancy_timeout_seconds == 30
     assert hallway.settings.adaptive is not None and living.settings.adaptive is not None
     assert hallway.settings.adaptive.interval == 20

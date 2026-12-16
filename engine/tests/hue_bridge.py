@@ -29,6 +29,8 @@ class FakeBridge(httpx2.AsyncBaseTransport):
     def __init__(self, respond: Respond | None = None) -> None:
         self.inventory: dict[str, list[dict[str, object]]] = {
             "light": [],
+            "room": [],
+            "scene": [],
             "zigbee_connectivity": [],
         }
         self.inventory_ready = asyncio.Event()

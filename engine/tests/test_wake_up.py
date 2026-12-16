@@ -33,7 +33,10 @@ ROOM = "flur"
 DOOR = "0x0000000000000005"
 LAMP = "00000000-0000-4000-8000-000000000004"
 # The hallway turns its light off 30 seconds after the last motion and fades out over 3.
-WAKE_UP: Entries = {f"rooms/{ROOM}/wake_up": {"after": "day", "over": "10m"}}
+WAKE_UP: Entries = {
+    f"rooms/{ROOM}/wake_up": {"after": "day", "over": "10m"},
+    f"rooms/{ROOM}/transitions/enter": "200ms",
+}
 # The clock starts at 06:00 in Berlin, half an hour before the phase day.
 DAY = 3600
 NIGHT_LIGHT = Levels(5, 2198)
