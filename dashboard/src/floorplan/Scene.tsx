@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Grid, Line, OrbitControls } from "@react-three/drei";
+import { Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   FIELD,
   GRIP,
@@ -22,6 +23,7 @@ import {
   type PlanRoom,
   type Point,
   type Rect,
+  type Wall,
 } from "./plan";
 
 export type Mode = "2d" | "3d";
@@ -41,6 +43,8 @@ type Props = {
   onReshape(room: PlanRoom, handle: Handle): Gesture;
   onMoveDevice(room: string, device: string, p: Point): void;
   onTurnDevice(room: string, device: string, p: Point): void;
+  /** Tells when a drag of anything in the plan starts and ends. */
+  onDrag?(active: boolean): void;
 };
 
 const COLORS = {
@@ -142,7 +146,7 @@ export function Scene(props: Props) {
     <>
       <Canvas
         shadows="percentage"
-        dpr={[1, 2]}
+        dpr={[1, 1.5]}
         camera={{ fov: 30, near: 0.1, far: 400, position: [14, 16, 22] }}
         onPointerMissed={() => props.onSelect({ room: null, device: null })}
       >
@@ -189,16 +193,11 @@ function World(props: Props & { anchors: Anchor[]; elements: LabelElements; onHo
     }
   });
 
-  const drag = useDrag();
+  const drag = useDrag(props.onDrag);
   const level = (z: number) => () => z * height.current;
   const outline = planBounds(rooms);
   const center = { x: outline.x + outline.w / 2, y: outline.y + outline.h / 2 };
   const lightTarget = useMemo(() => new THREE.Object3D(), []);
-  const wallMaterials = useMemo(() => {
-    const side = new THREE.MeshStandardMaterial({ color: COLORS.wallSide, roughness: 0.9 });
-    const top = new THREE.MeshBasicMaterial({ color: COLORS.wallTop });
-    return [side, side, top, side, side, side];
-  }, []);
 
   const overlapping = new Set<string>();
   rooms.forEach((a, i) =>
@@ -247,21 +246,10 @@ function World(props: Props & { anchors: Anchor[]; elements: LabelElements; onHo
         shadow-camera-top={16}
         shadow-camera-bottom={-16}
       />
-      <Grid
-        infiniteGrid
-        cellSize={0.5}
-        sectionSize={1}
-        cellThickness={0.6}
-        sectionThickness={0.9}
-        cellColor="#252733"
-        sectionColor="#323447"
-        fadeDistance={55}
-        fadeStrength={1.6}
-        position={[0, -0.002, 0]}
-      />
+      <FloorGrid x={Math.round(center.x)} y={Math.round(center.y)} />
 
       {rooms.map((room) => (
-        <Floor
+        <RoomFloor
           key={room.id}
           room={room}
           color={
@@ -275,94 +263,33 @@ function World(props: Props & { anchors: Anchor[]; elements: LabelElements; onHo
                     ? COLORS.hall
                     : COLORS.floor
           }
-          onPointerDown={drag(level(0), (p) => {
-            props.onSelect({ room: room.id, device: null });
-            const start = room.outline[0];
-            return { move: (q) => props.onMoveRoom(room.id, start.x + q.x - p.x, start.y + q.y - p.y) };
-          })}
+          active={selection.room === room.id ? selection.device : null}
+          ghost={props.ghosts[room.id]}
+          drag={drag}
+          onSelect={props.onSelect}
+          onMoveRoom={props.onMoveRoom}
         />
       ))}
-
-      {rooms.map((room) =>
-        room.devices
-          .filter((device) => device.kind === "sensor")
-          .map((sensor) => (
-            <FloorField
-              key={`${room.id}/${sensor.id}`}
-              sensor={sensor}
-              outline={room.outline}
-              strength={selection.device === sensor.id && selection.room === room.id ? 1.4 : 1}
-            />
-          )),
-      )}
-      {rooms.map((room) => {
-        const ghost = props.ghosts[room.id];
-        return ghost ? <FloorField key={`ghost:${room.id}`} sensor={ghost} outline={room.outline} strength={0.55} ghost /> : null;
-      })}
-      {rooms.map((room) =>
-        room.devices.map((device) => {
-          const active = selection.room === room.id && selection.device === device.id;
-          return active || device.kind === "sensor" ? (
-            <Foot key={`${room.id}/${device.id}`} device={device} active={active} />
-          ) : null;
-        }),
-      )}
       {openings.map((door, i) => (
         <DoorSwing key={i} door={door} rooms={rooms} />
       ))}
 
       <group ref={building}>
-        {rooms.map((room) =>
-          walls(room, openings).map((wall, i) => {
-            const horizontal = Math.abs(wall.y1 - wall.y2) < 1e-9;
-            const length = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
-            return (
-              <mesh
-                key={`${room.id}-${i}`}
-                position={[(wall.x1 + wall.x2) / 2, WALL_HEIGHT / 2, (wall.y1 + wall.y2) / 2]}
-                material={wallMaterials}
-                castShadow
-                receiveShadow
-                raycast={noRaycast}
-              >
-                <boxGeometry args={horizontal ? [length + THICK, WALL_HEIGHT, THICK] : [THICK, WALL_HEIGHT, length + THICK]} />
-              </mesh>
-            );
-          }),
-        )}
-
-        {rooms.map((room) =>
-          room.devices.map((device) => {
-            const key = `${room.id}/${device.id}`;
-            const active = selection.room === room.id && selection.device === device.id;
-            const grab = drag(level(device.z), (p) => {
-              props.onSelect({ room: room.id, device: device.id });
-              const dx = device.x - p.x;
-              const dy = device.y - p.y;
-              return { move: (q) => props.onMoveDevice(room.id, device.id, { x: q.x + dx, y: q.y + dy }) };
-            });
-            const hover = (on: boolean) => onHover(on ? key : null);
-            if (device.kind === "lamp") return <Lamp key={key} lamp={device} onPointerDown={grab} onHover={hover} />;
-            const turn = drag(level(device.z), () => ({ move: (q) => props.onTurnDevice(room.id, device.id, q) }));
-            return (
-              <group key={key}>
-                <Tent sensor={device} outline={room.outline} strength={active ? 1.4 : 0.55} />
-                <Sensor sensor={device} onPointerDown={grab} onHover={hover} onTurn={active ? turn : null} />
-              </group>
-            );
-          }),
-        )}
-
-        {rooms.map((room) => {
-          const ghost = props.ghosts[room.id];
-          return ghost ? (
-            <group key={`ghost:${room.id}`}>
-              <Tent sensor={ghost} outline={room.outline} strength={0.45} ghost />
-              <Sensor sensor={ghost} ghost />
-            </group>
-          ) : null;
-        })}
-
+        <Walls rooms={rooms} openings={openings} />
+        {rooms.map((room) => (
+          <RoomDevices
+            key={room.id}
+            room={room}
+            active={selection.room === room.id ? selection.device : null}
+            ghost={props.ghosts[room.id]}
+            drag={drag}
+            height={height}
+            onSelect={props.onSelect}
+            onMoveDevice={props.onMoveDevice}
+            onTurnDevice={props.onTurnDevice}
+            onHover={onHover}
+          />
+        ))}
         <WallGrips
           rooms={rooms}
           selection={selection}
@@ -380,6 +307,101 @@ function World(props: Props & { anchors: Anchor[]; elements: LabelElements; onHo
     </>
   );
 }
+
+/** What the room parts below need. They only render again when one of these changes. */
+type RoomPartProps = {
+  room: PlanRoom;
+  /** The selected device in this room, if any. */
+  active: string | null;
+  ghost: Device | undefined;
+  drag: Drag;
+};
+
+/** A room's floor, what its sensors see and the rings below its devices. */
+const RoomFloor = memo(function RoomFloor({
+  room,
+  color,
+  active,
+  ghost,
+  drag,
+  onSelect,
+  onMoveRoom,
+}: RoomPartProps & { color: string; onSelect: Props["onSelect"]; onMoveRoom: Props["onMoveRoom"] }) {
+  return (
+    <>
+      <Floor
+        room={room}
+        color={color}
+        onPointerDown={drag(
+          () => 0,
+          (p) => {
+            onSelect({ room: room.id, device: null });
+            const start = room.outline[0];
+            return { move: (q) => onMoveRoom(room.id, start.x + q.x - p.x, start.y + q.y - p.y) };
+          },
+        )}
+      />
+      {room.devices
+        .filter((device) => device.kind === "sensor")
+        .map((sensor) => (
+          <FloorField key={sensor.id} sensor={sensor} outline={room.outline} strength={active === sensor.id ? 1.4 : 1} />
+        ))}
+      {ghost && <FloorField sensor={ghost} outline={room.outline} strength={0.55} ghost />}
+      {room.devices.map((device) =>
+        active === device.id || device.kind === "sensor" ? <Foot key={device.id} device={device} active={active === device.id} /> : null,
+      )}
+    </>
+  );
+});
+
+/** A room's lamps and sensors, which rise and fall with the walls between 3D and 2D. */
+const RoomDevices = memo(function RoomDevices({
+  room,
+  active,
+  ghost,
+  drag,
+  height,
+  onSelect,
+  onMoveDevice,
+  onTurnDevice,
+  onHover,
+}: RoomPartProps & {
+  height: MutableRefObject<number>;
+  onSelect: Props["onSelect"];
+  onMoveDevice: Props["onMoveDevice"];
+  onTurnDevice: Props["onTurnDevice"];
+  onHover: Hover;
+}) {
+  const level = (z: number) => () => z * height.current;
+  return (
+    <>
+      {room.devices.map((device) => {
+        const key = `${room.id}/${device.id}`;
+        const grab = drag(level(device.z), (p) => {
+          onSelect({ room: room.id, device: device.id });
+          const dx = device.x - p.x;
+          const dy = device.y - p.y;
+          return { move: (q) => onMoveDevice(room.id, device.id, { x: q.x + dx, y: q.y + dy }) };
+        });
+        const hover = (on: boolean) => onHover(on ? key : null);
+        if (device.kind === "lamp") return <Lamp key={device.id} lamp={device} onPointerDown={grab} onHover={hover} />;
+        const turn = drag(level(device.z), () => ({ move: (q) => onTurnDevice(room.id, device.id, q) }));
+        return (
+          <group key={device.id}>
+            <Tent sensor={device} outline={room.outline} strength={active === device.id ? 1.4 : 0.55} />
+            <Sensor sensor={device} onPointerDown={grab} onHover={hover} onTurn={active === device.id ? turn : null} />
+          </group>
+        );
+      })}
+      {ghost && (
+        <group>
+          <Tent sensor={ghost} outline={room.outline} strength={0.45} ghost />
+          <Sensor sensor={ghost} ghost />
+        </group>
+      )}
+    </>
+  );
+});
 
 function cursor(value: string) {
   document.body.style.cursor = value;
@@ -421,55 +443,57 @@ const across = (a: Point, b: Point): Point => {
   return { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
 };
 
-/** Drags on a horizontal plane at the given height and reports points in plan coordinates. */
-function useDrag(): Drag {
+/**
+ * Drags on a horizontal plane at the given height and reports points in plan
+ * coordinates. The function stays the same between renders.
+ */
+function useDrag(onDrag?: (active: boolean) => void): Drag {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
   const controls = useThree((state) => state.controls) as unknown as Controls | null;
-  const tools = useMemo(
-    () => ({
-      ray: new THREE.Raycaster(),
-      plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
-      hit: new THREE.Vector3(),
-      ndc: new THREE.Vector2(),
-    }),
-    [],
-  );
-  const project = (clientX: number, clientY: number, height: number): Point | null => {
-    const box = gl.domElement.getBoundingClientRect();
-    tools.ndc.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
-    tools.ray.setFromCamera(tools.ndc, camera);
-    tools.plane.constant = -height;
-    return tools.ray.ray.intersectPlane(tools.plane, tools.hit) ? { x: tools.hit.x, y: tools.hit.z } : null;
-  };
-  return (height, begin) => (event) => {
-    if (event.nativeEvent.button !== 0) return;
-    event.stopPropagation();
-    const level = height();
-    const start = project(event.nativeEvent.clientX, event.nativeEvent.clientY, level);
-    const gesture = start && begin(start);
-    if (!gesture) return;
-    if (controls) controls.enabled = false;
-    // Keep the cursor of the handle that was grabbed, a closed hand for everything else.
-    const hover = document.body.style.cursor;
-    document.body.style.setProperty("--fp-drag-cursor", hover && hover !== "grab" ? hover : "grabbing");
-    document.body.classList.add("fp-dragging");
-    const onMove = (e: PointerEvent) => {
-      const p = project(e.clientX, e.clientY, level);
-      if (p) gesture.move(p);
+  return useMemo<Drag>(() => {
+    const ray = new THREE.Raycaster();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hit = new THREE.Vector3();
+    const ndc = new THREE.Vector2();
+    const project = (clientX: number, clientY: number, height: number): Point | null => {
+      const box = gl.domElement.getBoundingClientRect();
+      ndc.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      plane.constant = -height;
+      return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, y: hit.z } : null;
     };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      if (controls) controls.enabled = true;
-      document.body.classList.remove("fp-dragging");
-      gesture.end?.();
+    return (height, begin) => (event) => {
+      if (event.nativeEvent.button !== 0) return;
+      event.stopPropagation();
+      const level = height();
+      const start = project(event.nativeEvent.clientX, event.nativeEvent.clientY, level);
+      const gesture = start && begin(start);
+      if (!gesture) return;
+      if (controls) controls.enabled = false;
+      // Keep the cursor of the handle that was grabbed, a closed hand for everything else.
+      const hover = document.body.style.cursor;
+      document.body.style.setProperty("--fp-drag-cursor", hover && hover !== "grab" ? hover : "grabbing");
+      document.body.classList.add("fp-dragging");
+      onDrag?.(true);
+      const onMove = (e: PointerEvent) => {
+        const p = project(e.clientX, e.clientY, level);
+        if (p) gesture.move(p);
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        if (controls) controls.enabled = true;
+        document.body.classList.remove("fp-dragging");
+        gesture.end?.();
+        onDrag?.(false);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
     };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  };
+  }, [camera, gl, controls, onDrag]);
 }
 
 /** Frames the plan from above (2D) or at an angle (3D) and glides between the two. */
@@ -571,6 +595,102 @@ const glowMaterial = () =>
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+
+const GRID_REACH = 28;
+
+/**
+ * Thin lines every half metre that fade out around the plan, centred on a whole
+ * metre. Lines only touch the pixels they cover, where a grid shader would run
+ * on every pixel of the screen.
+ */
+const FloorGrid = memo(function FloorGrid({ x, y }: { x: number; y: number }) {
+  const geometry = useMemo(gridGeometry, []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <lineSegments geometry={geometry} position={[x, -0.002, y]} raycast={noRaycast}>
+      <lineBasicMaterial vertexColors transparent depthWrite={false} />
+    </lineSegments>
+  );
+});
+
+function gridGeometry() {
+  const cell = new THREE.Color("#252733");
+  const section = new THREE.Color("#323447");
+  const fade = (x: number, y: number) => Math.max(0, 1 - Math.hypot(x, y) / GRID_REACH) ** 1.6;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  for (let i = -2 * GRID_REACH; i <= 2 * GRID_REACH; i++) {
+    const at = i / 2;
+    const color = i % 2 === 0 ? section : cell;
+    // Each line comes in one metre pieces, so its fade follows the distance from the centre.
+    for (let j = -GRID_REACH; j < GRID_REACH; j++) {
+      for (const [x1, y1, x2, y2] of [
+        [at, j, at, j + 1],
+        [j, at, j + 1, at],
+      ]) {
+        const a = fade(x1, y1);
+        const b = fade(x2, y2);
+        if (a === 0 && b === 0) continue;
+        positions.push(x1, 0, y1, x2, 0, y2);
+        colors.push(color.r, color.g, color.b, a, color.r, color.g, color.b, b);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  return geometry;
+}
+
+const wallSideMaterial = new THREE.MeshStandardMaterial({ color: COLORS.wallSide, roughness: 0.9 });
+const wallTopMaterial = new THREE.MeshBasicMaterial({ color: COLORS.wallTop });
+
+/** Every wall of the plan in two meshes, lit sides and flat white tops, so they cost two draw calls. */
+function Walls({ rooms, openings }: { rooms: PlanRoom[]; openings: Door[] }) {
+  const { sides, tops } = useMemo(() => wallGeometry(rooms.flatMap((room) => walls(room, openings))), [rooms, openings]);
+  useEffect(
+    () => () => {
+      sides.dispose();
+      tops.dispose();
+    },
+    [sides, tops],
+  );
+  return (
+    <>
+      <mesh geometry={sides} material={wallSideMaterial} castShadow receiveShadow raycast={noRaycast} />
+      <mesh geometry={tops} material={wallTopMaterial} raycast={noRaycast} />
+    </>
+  );
+}
+
+/** Wall boxes merged into one geometry for their sides and one for their tops. Nobody sees their bottoms. */
+function wallGeometry(list: Wall[]) {
+  const sides: THREE.BufferGeometry[] = [];
+  const tops: THREE.BufferGeometry[] = [];
+  for (const wall of list) {
+    const horizontal = Math.abs(wall.y1 - wall.y2) < 1e-9;
+    const length = Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1);
+    const box = new THREE.BoxGeometry(horizontal ? length + THICK : THICK, WALL_HEIGHT, horizontal ? THICK : length + THICK);
+    box.translate((wall.x1 + wall.x2) / 2, WALL_HEIGHT / 2, (wall.y1 + wall.y2) / 2);
+    // A box lists its faces as +x, -x, +y (top), -y (bottom), +z, -z.
+    const faces = box.groups.map((group) => Array.from(box.index!.array.slice(group.start, group.start + group.count)));
+    const part = (indices: number[]) => {
+      const geometry = box.clone();
+      geometry.setIndex(indices);
+      geometry.clearGroups();
+      return geometry;
+    };
+    tops.push(part(faces[2]));
+    sides.push(part([...faces[0], ...faces[1], ...faces[4], ...faces[5]]));
+    box.dispose();
+  }
+  const merge = (parts: THREE.BufferGeometry[]) => {
+    const merged = parts.length ? mergeGeometries(parts) : null;
+    parts.forEach((part) => part.dispose());
+    return merged ?? new THREE.BufferGeometry();
+  };
+  return { sides: merge(sides), tops: merge(tops) };
+}
 
 /** The floor with warm pools of light under each lamp, cut off at the room's walls. */
 function Floor({ room, color, onPointerDown }: { room: PlanRoom; color: string; onPointerDown: (e: ThreeEvent<PointerEvent>) => void }) {
@@ -686,9 +806,10 @@ function WallGrips({
         onPointerMove={point}
         onPointerOut={leave}
         onPointerDown={press}
+        visible={false}
       >
         <boxGeometry args={[Math.hypot(b.x - a.x, b.y - a.y) + 2 * GRIP, WALL_HEIGHT + 0.04, 2 * GRIP]} />
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        <meshBasicMaterial />
       </mesh>
     )),
   );
@@ -923,9 +1044,9 @@ function Lamp({
   return (
     <group position={[lamp.x, 0, lamp.y]}>
       {fixture === "ceiling" ? <CeilingLight z={lamp.z} /> : fixture === "floor" ? <FloorLamp z={lamp.z} /> : <TableLamp z={lamp.z} />}
-      <mesh position-y={lamp.z} onPointerDown={onPointerDown} {...hoverCursor("grab", onHover)}>
+      <mesh position-y={lamp.z} visible={false} onPointerDown={onPointerDown} {...hoverCursor("grab", onHover)}>
         <sphereGeometry args={[0.32, 12, 8]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        <meshBasicMaterial />
       </mesh>
     </group>
   );
@@ -1105,9 +1226,9 @@ function Sensor({
         </mesh>
       </group>
       {!ghost && (
-        <mesh onPointerDown={onPointerDown} {...hoverCursor("grab", onHover)}>
+        <mesh visible={false} onPointerDown={onPointerDown} {...hoverCursor("grab", onHover)}>
           <sphereGeometry args={[0.3, 12, 8]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          <meshBasicMaterial />
         </mesh>
       )}
       {onTurn && (

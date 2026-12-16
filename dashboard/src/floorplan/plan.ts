@@ -144,9 +144,13 @@ export function area(outline: Point[]) {
   return Math.abs(sum) / 2;
 }
 
+// contains() and rayToWall() run thousands of times for every coverage, so
+// they walk the outline in place rather than building its edges first.
 export function contains(outline: Point[], p: Point) {
   let inside = false;
-  for (const [a, b] of edges(outline)) {
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const a = outline[j];
+    const b = outline[i];
     if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
@@ -208,7 +212,9 @@ export function keepInside(outline: Point[], p: Point, margin = 0.12): Point {
 /** Distance along a ray until it hits a wall of the room. */
 function rayToWall(outline: Point[], p: Point, d: Point) {
   let t = Infinity;
-  for (const [a, b] of edges(outline)) {
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i];
+    const b = outline[(i + 1) % outline.length];
     const ex = b.x - a.x;
     const ey = b.y - a.y;
     const denom = d.x * ey - d.y * ex;
@@ -624,21 +630,33 @@ export function covers(sensor: Device, p: Point, outline?: Point[]) {
   return rayToWall(outline, sensor, { x: (p.x - sensor.x) / d, y: (p.y - sensor.y) / d }) >= d - 1e-6;
 }
 
+/** The centres of the grid cells that lie on the floor. */
+function samples(outline: Point[], step: number): Point[] {
+  const box = bounds(outline);
+  const points: Point[] = [];
+  for (let x = box.x + step / 2; x < box.x + box.w; x += step) {
+    for (let y = box.y + step / 2; y < box.y + box.h; y += step) {
+      if (contains(outline, { x, y })) points.push({ x, y });
+    }
+  }
+  return points;
+}
+
+const coverageCache = new Map<string, number>();
+
 /** Share of the floor that at least one sensor sees. */
 export function coverage(outline: Point[], sensors: Device[], step = 0.1) {
   if (!sensors.length) return 0;
-  const box = bounds(outline);
-  let seen = 0;
-  let all = 0;
-  for (let x = box.x + step / 2; x < box.x + box.w; x += step) {
-    for (let y = box.y + step / 2; y < box.y + box.h; y += step) {
-      const p = { x, y };
-      if (!contains(outline, p)) continue;
-      all++;
-      if (sensors.some((sensor) => covers(sensor, p, outline))) seen++;
-    }
-  }
-  return all ? seen / all : 0;
+  // Every edit renders the whole plan again, so the rooms that did not change come from here.
+  const key = JSON.stringify([outline, sensors.map((s) => [s.x, s.y, s.facing, s.detects]), step]);
+  const cached = coverageCache.get(key);
+  if (cached !== undefined) return cached;
+  const points = samples(outline, step);
+  const seen = points.filter((p) => sensors.some((sensor) => covers(sensor, p, outline))).length;
+  const share = points.length ? seen / points.length : 0;
+  if (coverageCache.size > 500) coverageCache.clear();
+  coverageCache.set(key, share);
+  return share;
 }
 
 /** The edge of the field of view on the floor, cut off by the room's walls. */
@@ -670,15 +688,33 @@ export function bestSpot(room: PlanRoom, openings: Door[], detects: Detects = "m
       spots.push({ x: a.x + ((b.x - a.x) * t) / length + n.x * INSET, y: a.y + ((b.y - a.y) * t) / length + n.y * INSET });
     }
   }
+  const field = FIELD[detects];
+  const floor = samples(room.outline, 0.25);
+  const entries = own.map((door) => inward(room, door, 0.4));
+  const angles = new Float64Array(floor.length);
   let best: { sensor: Device; score: number } | null = null;
   for (const spot of spots) {
     if (!contains(room.outline, spot)) continue;
+    // Which floor a spot sees past the walls does not depend on where it faces,
+    // so it is worked out once per spot. The rest is the same test as covers().
+    let near = 0;
+    let count = 0;
+    for (const p of floor) {
+      const d = distance(spot, p);
+      if (d > field.range) continue;
+      if (d < 0.05) near++;
+      else if (rayToWall(room.outline, spot, { x: (p.x - spot.x) / d, y: (p.y - spot.y) / d }) >= d - 1e-6) {
+        angles[count++] = angleTo(spot, p);
+      }
+    }
     for (let facing = 0; facing < 360; facing += 15) {
       const ahead = heading(facing);
       if (!contains(room.outline, { x: spot.x + ahead.x * 0.6, y: spot.y + ahead.y * 0.6 })) continue;
       const sensor: Device = { id: "suggestion", kind: "sensor", detects, ...spot, z: 2.1, facing };
-      const doorsSeen = own.filter((door) => covers(sensor, inward(room, door, 0.4), room.outline)).length;
-      const score = coverage(room.outline, [sensor], 0.25) + (0.2 * doorsSeen) / Math.max(1, own.length);
+      let seen = near;
+      for (let k = 0; k < count; k++) if (Math.abs(((angles[k] - facing + 540) % 360) - 180) <= field.angle / 2) seen++;
+      const doorsSeen = entries.filter((entry) => covers(sensor, entry, room.outline)).length;
+      const score = (floor.length ? seen / floor.length : 0) + (0.2 * doorsSeen) / Math.max(1, own.length);
       if (!best || score > best.score + 1e-9) best = { sensor, score };
     }
   }

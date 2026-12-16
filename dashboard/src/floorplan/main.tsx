@@ -59,13 +59,24 @@ function load(): PlanRoom[] {
   return suggest(home);
 }
 
+/** The value as it was when `frozen` turned true, and the current value otherwise. */
+function useFrozen<T>(value: T, frozen: boolean): T {
+  const [kept, setKept] = useState(value);
+  if (!frozen && kept !== value) setKept(value);
+  return frozen ? kept : value;
+}
+
 function App() {
   const [rooms, setRooms] = useState(load);
   const [selection, setSelection] = useState<Selection>(NONE);
   const [mode, setMode] = useState<Mode>("3d");
   const [view, setView] = useState(0);
+  // While something is dragged, the plan changes on every frame. The slow work
+  // waits for the end of the drag and uses the plan as it was before it.
+  const [dragging, setDragging] = useState(false);
+  const settled = useFrozen(rooms, dragging);
 
-  useEffect(() => localStorage.setItem(STORE, JSON.stringify(rooms)), [rooms]);
+  useEffect(() => localStorage.setItem(STORE, JSON.stringify(settled)), [settled]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSelection(NONE);
     window.addEventListener("keydown", onKey);
@@ -73,13 +84,31 @@ function App() {
   }, []);
 
   const openings = useMemo(() => doors(rooms), [rooms]);
+  const settledOpenings = useMemo(() => doors(settled), [settled]);
   const analyses = useMemo(
-    () => Object.fromEntries(rooms.map((room) => [room.id, analyse(room, rooms, openings)])) as Record<string, Analysis>,
-    [rooms, openings],
+    () =>
+      Object.fromEntries(
+        rooms.map((room) => {
+          // Finding the best spot for a sensor takes too long for every frame of a drag,
+          // and moving a neighbour changes the doors it looks for. So a room without a
+          // sensor keeps its suggestion until the drag ends.
+          const before = settled.find((other) => other.id === room.id);
+          const waits = dragging && before && !room.devices.some((device) => device.kind === "sensor");
+          return [room.id, waits ? analyse(before, settled, settledOpenings) : analyse(room, rooms, openings)];
+        }),
+      ) as Record<string, Analysis>,
+    [rooms, openings, settled, settledOpenings, dragging],
   );
   const ghosts = useMemo(
-    () => Object.fromEntries(rooms.map((room) => [room.id, analyses[room.id].ghost?.sensor])) as Record<string, Device | undefined>,
-    [rooms, analyses],
+    () =>
+      Object.fromEntries(
+        rooms.map((room) => {
+          // A suggestion from before the drag would stand in the wrong place in a room that changed shape.
+          const reshaped = settled.find((other) => other.id === room.id)?.outline !== room.outline;
+          return [room.id, reshaped ? undefined : analyses[room.id].ghost?.sensor];
+        }),
+      ) as Record<string, Device | undefined>,
+    [rooms, settled, analyses],
   );
 
   /** Applies an edit to one room. */
@@ -154,6 +183,7 @@ function App() {
         mode={mode}
         view={view}
         onSelect={setSelection}
+        onDrag={setDragging}
         {...handlers}
       />
 
