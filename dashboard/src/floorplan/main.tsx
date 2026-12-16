@@ -190,10 +190,10 @@ function App() {
               ? "Ziehen verschiebt den Sensor, der violette Griff dreht sein Sichtfeld."
               : "Ziehen verschiebt die Lampe."
             : selectedRoom
-              ? "Violette Griffe schieben Wände, auch durch den Raum auf die andere Seite. Eine Ecke nach innen ziehen schneidet sie aus. Der Boden verschiebt den Raum."
+              ? "Wände lassen sich auch durch den Raum auf die andere Seite ziehen. Eine Ecke nach innen ziehen schneidet sie aus. Der Boden verschiebt den Raum."
               : mode === "3d"
-                ? "Raum oder Gerät antippen. Freie Fläche dreht die Ansicht."
-                : "Raum oder Gerät antippen. Freie Fläche verschiebt den Plan."}
+                ? "Wände und Ecken direkt ziehen, der Boden verschiebt den Raum. Freie Fläche dreht die Ansicht."
+                : "Wände und Ecken direkt ziehen, der Boden verschiebt den Raum. Freie Fläche verschiebt den Plan."}
         </p>
         <ul className="fp-legend" aria-label="Legende">
           <li>

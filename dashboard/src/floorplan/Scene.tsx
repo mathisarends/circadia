@@ -4,10 +4,12 @@ import { Grid, Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import {
   FIELD,
+  GRIP,
   WALL_HEIGHT,
   contains,
   edges,
   fan,
+  gripAt,
   heading,
   label,
   labelPoint,
@@ -64,6 +66,10 @@ type Controls = { enabled: boolean; target: THREE.Vector3; update(): void };
 export type Gesture = { move(p: Point): void; end?(): void };
 type Drag = (height: () => number, begin: (p: Point) => Gesture | null) => (event: ThreeEvent<PointerEvent>) => void;
 type Hover = (key: string | null) => void;
+/** The wall or corner under the pointer. */
+type Hint = { room: string; handle: Handle };
+const sameHint = (a: Hint | null, b: Hint | null) =>
+  a?.room === b?.room && a?.handle.kind === b?.handle.kind && a?.handle.index === b?.handle.index;
 
 export const deviceKind = (device: Device) =>
   device.kind === "sensor"
@@ -201,6 +207,8 @@ function World(props: Props & { anchors: Anchor[]; elements: LabelElements; onHo
     }),
   );
   const editing = rooms.find((room) => room.id === selection.room && !selection.device);
+  const [hint, setHint] = useState<Hint | null>(null);
+  const showHint = (next: Hint | null) => setHint((current) => (sameHint(current, next) ? current : next));
 
   return (
     <>
@@ -355,6 +363,16 @@ function World(props: Props & { anchors: Anchor[]; elements: LabelElements; onHo
           ) : null;
         })}
 
+        <WallGrips
+          rooms={rooms}
+          selection={selection}
+          drag={drag}
+          scale={() => height.current}
+          onHint={showHint}
+          onSelect={props.onSelect}
+          onReshape={props.onReshape}
+        />
+        {hint && <GripHint rooms={rooms} hint={hint} />}
         {editing && (
           <Handles room={editing} drag={drag} level={level(HANDLE_HEIGHT)} onReshape={props.onReshape} />
         )}
@@ -582,6 +600,128 @@ function Floor({ room, color, onPointerDown }: { room: PlanRoom; color: string; 
       </mesh>
       <mesh geometry={floor} rotation-x={-Math.PI / 2} position-y={0.02} material={glow} raycast={noRaycast} />
     </>
+  );
+}
+
+/**
+ * Invisible bands over the walls of every room. Pointing at one shows the wall
+ * or corner a drag would move, and dragging reshapes the room straight away,
+ * without selecting it first.
+ */
+function WallGrips({
+  rooms,
+  selection,
+  drag,
+  scale,
+  onHint,
+  onSelect,
+  onReshape,
+}: {
+  rooms: PlanRoom[];
+  selection: Selection;
+  drag: Drag;
+  /** The current height of the building, from 1 in 3D down to FLAT in 2D. */
+  scale: () => number;
+  onHint(hint: Hint | null): void;
+  onSelect: Props["onSelect"];
+  onReshape: Props["onReshape"];
+}) {
+  const camera = useThree((state) => state.camera);
+  const size = useThree((state) => state.size);
+  // Devices on a wall, and the turn grip of the selected sensor, keep the pointer for themselves.
+  const keepClear = rooms.flatMap((room) =>
+    room.devices.flatMap((device) => {
+      const spots = [{ x: device.x, y: device.y, z: device.z, radius: 0.35 }];
+      if (device.kind === "sensor" && selection.room === room.id && selection.device === device.id) {
+        const turn = heading(device.facing);
+        spots.push({ x: device.x + turn.x * 0.95, y: device.y + turn.y * 0.95, z: device.z, radius: 0.2 });
+      }
+      return spots;
+    }),
+  );
+  // Hit only where a drag would move a wall or corner, so the pointer passes on to anything else.
+  function raycast(this: THREE.Mesh, raycaster: THREE.Raycaster, intersects: THREE.Intersection[]) {
+    const hits: THREE.Intersection[] = [];
+    THREE.Mesh.prototype.raycast.call(this, raycaster, hits);
+    const lift = scale();
+    for (const hit of hits) {
+      const { x, y, z } = hit.point;
+      if (keepClear.some((spot) => Math.hypot(x - spot.x, y - spot.z * lift, z - spot.y) < spot.radius)) continue;
+      if (gripAt(rooms, { x, y: z })) intersects.push(hit);
+    }
+  }
+  const point = (event: ThreeEvent<PointerEvent>) => {
+    const grip = gripAt(rooms, { x: event.point.x, y: event.point.z });
+    if (!grip) return;
+    event.stopPropagation();
+    cursor(resizeCursor(camera, size, event.point, grip.axis));
+    onHint({ room: grip.room.id, handle: grip.handle });
+  };
+  const leave = () => {
+    cursor("");
+    onHint(null);
+  };
+  const press = (event: ThreeEvent<PointerEvent>) => {
+    const grip = gripAt(rooms, { x: event.point.x, y: event.point.z });
+    if (!grip) return;
+    drag(
+      () => event.point.y,
+      (p) => {
+        onSelect({ room: grip.room.id, device: null });
+        const gesture = onReshape(grip.room, grip.handle);
+        // Carry the wall or corner itself, wherever in the band the drag began.
+        const dx = grip.anchor.x - p.x;
+        const dy = grip.anchor.y - p.y;
+        return { move: (q) => gesture.move({ x: q.x + dx, y: q.y + dy }), end: gesture.end };
+      },
+    )(event);
+  };
+  return rooms.flatMap((room) =>
+    edges(room.outline).map(([a, b], i) => (
+      <mesh
+        key={`${room.id}-grip${i}`}
+        position={[(a.x + b.x) / 2, WALL_HEIGHT / 2, (a.y + b.y) / 2]}
+        rotation-y={-Math.atan2(b.y - a.y, b.x - a.x)}
+        raycast={raycast}
+        onPointerMove={point}
+        onPointerOut={leave}
+        onPointerDown={press}
+      >
+        <boxGeometry args={[Math.hypot(b.x - a.x, b.y - a.y) + 2 * GRIP, WALL_HEIGHT + 0.04, 2 * GRIP]} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
+      </mesh>
+    )),
+  );
+}
+
+/** Lights up the wall or corner under the pointer. */
+function GripHint({ rooms, hint }: { rooms: PlanRoom[]; hint: Hint }) {
+  const outline = rooms.find((room) => room.id === hint.room)?.outline;
+  if (!outline || hint.handle.index >= outline.length) return null;
+  const a = outline[hint.handle.index];
+  if (hint.handle.kind === "corner") {
+    return (
+      <mesh position={[a.x, HANDLE_HEIGHT, a.y]} renderOrder={22} raycast={noRaycast}>
+        <sphereGeometry args={[0.15, 24, 16]} />
+        <meshBasicMaterial color="#ffffff" depthTest={false} transparent />
+      </mesh>
+    );
+  }
+  const b = outline[(hint.handle.index + 1) % outline.length];
+  const top = WALL_HEIGHT + 0.02;
+  return (
+    <Line
+      points={[
+        [a.x, top, a.y],
+        [b.x, top, b.y],
+      ]}
+      color={COLORS.accent}
+      lineWidth={4}
+      depthTest={false}
+      transparent
+      renderOrder={22}
+      raycast={noRaycast}
+    />
   );
 }
 

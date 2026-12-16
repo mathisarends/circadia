@@ -11,6 +11,7 @@ import {
   doors,
   extraRoom,
   fan,
+  gripAt,
   isValid,
   label,
   labelPoint,
@@ -166,4 +167,23 @@ test("extra rooms get a free id and the plan exports as YAML", () => {
   assert.match(yaml, /front_door: /);
   assert.match(yaml, /name: Bad/);
   assert.equal(label("nachttisch_links"), "Nachttisch Links");
+});
+
+test("the pointer grabs the wall or corner it is near, on its own side of a shared wall", () => {
+  const top = room(rectangle(0, 0, 4, 3), { id: "top" });
+  const below = room(rectangle(0, 3, 4, 3), { id: "below" });
+  const rooms = [top, below];
+  const grab = (x, y) => {
+    const grip = gripAt(rooms, { x, y });
+    return grip && [grip.room.id, grip.handle.kind, grip.handle.index, grip.anchor.x, grip.anchor.y];
+  };
+  // Either side of the shared wall at y 3, with the anchor on the wall itself.
+  assert.deepEqual(grab(2, 2.9), ["top", "wall", 2, 2, 3]);
+  assert.deepEqual(grab(2, 3.1), ["below", "wall", 0, 2, 3]);
+  // From outside, the nearest wall; near an end of a wall, its corner.
+  assert.deepEqual(grab(-0.15, 1.5), ["top", "wall", 3, 0, 1.5]);
+  assert.deepEqual(grab(3.8, 0.1), ["top", "corner", 1, 4, 0]);
+  assert.deepEqual(grab(4.1, 6.1), ["below", "corner", 2, 4, 6]);
+  // The middle of a room grabs nothing.
+  assert.equal(grab(2, 1.5), null);
 });

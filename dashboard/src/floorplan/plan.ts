@@ -914,6 +914,64 @@ export function reshape(room: PlanRoom, handle: Handle): (p: Point, rooms: PlanR
   };
 }
 
+/** How far from a wall a pointer still grabs it. */
+export const GRIP = 0.22;
+/** How far along a wall from either end a pointer grabs the corner instead. */
+const CORNER_REACH = 0.4;
+
+/**
+ * A wall or corner under the pointer: the anchor is the point on the outline
+ * that the drag should carry, and the axis is the direction it moves in.
+ */
+export type Grip = { room: PlanRoom; handle: Handle; anchor: Point; axis: Point };
+
+/**
+ * The wall or corner a drag starting at `p` would move, in any room. A wall
+ * that two rooms share belongs to the room on the pointer's side of it.
+ */
+export function gripAt(rooms: PlanRoom[], p: Point): Grip | null {
+  let best: { room: PlanRoom; index: number; along: number; length: number; gap: number; inside: boolean } | null = null;
+  for (const room of rooms) {
+    const inside = contains(room.outline, p);
+    const sides = edges(room.outline);
+    for (let index = 0; index < sides.length; index++) {
+      const [a, b] = sides[index];
+      const length = distance(a, b);
+      if (length < 1e-9) continue;
+      const along = Math.max(0, Math.min(length, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length));
+      const gap = distance(p, { x: a.x + ((b.x - a.x) * along) / length, y: a.y + ((b.y - a.y) * along) / length });
+      if (gap > GRIP) continue;
+      if (!best || (inside && !best.inside) || (inside === best.inside && gap < best.gap)) {
+        best = { room, index, along, length, gap, inside };
+      }
+    }
+  }
+  if (!best) return null;
+  const { room, index, along, length } = best;
+  const outline = room.outline;
+  const n = outline.length;
+  const reach = Math.min(CORNER_REACH, length / 3);
+  const corner = along < reach ? index : along > length - reach ? (index + 1) % n : null;
+  if (corner !== null) {
+    const before = into(outline[(corner - 1 + n) % n], outline[corner]);
+    const after = into(outline[corner], outline[(corner + 1) % n]);
+    return {
+      room,
+      handle: { kind: "corner", index: corner },
+      anchor: outline[corner],
+      axis: { x: before.x + after.x, y: before.y + after.y },
+    };
+  }
+  const a = outline[index];
+  const b = outline[(index + 1) % n];
+  return {
+    room,
+    handle: { kind: "wall", index },
+    anchor: { x: a.x + ((b.x - a.x) * along) / length, y: a.y + ((b.y - a.y) * along) / length },
+    axis: into(a, b),
+  };
+}
+
 /** Cleans the outline up once a drag is over. */
 export function tidy(room: PlanRoom): PlanRoom {
   const outline = simplify(room.outline);
