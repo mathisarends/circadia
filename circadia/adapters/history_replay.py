@@ -33,7 +33,7 @@ def export_trace(
         yield _catalog(0, inventory, retained=True)
     for (name, kind, _), payload in latest.items():
         yield _frame(0, name, kind, payload)
-    for event in store.read(start, end, room, kinds=_INPUTS, include_global=True):
+    for event in store.read(start, end, room, kinds=_INPUTS):
         at = int((datetime.fromisoformat(event["at"]) - start).total_seconds())
         if event["kind"] == "devices":
             payload = event["payload"]
@@ -49,7 +49,7 @@ def _context(
     store: EventStore, start: datetime, room: str | None
 ) -> Iterator[tuple[str, str, dict[str, Any]]]:
     yield from store.replay_context(room)
-    for event in store.read(None, start, room, kinds=_CONTEXT, include_global=True):
+    for event in store.read(None, start, room, kinds=_CONTEXT):
         yield event["room"], event["kind"], event["payload"]
 
 

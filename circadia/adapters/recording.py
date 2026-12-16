@@ -6,17 +6,19 @@ import time
 from collections import deque
 from collections.abc import AsyncGenerator, Iterator, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, TypedDict
+from zoneinfo import ZoneInfo
 
-from hueify import Color
 from hueify.clip.models import Light, LightEvent
 
 from circadia.adapters.encoding import encode
 from circadia.adapters.history_store import Entry, EventStore
+from circadia.adapters.lamp_status import lamp_report
 from circadia.adapters.room_api import state_payload
+from circadia.adapters.room_client import room_status
 from circadia.adapters.zigbee_history import Packet, ZigbeeHistory
 from circadia.application import Clock, correlation_id
 from circadia.config import Config
@@ -45,22 +47,6 @@ class _Manual(TypedDict):
     light: str | None
     on: bool | None
     properties: frozenset[str]
-
-
-class _RoomState(TypedDict):
-    reason: str
-    trigger: str
-    automatic_off: bool
-    occupied: bool | None
-    light_on: bool | None
-    scene: str | None
-    mode: str | None
-    lux: float | None
-    manual_override: bool
-    off_at: str | None
-    automatic_scenes_paused_until: str | None
-    active_sensors: list[str]
-    unreachable_lamps: list[str]
 
 
 @dataclass(frozen=True)
@@ -212,7 +198,7 @@ def _fields(item: _Observation) -> Mapping[str, object]:
     return fields
 
 
-def _room_state(item: _Observation) -> _RoomState:
+def _room_state(item: _Observation) -> Mapping[str, object]:
     """Project the same values the live MQTT client consumes, with room-local names."""
     fields = item.fields
     state = fields["state"]
@@ -224,38 +210,28 @@ def _room_state(item: _Observation) -> _RoomState:
         observed=item.at,
         elapsed=fields["elapsed"],
     )
-    sensors = {sensor.zigbee: name for name, sensor in spec.settings.sensors.items()}
-    lamps = item.config.lamp_names(item.room)
+    at = item.at.astimezone(ZoneInfo(item.config.timezone))
+    status = room_status(item.config, item.room, payload, at)
     return {
-        "reason": fields["reason"],
+        **asdict(status),
         "trigger": fields["event_type"],
         "automatic_off": fields["automatic_off"],
-        "occupied": payload["occupied"],
-        "light_on": payload["light_on"],
-        "scene": payload["scene"],
-        "mode": payload["mode"],
-        "lux": payload["lux"],
-        "manual_override": payload["manual_override"],
-        "off_at": payload["off_at"],
-        "automatic_scenes_paused_until": payload["automatic_scenes_paused_until"],
-        "active_sensors": [sensors.get(key, key) for key in payload["active_sensors"]],
-        "unreachable_lamps": [lamps.get(key, key) for key in payload["unreachable_lights"]],
     }
 
 
 def _lamp(item: _Observation, event: Light | LightEvent) -> Mapping[str, object]:
     lamp = item.config.lamp_names(item.room)[str(event.id)]
+    report = lamp_report(event)
     result: dict[str, object] = {
         "lamp": lamp,
-        "on": event.is_on,
-        "brightness": event.brightness,
+        "on": report.on,
+        "brightness": report.brightness,
         "echo": item.fields.get("echo", False),
     }
-    temperature = event.color_temperature
-    if temperature and temperature.mirek_valid is not False and temperature.mirek:
-        result["kelvin"] = round(1_000_000 / temperature.mirek)
-    elif event.xy is not None:
-        result["color"] = Color.from_xy(event.xy.x, event.xy.y).hex
+    if report.kelvin is not None:
+        result["kelvin"] = report.kelvin
+    elif report.color is not None:
+        result["color"] = report.color
     if isinstance(event, LightEvent):
         result["raw"] = event.model_dump(mode="json", exclude_none=True)
     return result

@@ -5,6 +5,7 @@ import json
 import sqlite3
 import sys
 import threading
+from collections.abc import Iterable
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -106,6 +107,47 @@ async def test_restart_expiry_room_erasure_and_pending_batch(tmp_path: Path) -> 
     assert list(history.events()) == []
     with pytest.raises(ValueError, match="No recorded event"):
         history.explain(4)
+
+
+async def test_daily_purge_runs_even_if_no_more_messages_arrive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = home(tmp_path)
+    now = clock()
+    append = EventStore.append
+    loop = asyncio.get_running_loop()
+    flushed = asyncio.Event()
+
+    def batch(
+        store: EventStore, entries: Iterable[Entry], *, purge_before: datetime | None
+    ) -> None:
+        append(store, entries, purge_before=purge_before)
+        loop.call_soon_threadsafe(flushed.set)
+
+    monkeypatch.setattr(EventStore, "append", batch)
+    async with recording(config, now) as recorder:
+        assert recorder is not None
+        recorder.record("config_reloaded", "")
+        await asyncio.wait_for(flushed.wait(), 10)
+        flushed.clear()
+        now.seconds = 86401
+        await asyncio.wait_for(flushed.wait(), 10)
+    history = History(config)
+    assert list(history.events()) == []
+
+
+async def test_queue_overflow_records_a_gap_and_keeps_recent_events(tmp_path: Path) -> None:
+    config = home(tmp_path)
+    async with recording(config, clock()) as recorder:
+        assert recorder is not None
+        for number in range(4100):
+            recorder.record("config_reloaded", "", number=number)
+    history = History(config)
+    rows = list(history.events())
+    assert rows[0]["payload"]["number"] == 4
+    assert rows[-2]["payload"]["number"] == 4099
+    assert rows[-1]["kind"] == "gap" and rows[-1]["payload"]["dropped"] == 4
+    assert history.snapshot(START)["last_gap"] == rows[-1]["at"]
 
 
 async def test_storage_failure_leaves_lighting_operational(

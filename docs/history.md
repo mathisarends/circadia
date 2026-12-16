@@ -10,8 +10,9 @@ Add this at the top level of the home YAML and restart the engine.
 
 ```yaml
 history:
-  path: data/history.sqlite3
+  path: data/history/history.sqlite3
   keep: 365d
+  api: false
 ```
 
 The path is relative to the engine's working directory. Use the same working
@@ -21,7 +22,7 @@ restart. Omit the section to stop recording. This leaves an existing file in pla
 
 For the read-only container, mount a writable **directory** for the database
 and its SQLite WAL and shared-memory files. The [Compose override](../compose.history.yaml)
-uses `./local/history` on the host and `/app/data` inside the container.
+uses `./local/history` on the host and `/app/data/history` inside the containers.
 For example, on a Raspberry Pi with the [hardware setup](raspberry-pi.md):
 
 ```sh
@@ -32,7 +33,7 @@ docker compose -f compose.yaml -f compose.hardware.yaml -f compose.history.yaml 
 
 Keep using the override on subsequent deployments. Treat the database and
 exports as private. They can reveal occupancy, device addresses, schedules,
-requests and manual adjustments. The recorder sends no data off the device.
+requests and manual adjustments. By default the history stays on the device.
 
 ## Inspect a decision
 
@@ -61,7 +62,7 @@ alias within that room. Renames create new keys.
 The report groups successful timer shutoffs by room and local ISO week.
 A first fresh positive motion or presence report within the window counts as
 one possible false shutoff, even across a week boundary. A quick return is
-evidence to investigate, not proof someone was still there. Manual corrections
+worth investigating. It can also be a new visit. Manual corrections
 count the manual changes detected by the Hue adapter. A single physical gesture
 can generate several changes. Add `--from`, `--to` or `--room` to narrow the report.
 
@@ -104,15 +105,20 @@ in the service log and a `gap` event when storage recovers.
 
 In one synthetic day with 100 hallway visits, 1,000 motion messages, 200
 commands and 200 Hue echoes, the closed database held 3,507 events in about
-1.43 MB including indexes. This measures file size, not SD card write traffic.
+1.58 MB including indexes. This measures file size. SD card write traffic also
+includes the write-ahead log and checkpoints.
 Actual sizes depend on sensor frequency and payloads.
 
 ## Connection to the live home API
 
-The blocking [History](../circadia/history.py) operations `events`, `snapshot`,
-`explain` and `statistics` are shared query entry points. Run reads, including
-iteration, on a worker thread. Keep the durable ID separate from the live
-`home.changed` sequence, which restarts with each API process. Screens still
-recover from a sequence gap with `home.snapshot`. The engine captures inputs
-before the live view combines changes. This preserves repeated motion readings
-that reset a timer even when the displayed state stays the same.
+To let screens read summaries, set `api: true` under `history` and restart the
+engine and the [API server](api.md#read-history). This is a separate opt-in
+because the API has no sign-in. Every connected screen can then read historical
+activity. Limit access to a trusted network. With Compose, use the override
+above with the `api` profile. Both services need the same path. The API opens
+SQLite in read-only mode. The shared directory allows SQLite to manage WAL
+sidecar files separately from the API's floor plan.
+
+The CLI and API share [the same queries](../circadia/history.py). The engine
+captures inputs before the live view combines changes. A repeated motion
+reading can reset the timer even when the displayed state stays the same.

@@ -54,19 +54,10 @@ class LampFeed:
         found = self._lamps.get(light)
         if found is not None:
             room, lamp = found
-            self._view.report_lamp(room, lamp, _lamp_report(state))
+            self._view.report_lamp(room, lamp, lamp_report(state))
 
 
-def _lamps_by_light(config: Config) -> dict[UUID, tuple[str, str]]:
-    """The room and name of each lamp, by its Hue id."""
-    lamps = {}
-    for room in config.rooms:
-        for name, lamp in config.rooms[room].settings.lamps.items():
-            lamps[lamp.hue] = (room, name)
-    return lamps
-
-
-def _lamp_report(state: Light | LightEvent) -> LampReport:
+def lamp_report(state: Light | LightEvent) -> LampReport:
     kelvin = color = None
     temperature = state.color_temperature
     # In color mode the bridge marks the white temperature as invalid.
@@ -76,3 +67,12 @@ def _lamp_report(state: Light | LightEvent) -> LampReport:
     elif state.xy is not None:
         color = Color.from_xy(state.xy.x, state.xy.y).hex
     return LampReport(on=state.is_on, brightness=state.brightness, kelvin=kelvin, color=color)
+
+
+def _lamps_by_light(config: Config) -> dict[UUID, tuple[str, str]]:
+    """The room and name of each lamp, by its Hue id."""
+    lamps = {}
+    for room in config.rooms:
+        for name, lamp in config.rooms[room].settings.lamps.items():
+            lamps[lamp.hue] = (room, name)
+    return lamps

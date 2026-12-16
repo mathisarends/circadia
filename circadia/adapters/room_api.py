@@ -119,7 +119,7 @@ class RequestDecoder:
         return [(room, ResumeAutomaticScenesEvent())]
 
 
-def intent_payload(request: RoomRequest) -> bytes:
+def intent_payload(request: RoomRequest, *, correlation_id: str | None = None) -> bytes:
     """Write a request the way RequestDecoder reads it."""
     match request:
         case SceneRequestedEvent(scene=scene):
@@ -132,6 +132,8 @@ def intent_payload(request: RoomRequest) -> bytes:
             intent = _IntentRequest(action=_IntentAction.PAUSE_AUTOMATIC_SCENES)
         case ResumeAutomaticScenesEvent():
             intent = _IntentRequest(action=_IntentAction.RESUME_AUTOMATIC_SCENES)
+    if correlation_id is not None:
+        intent.correlation_id = correlation_id
     return intent.model_dump_json(exclude_unset=True).encode()
 
 

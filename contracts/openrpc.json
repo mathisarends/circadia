@@ -30,6 +30,68 @@
           }
         ]
       },
+      "EventNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "event_not_found",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/event_not_found",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "EventNotFoundProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "EventPage": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "next_after_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After Id"
+          }
+        },
+        "required": [
+          "events",
+          "next_after_id"
+        ],
+        "title": "EventPage",
+        "type": "object"
+      },
       "Fixture": {
         "enum": [
           "ceiling",
@@ -365,6 +427,703 @@
         "title": "FloorplanRoom",
         "type": "object"
       },
+      "HistoricalLamp": {
+        "additionalProperties": false,
+        "properties": {
+          "brightness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Percent, from 0 to 100.",
+            "title": "Brightness"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "#rrggbb, null in white.",
+            "title": "Color"
+          },
+          "kelvin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "White temperature, null in color.",
+            "title": "Kelvin"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Observed At"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "On"
+          },
+          "reachable": {
+            "default": true,
+            "title": "Reachable",
+            "type": "boolean"
+          }
+        },
+        "title": "HistoricalLamp",
+        "type": "object"
+      },
+      "HistoricalRoom": {
+        "additionalProperties": false,
+        "properties": {
+          "lamps": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HistoricalLamp"
+            },
+            "title": "Lamps",
+            "type": "object"
+          },
+          "sensors": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SensorStatus"
+            },
+            "title": "Sensors",
+            "type": "object"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "lamps",
+          "sensors"
+        ],
+        "title": "HistoricalRoom",
+        "type": "object"
+      },
+      "HistoryEvent": {
+        "additionalProperties": false,
+        "description": "A screen-safe summary. Raw hardware payloads and diagnostics stay on the engine.",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Action"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Active"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "echo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Echo"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "lamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lamp"
+          },
+          "lux": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lux"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "On"
+          },
+          "online": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Online"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scene"
+          },
+          "sensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sensor"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Trigger"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "room",
+          "kind",
+          "correlation_id"
+        ],
+        "title": "HistoryEvent",
+        "type": "object"
+      },
+      "HistoryEventsParams": {
+        "additionalProperties": false,
+        "properties": {
+          "after_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/_Id"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "HistoryEventsParams",
+        "type": "object"
+      },
+      "HistoryEventsRequest": {
+        "additionalProperties": false,
+        "description": "Page through the timeline in a half-open time interval.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "history.events",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/HistoryEventsParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "HistoryEventsRequest",
+        "type": "object"
+      },
+      "HistoryExplainParams": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "$ref": "#/components/schemas/_Id"
+          }
+        },
+        "required": [
+          "event_id"
+        ],
+        "title": "HistoryExplainParams",
+        "type": "object"
+      },
+      "HistoryExplainRequest": {
+        "additionalProperties": false,
+        "description": "Follow one request or input through the engine and Hue.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "history.explain",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/HistoryExplainParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "HistoryExplainRequest",
+        "type": "object"
+      },
+      "HistorySnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "last_gap": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Gap"
+          },
+          "rooms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HistoricalRoom"
+            },
+            "title": "Rooms",
+            "type": "object"
+          }
+        },
+        "required": [
+          "rooms",
+          "last_gap"
+        ],
+        "title": "HistorySnapshot",
+        "type": "object"
+      },
+      "HistorySnapshotParams": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "HistorySnapshotParams",
+        "type": "object"
+      },
+      "HistorySnapshotRequest": {
+        "additionalProperties": false,
+        "description": "Last known values at an instant, by room and device name.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "history.snapshot",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/HistorySnapshotParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "HistorySnapshotRequest",
+        "type": "object"
+      },
+      "HistoryStatisticsParams": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "within_seconds": {
+            "default": 20,
+            "maximum": 86400,
+            "minimum": 1,
+            "title": "Within Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "HistoryStatisticsParams",
+        "type": "object"
+      },
+      "HistoryStatisticsRequest": {
+        "additionalProperties": false,
+        "description": "Count shutoffs, quick returns and manual changes by local ISO week.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "history.statistics",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/HistoryStatisticsParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "HistoryStatisticsRequest",
+        "type": "object"
+      },
+      "HistoryUnavailableProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "history_unavailable",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/history_unavailable",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "HistoryUnavailableProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
       "HomeChangedNotification": {
         "additionalProperties": false,
         "description": "Send every change with the next number. After a gap, read a new snapshot.",
@@ -442,6 +1201,39 @@
         ],
         "title": "HomeSnapshotRequest",
         "type": "object"
+      },
+      "InvalidHistoryRangeProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "invalid_history_range",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/invalid_history_range",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "InvalidHistoryRangeProblem",
+        "type": "object",
+        "x-canon-problem": true
       },
       "LampChanged": {
         "additionalProperties": false,
@@ -1243,6 +2035,10 @@
       "RoomsApplySceneParams": {
         "additionalProperties": false,
         "properties": {
+          "correlation_id": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          },
           "room": {
             "title": "Room",
             "type": "string"
@@ -1316,6 +2112,10 @@
       "RoomsPauseParams": {
         "additionalProperties": false,
         "properties": {
+          "correlation_id": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          },
           "room": {
             "title": "Room",
             "type": "string"
@@ -1384,6 +2184,10 @@
       "RoomsResumeParams": {
         "additionalProperties": false,
         "properties": {
+          "correlation_id": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          },
           "room": {
             "title": "Room",
             "type": "string"
@@ -1452,6 +2256,10 @@
       "RoomsSetModeParams": {
         "additionalProperties": false,
         "properties": {
+          "correlation_id": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          },
           "mode": {
             "anyOf": [
               {
@@ -1532,6 +2340,10 @@
       "RoomsTurnOffParams": {
         "additionalProperties": false,
         "properties": {
+          "correlation_id": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          },
           "room": {
             "title": "Room",
             "type": "string"
@@ -1852,6 +2664,59 @@
         ],
         "title": "Snapshot",
         "type": "object"
+      },
+      "WeeklyStatistics": {
+        "additionalProperties": false,
+        "properties": {
+          "false_shutoffs": {
+            "description": "Automatic shutoffs followed by fresh activity within the window.",
+            "title": "False Shutoffs",
+            "type": "integer"
+          },
+          "manual_corrections": {
+            "title": "Manual Corrections",
+            "type": "integer"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "shutoffs": {
+            "title": "Shutoffs",
+            "type": "integer"
+          },
+          "week": {
+            "description": "ISO week in the home's time zone, for example 2026-W50.",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "week",
+          "shutoffs",
+          "false_shutoffs",
+          "manual_corrections"
+        ],
+        "title": "WeeklyStatistics",
+        "type": "object"
+      },
+      "_Correlation": {
+        "anyOf": [
+          {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "_Id": {
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991,
+        "type": "integer"
       }
     }
   },
@@ -2145,6 +3010,14 @@
             "title": "Scene",
             "type": "string"
           }
+        },
+        {
+          "name": "correlation_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          }
         }
       ],
       "result": {
@@ -2207,6 +3080,14 @@
           "schema": {
             "title": "Room",
             "type": "string"
+          }
+        },
+        {
+          "name": "correlation_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
           }
         }
       ],
@@ -2271,6 +3152,14 @@
             "title": "Room",
             "type": "string"
           }
+        },
+        {
+          "name": "correlation_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
+          }
         }
       ],
       "result": {
@@ -2333,6 +3222,14 @@
           "schema": {
             "title": "Room",
             "type": "string"
+          }
+        },
+        {
+          "name": "correlation_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
           }
         }
       ],
@@ -2420,6 +3317,14 @@
               }
             ],
             "title": "Mode"
+          }
+        },
+        {
+          "name": "correlation_id",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/_Correlation",
+            "default": null
           }
         }
       ],
@@ -2531,6 +3436,405 @@
       },
       "x-rpc-request-schema": {
         "$ref": "#/components/schemas/PreviewSimulateRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "History is disabled or unavailable",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/HistoryUnavailableProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/history_unavailable",
+          "x-rpckit-code": "history_unavailable"
+        },
+        {
+          "code": -32000,
+          "message": "End must follow start",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/InvalidHistoryRangeProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/invalid_history_range",
+          "x-rpckit-code": "invalid_history_range"
+        },
+        {
+          "code": -32000,
+          "message": "No such recorded event",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/EventNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/event_not_found",
+          "x-rpckit-code": "event_not_found"
+        }
+      ],
+      "name": "history.events",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "start",
+          "required": true,
+          "schema": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        {
+          "name": "end",
+          "required": true,
+          "schema": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          }
+        },
+        {
+          "name": "room",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room"
+          }
+        },
+        {
+          "name": "after_id",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/_Id"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 100,
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EventPage"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Page through the timeline in a half-open time interval.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/HistoryEventsParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/HistoryEventsRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "History is disabled or unavailable",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/HistoryUnavailableProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/history_unavailable",
+          "x-rpckit-code": "history_unavailable"
+        },
+        {
+          "code": -32000,
+          "message": "End must follow start",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/InvalidHistoryRangeProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/invalid_history_range",
+          "x-rpckit-code": "invalid_history_range"
+        },
+        {
+          "code": -32000,
+          "message": "No such recorded event",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/EventNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/event_not_found",
+          "x-rpckit-code": "event_not_found"
+        }
+      ],
+      "name": "history.snapshot",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "at",
+          "required": true,
+          "schema": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          }
+        },
+        {
+          "name": "room",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/HistorySnapshot"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Last known values at an instant, by room and device name.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/HistorySnapshotParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/HistorySnapshotRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "History is disabled or unavailable",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/HistoryUnavailableProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/history_unavailable",
+          "x-rpckit-code": "history_unavailable"
+        },
+        {
+          "code": -32000,
+          "message": "End must follow start",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/InvalidHistoryRangeProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/invalid_history_range",
+          "x-rpckit-code": "invalid_history_range"
+        },
+        {
+          "code": -32000,
+          "message": "No such recorded event",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/EventNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/event_not_found",
+          "x-rpckit-code": "event_not_found"
+        }
+      ],
+      "name": "history.explain",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "event_id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/_Id"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/HistoryEvent"
+          },
+          "type": "array"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Follow one request or input through the engine and Hue.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/HistoryExplainParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/HistoryExplainRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "History is disabled or unavailable",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/HistoryUnavailableProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/history_unavailable",
+          "x-rpckit-code": "history_unavailable"
+        },
+        {
+          "code": -32000,
+          "message": "End must follow start",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/InvalidHistoryRangeProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/invalid_history_range",
+          "x-rpckit-code": "invalid_history_range"
+        },
+        {
+          "code": -32000,
+          "message": "No such recorded event",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/EventNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/event_not_found",
+          "x-rpckit-code": "event_not_found"
+        }
+      ],
+      "name": "history.statistics",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "start",
+          "required": true,
+          "schema": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        {
+          "name": "end",
+          "required": true,
+          "schema": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          }
+        },
+        {
+          "name": "room",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Room"
+          }
+        },
+        {
+          "name": "within_seconds",
+          "required": false,
+          "schema": {
+            "default": 20,
+            "maximum": 86400,
+            "minimum": 1,
+            "title": "Within Seconds",
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/WeeklyStatistics"
+          },
+          "type": "array"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Count shutoffs, quick returns and manual changes by local ISO week.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/HistoryStatisticsParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/HistoryStatisticsRequest"
       }
     }
   ],

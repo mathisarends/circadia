@@ -54,6 +54,10 @@ class RecordedEvent(TypedDict):
     payload: dict[str, Any]
 
 
+class EventNotFound(ValueError):
+    """The event is outside the retained history."""
+
+
 class EventStore:
     """One writer, independent readers. The live feed never supplies database IDs."""
 
@@ -107,7 +111,7 @@ class EventStore:
         with self._open(readonly=True) as db:
             row = db.execute("SELECT * FROM events WHERE id=?", (event_id,)).fetchone()
             if row is None:
-                raise ValueError(f"No recorded event {event_id}")
+                raise EventNotFound(f"No recorded event {event_id}")
             if row["correlation_id"] is None:
                 return [_decode(row)]
             return [
@@ -125,10 +129,13 @@ class EventStore:
         room: str | None,
         *,
         kinds: tuple[str, ...] = (),
-        include_global: bool = False,
+        after_id: int | None = None,
     ) -> Iterator[RecordedEvent]:
         clauses = []
         params = []
+        if after_id is not None:
+            clauses.append("(at, id) > (SELECT at, id FROM events WHERE id=?)")
+            params.append(after_id)
         if start is not None:
             clauses.append("at >= ?")
             params.append(_stamp(start))
@@ -136,6 +143,8 @@ class EventStore:
             clauses.append("at < ?")
             params.append(_stamp(end))
         if room is not None:
+            # Only projections asking for bridge state or gaps need shared events.
+            include_global = "bridge" in kinds or "gap" in kinds
             clauses.append("room IN (?, '')" if include_global else "room = ?")
             params.append(room)
         if kinds:
@@ -190,7 +199,8 @@ def _expire(db: sqlite3.Connection, cutoff: str) -> None:
     db.execute("DELETE FROM events WHERE at < ?", (cutoff,))
     db.execute(
         """DELETE FROM replay_context WHERE NOT EXISTS
-           (SELECT 1 FROM events WHERE events.room = replay_context.room OR replay_context.room = '')"""
+           (SELECT 1 FROM events WHERE events.room = replay_context.room
+            OR replay_context.room = '')"""
     )
 
 

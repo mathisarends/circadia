@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -8,12 +9,14 @@ from zoneinfo import ZoneInfo
 
 import aiomqtt
 import pytest
+from fastapi_canon.integrations.websockets.testing import RpcTestClient
 from pydantic import SecretStr
 from screens import watch
 
 from circadia.adapters.encoding import encode
 from circadia.adapters.room_api import RequestDecoder, state_payload
 from circadia.adapters.room_client import RoomClient
+from circadia.api import SESSION_PATH, ApiOptions, create_app
 from circadia.config import MqttSettings, load
 from circadia.domain import (
     ModeEvent,
@@ -194,6 +197,24 @@ async def test_requests_reach_the_engine_on_the_intent_topic_of_the_room(
     [(topic, payload)] = broker.published
     assert topic == f"circadia/rooms/{room}/intent"
     assert RequestDecoder(CONFIG).decode(topic, payload) == [(room, request_)]
+
+
+async def test_screen_correlation_reaches_mqtt_only_for_its_request(broker: Broker) -> None:
+    app = create_app(ApiOptions(offline=True))
+    async with app.router.lifespan_context(app), RpcTestClient(app, SESSION_PATH) as rpc:
+        client = await app.state.dishka_container.get(RoomClient)
+        task = asyncio.create_task(client.run(SETTINGS))
+        try:
+            await broker.connected()
+            await rpc.request("rooms.turn_off", {"room": "hallway", "correlation_id": "screen-42"})
+            await rpc.request("rooms.resume", {"room": "hallway"})
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    assert [json.loads(data) for _, data in broker.published] == [
+        {"action": "off", "correlation_id": "screen-42"},
+        {"action": "clear_override"},
+    ]
 
 
 async def test_requests_fail_at_once_without_the_broker(broker: Broker) -> None:

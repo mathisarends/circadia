@@ -52,7 +52,7 @@ There is one way to write each thing:
 
 ## Local history
 
-Add `history: {path: data/history.sqlite3, keep: 365d}` at the top level to record
+Add `history: {path: data/history/history.sqlite3, keep: 365d}` at the top level to record
 events. Omit it to keep recording off. See [event history](history.md) for storage,
 privacy, replay and deletion. Changes to these settings need a service restart.
 

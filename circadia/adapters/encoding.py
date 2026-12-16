@@ -1,6 +1,7 @@
 import dataclasses
 import json
 from collections.abc import Mapping
+from datetime import datetime
 from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
@@ -57,6 +58,8 @@ def encode(obj: object) -> str:
             return command_payload(value)
         if isinstance(value, BaseModel):
             return value.model_dump(mode="json")
+        if isinstance(value, datetime):
+            return value.isoformat()
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
             return {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
         if isinstance(value, Mapping):

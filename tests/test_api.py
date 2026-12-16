@@ -298,6 +298,10 @@ def test_the_contract_lists_every_method_and_the_feed(tmp_path: Path) -> None:
         "rooms.resume",
         "rooms.set_mode",
         "preview.simulate",
+        "history.events",
+        "history.snapshot",
+        "history.explain",
+        "history.statistics",
     ]
     assert [feed["name"] for feed in document["x-rpc-notifications"]] == ["home.changed"]
 

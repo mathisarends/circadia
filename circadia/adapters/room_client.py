@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 from circadia.adapters.mqtt import broker_client
 from circadia.adapters.room_api import StatePayload, intent_payload
 from circadia.adapters.topics import MqttTopic
-from circadia.application import Clock, Journal
+from circadia.application import Clock, Journal, correlation_id
 from circadia.config import Config, MqttSettings
 from circadia.domain import RoomRequest
 from circadia.home_control import RequestNotDelivered
@@ -61,7 +61,9 @@ class RoomClient:
             raise RequestNotDelivered("The MQTT broker is not connected")
         topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.INTENT_SUFFIX}"
         try:
-            await client.publish(topic, intent_payload(request), qos=1)
+            await client.publish(
+                topic, intent_payload(request, correlation_id=correlation_id.get()), qos=1
+            )
         except aiomqtt.MqttError as exc:
             raise RequestNotDelivered(str(exc)) from exc
 
@@ -75,33 +77,36 @@ class RoomClient:
         if not payload:
             return
         try:
-            status = self._status(room, _STATE.validate_json(payload))
+            status = room_status(
+                self._config, room, _STATE.validate_json(payload), self._clock.local()
+            )
         except ValueError as exc:  # Includes pydantic's ValidationError.
             self._journal.record("invalid_room_state", room, error=str(exc))
             return
         self._view.report_room(room, status)
 
-    def _status(self, room: str, state: StatePayload) -> RoomStatus:
-        settings = self._config.rooms[room].settings
-        sensors = {sensor.zigbee: name for name, sensor in settings.sensors.items()}
-        lamps = self._config.lamp_names(room)
-        return RoomStatus(
-            reason=state["reason"],
-            observed_at=_time(state["observed_at"]),
-            occupied=state["occupied"],
-            light_on=state["light_on"],
-            scene=state["scene"],
-            mode=state["mode"],
-            lux=state["lux"],
-            manual_override=state["manual_override"],
-            off_at=_time(state["off_at"]),
-            automatic_scenes_paused_until=_time(state["automatic_scenes_paused_until"]),
-            active_sensors=tuple(sensors.get(key, key) for key in state["active_sensors"]),
-            unreachable_lamps=frozenset(
-                lamps[key] for key in state["unreachable_lights"] if key in lamps
-            ),
-            next_change=self._config.rooms[room].policy.next_change(self._clock.local()),
-        )
+
+def room_status(config: Config, room: str, state: StatePayload, now: datetime) -> RoomStatus:
+    settings = config.rooms[room].settings
+    sensors = {sensor.zigbee: name for name, sensor in settings.sensors.items()}
+    lamps = config.lamp_names(room)
+    return RoomStatus(
+        reason=state["reason"],
+        observed_at=_time(state["observed_at"]),
+        occupied=state["occupied"],
+        light_on=state["light_on"],
+        scene=state["scene"],
+        mode=state["mode"],
+        lux=state["lux"],
+        manual_override=state["manual_override"],
+        off_at=_time(state["off_at"]),
+        automatic_scenes_paused_until=_time(state["automatic_scenes_paused_until"]),
+        active_sensors=tuple(sensors.get(key, key) for key in state["active_sensors"]),
+        unreachable_lamps=frozenset(
+            lamps[key] for key in state["unreachable_lights"] if key in lamps
+        ),
+        next_change=config.rooms[room].policy.next_change(now),
+    )
 
 
 def _time(value: str | None) -> datetime | None:

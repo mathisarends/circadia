@@ -178,8 +178,8 @@ def _history_options(parser: argparse.ArgumentParser) -> None:
     report.add_argument("--within", type=int, default=20, metavar="SECONDS")
     snapshot = actions.add_parser("snapshot", help="last known room and device states")
     snapshot.add_argument("--at", type=datetime.fromisoformat, required=True)
-    explain = actions.add_parser("explain", help="list related events for a durable event ID")
-    explain.add_argument("event_id", type=int)
+    related = actions.add_parser("explain", help="list related events for a durable event ID")
+    related.add_argument("event_id", type=int)
     forget = actions.add_parser("forget", help="delete recorded events, optionally for one room")
     for action in (export, events, report):
         action.add_argument(

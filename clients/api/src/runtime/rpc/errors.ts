@@ -6,7 +6,10 @@ import { RpcRemoteError } from "./core.js";
 import { ProblemError, parseProblem } from "./problem.js";
 import type { Problem } from "./problem.js";
 import type {
+  EventNotFoundProblemEmbedded,
   FloorplanRejectedProblemEmbedded,
+  HistoryUnavailableProblemEmbedded,
+  InvalidHistoryRangeProblemEmbedded,
   ModeNotFoundProblemEmbedded,
   RequestNotDeliveredProblemEmbedded,
   RoomNotFoundProblemEmbedded,
@@ -28,6 +31,15 @@ export class SceneNotFoundError extends ProblemError<SceneNotFoundProblemEmbedde
 export class ModeNotFoundError extends ProblemError<ModeNotFoundProblemEmbedded> {
   static readonly code = "mode_not_found";
 }
+export class HistoryUnavailableError extends ProblemError<HistoryUnavailableProblemEmbedded> {
+  static readonly code = "history_unavailable";
+}
+export class InvalidHistoryRangeError extends ProblemError<InvalidHistoryRangeProblemEmbedded> {
+  static readonly code = "invalid_history_range";
+}
+export class EventNotFoundError extends ProblemError<EventNotFoundProblemEmbedded> {
+  static readonly code = "event_not_found";
+}
 
 const errorTypes: Readonly<Record<string, typeof RpcRemoteError>> = {};
 const problemTypes: Readonly<
@@ -38,6 +50,9 @@ const problemTypes: Readonly<
   "urn:fastapi-canon:problem/request_not_delivered": RequestNotDeliveredError,
   "urn:fastapi-canon:problem/scene_not_found": SceneNotFoundError,
   "urn:fastapi-canon:problem/mode_not_found": ModeNotFoundError,
+  "urn:fastapi-canon:problem/history_unavailable": HistoryUnavailableError,
+  "urn:fastapi-canon:problem/invalid_history_range": InvalidHistoryRangeError,
+  "urn:fastapi-canon:problem/event_not_found": EventNotFoundError,
 };
 
 export function errorFromResponse(

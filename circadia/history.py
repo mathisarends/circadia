@@ -41,10 +41,15 @@ class History:
         self._zone = ZoneInfo(config.timezone)
 
     def events(
-        self, start: datetime | None = None, end: datetime | None = None, room: str | None = None
+        self,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        room: str | None = None,
+        *,
+        after_id: int | None = None,
     ) -> Iterator[RecordedEvent]:
         _check_interval(start, end)
-        return self._store.read(start, end, room)
+        return self._store.read(start, end, room, after_id=after_id)
 
     def explain(self, event_id: int) -> list[RecordedEvent]:
         """Return the input, decision and feedback sharing a cause in the same room."""
@@ -55,7 +60,7 @@ class History:
         snapshot = Snapshot(rooms={}, last_gap=None)
         kinds = ("state", "hue", "sensor", "connectivity", "gap", "bridge")
         end = _utc(at) + timedelta(microseconds=1)
-        for event in self._store.read(None, end, room, kinds=kinds, include_global=True):
+        for event in self._store.read(None, end, room, kinds=kinds):
             _apply(snapshot, event)
         return snapshot
 
@@ -141,7 +146,9 @@ def _apply(snapshot: Snapshot, event: RecordedEvent) -> None:
         event["room"], RoomHistory(status=None, lamps={}, sensors={})
     )
     if kind == "state":
-        room["status"] = {**data, "observed_at": event["at"]}
+        room["status"] = {
+            key: value for key, value in data.items() if key not in ("automatic_off", "trigger")
+        }
     elif kind == "sensor" and data.get("sensor"):
         sensor = room["sensors"].setdefault(data["sensor"], {})
         _update(sensor, data, ("online", "active", "lux", "battery"))

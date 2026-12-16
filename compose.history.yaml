@@ -2,4 +2,7 @@
 services:
   ambient-engine:
     volumes:
-      - ./local/history:/app/data
+      - ./local/history:/app/data/history
+  api:
+    volumes:
+      - ./local/history:/app/data/history
