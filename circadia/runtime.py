@@ -15,7 +15,6 @@ from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueSettings, MqttSettings, parse, read_text
-from circadia.learning import start_learning
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
 
@@ -66,14 +65,8 @@ async def serve(
     simulate_lights: bool = False,
     *,
     path: Path | None = None,
-    learn: list[str] | None = None,
-    history_dir: Path = Path("local/learning"),
 ) -> None:
     """Run until cancelled. With the path of the YAML file, adopt every valid change."""
-    if learn and simulate_lights:
-        raise ValueError("Simulated lights cannot supply live calibration observations")
-    if learn and set(learn) - config.rooms.keys():
-        raise ValueError("Unknown room for --learn")
     clock = SystemClock(ZoneInfo(config.timezone))
     log = JsonLog(clock)
     gateway = MqttGateway(config, clock, log)
@@ -84,8 +77,6 @@ async def serve(
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
-            if learn:
-                await start_learning(engine, config, learn, history_dir, log)
             inbox = RoomInbox(engine)
             zigbee = ZigbeeLink(config, inbox.put, log)
 
@@ -98,13 +89,6 @@ async def serve(
                 lights.rebind(candidate)
                 zigbee.rebind(candidate)
                 await gateway.rebind(candidate)
-                changed = [
-                    name for name in learn or () if _has_new_hardware(active, candidate, name)
-                ]
-                try:
-                    await start_learning(engine, candidate, changed, history_dir, log)
-                except (ValueError, OSError) as exc:
-                    log.record("learning_error", "", error=str(exc))
 
             background = [
                 inbox.run(),
@@ -159,16 +143,6 @@ async def _follow_file(
         await adopt(active, candidate)
         active = candidate
         log.record("config_reloaded", "", path=str(path))
-
-
-def _has_new_hardware(active: Config, candidate: Config, room: str) -> bool:
-    """Visits only compare well as long as the lamps and sensors stay the same."""
-    if room not in candidate.rooms:
-        return False
-    if room not in active.rooms:
-        return True
-    old, new = active.rooms[room].settings, candidate.rooms[room].settings
-    return (old.lamps, old.sensors) != (new.lamps, new.sensors)
 
 
 def _changed_scenes(active: Config, candidate: Config) -> dict[str, set[str]]:

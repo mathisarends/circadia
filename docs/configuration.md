@@ -587,66 +587,9 @@ Only `--apply` writes. It changes these two entries, validates the result, check
 for concurrent edits and replaces the file atomically. The running service picks
 up the new level on its next automatic decision. Keep a backup of your file.
 
-## Learn from visits
-
-Collection is off by default. To enable it, add `--learn ROOM` to the live
-service command once for each room to study. Use your own device IDs and
-credentials. This command controls physical lights.
-
-```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml run --learn wohnzimmer
-```
-
-In another terminal, inspect the sample counts, uncertainty, reasons for
-abstaining and the proposed changes. Only `--apply` writes the light levels and
-`turn_off_after` of the room. It recomputes the estimate from the visits available
-at that moment and uses the same validation, concurrent-edit check and atomic
-replacement as one-time calibration. Keep a backup. A reset deletes observations
-for the named room and leaves the YAML file intact.
-
-```sh
-uv run circadia --config local/home/circadia.yaml learn wohnzimmer
-uv run circadia --config local/home/circadia.yaml learn wohnzimmer --json
-uv run circadia --config local/home/circadia.yaml learn wohnzimmer --apply
-uv run circadia --config local/home/circadia.yaml learn wohnzimmer --reset
-```
-
-Each completed visit contributes at most one row in `local/learning/visits.sqlite3`.
-Use the same `--history-dir` on both commands. For a read-only container,
-mount a private writable directory there. Use a separate directory for each
-home. The database holds room names, calendar days, a hardware fingerprint,
-entry lux, light use, a quality label and summary measurements. It omits
-raw device IDs, messages and exact visit times. Keep it private. Each room
-retains at most 256 records. Startup, writes and reviews purge rows aged
-365 days or more. A change of sensors or lamps starts a separate sample set.
-Remove `--learn` to stop recording before a final reset. Simulated lights
-and replays cannot populate the live database. The usual service journal
-and its retention policy are separate.
-
-- **Daylight.** At least six lit and six unlit entries are needed. A fresh
-  reading must come from a confirmed dark room or the independent sensor.
-  An explicit MQTT off or scene request reversing the entry decision within
-  30 seconds counts as a choice for daylight only. Other manual visits, fades,
-  active modes and equipment outages are excluded. Mixing readings from
-  different sensors blocks the daylight estimate. The current automation
-  influences the observed split. Review the result against your experience.
-- **Uncertainty.** The three brightest lit entries and three darkest unlit
-  entries define the boundary. The estimate uses the midpoint of their
-  medians. Uncertainty includes half the gap and the spread toward each
-  extreme. Overlap or uncertainty above 25% of the midpoint blocks the edit.
-  The hysteresis covers at least 10% of the midpoint and the uncertainty.
-- **Lamp contribution.** The first same-sensor reading after the entry fade
-  and a three-second settling period gives a lux difference within the first
-  minute. Daylight can change too. This diagnostic never drives adaptation.
-- **Vacancy.** The longest gap followed by renewed motion or presence in
-  each visit helps estimate the countdown. At least six visits with gaps
-  are required. High median absolute deviation or an outlying long gap
-  blocks the estimate. A margin is added to the longest gap, with a minimum
-  countdown of 15 seconds. Activity within 30 seconds after the countdown ran
-  out suggests someone was still there. It extends the gap of the visit that
-  just ended, so repeated early switch-offs lengthen the countdown and
-  an isolated outlier blocks the estimate. Longer absences count as new visits.
-  Visit length excludes the final countdown.
+Circadia no longer learns from visits. The `run --learn` option and the `learn`
+command are gone, and `local/learning/visits.sqlite3` is no longer read. You can
+delete that directory. Set `turn_off_after` by hand.
 
 ## Inspect and edit
 

@@ -1,6 +1,6 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Set
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Set
+from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
@@ -57,17 +57,6 @@ class LightUnavailable(Exception):
     """A write could not be confirmed."""
 
 
-@dataclass(frozen=True)
-class Observation:
-    policy: Policy
-    before: State
-    after: State
-    event: Event
-    command: LightCommand | None
-    elapsed: float
-    local: datetime
-
-
 class Engine:
     def __init__(
         self,
@@ -87,11 +76,6 @@ class Engine:
         self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
         # The policy that each state was last decided with.
         self._applied_policies = dict(policies)
-        self._observers: dict[str, Callable[[Observation], Awaitable[None]]] = {}
-
-    def observe(self, room: str, record: Callable[[Observation], Awaitable[None]]) -> None:
-        """Enable visit sampling for one room, including activity that repeats a reading."""
-        self._observers[room] = record
 
     def policy(self, room: str) -> Policy:
         return self._policies[room]
@@ -103,7 +87,6 @@ class Engine:
         for room in self.states.keys() - policies.keys():
             # A light command may still be running, so the lock outlives the room.
             del self.states[room]
-            self._observers.pop(room, None)
         for room, candidate in policies.items():
             if room not in self.states:
                 self.states[room] = State()
@@ -158,10 +141,6 @@ class Engine:
                     state=state,
                 )
                 await self._publisher.publish(room, state)
-            if room in self._observers:
-                await self._observers[room](
-                    Observation(policy, old, state, event, command, now, local)
-                )
 
     async def broadcast(self, event: Event) -> None:
         """Handle an event that concerns every room, such as a tick or a bridge outage."""
