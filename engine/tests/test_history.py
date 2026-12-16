@@ -17,7 +17,7 @@ from z2mify.transport import Message
 
 from circadia.adapters.history_store import Entry, EventStore
 from circadia.adapters.journal import JsonLog
-from circadia.adapters.recording import recording
+from circadia.adapters.recording import Recorder, recording
 from circadia.application import Engine
 from circadia.cli import main
 from circadia.config import Config, load
@@ -97,11 +97,14 @@ async def test_restart_expiry_room_erasure_and_pending_batch(tmp_path: Path) -> 
     rows = list(history.events())
     assert [row["payload"]["error"] for row in rows] == ["keep", "also keep", "new"]
     assert [row["id"] for row in rows] == [2, 3, 4]
-    async with recording(config, now) as recorder:
-        assert recorder is not None
-        recorder.record("manual", ROOM, event=ManualLightChangeEvent(True))
-        assert await asyncio.to_thread(history.forget, ROOM) == 1
-        recorder.record("light_error", ROOM, error="after erasure")
+    # Keep both observations in one pending batch until the deletion has committed.
+    pending = Recorder(config, now)
+    pending.record("manual", ROOM, event=ManualLightChangeEvent(True))
+    assert await asyncio.to_thread(history.forget, ROOM) == 1
+    pending.record("light_error", ROOM, error="after erasure")
+    stop = asyncio.Event()
+    stop.set()
+    await asyncio.wait_for(pending.run(stop), 10)
     assert [row["id"] for row in history.events(room=ROOM)] == [5]
     assert history.forget() == 3
     assert list(history.events()) == []
