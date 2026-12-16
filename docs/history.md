@@ -119,6 +119,6 @@ above with the `api` profile. Both services need the same path. The API opens
 SQLite in read-only mode. The shared directory allows SQLite to manage WAL
 sidecar files separately from the API's floor plan.
 
-The CLI and API share [the same queries](../circadia/history.py). The engine
+The CLI and API share [the same queries](../engine/circadia/history.py). The engine
 captures inputs before the live view combines changes. A repeated motion
 reading can reset the timer even when the displayed state stays the same.

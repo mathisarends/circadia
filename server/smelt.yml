@@ -1,0 +1,24 @@
+version: 2
+
+architecture:
+  packages:
+    api:
+      match: circadia_server.api
+      public: ['.']
+  layers:
+    domain:
+      modules: [circadia_server.floorplan, circadia_server.status]
+      third_party: {default: deny}
+    application:
+      modules: [circadia_server.home_view, circadia_server.home_control]
+      may_depend_on: [domain]
+      third_party: {default: deny}
+    adapters:
+      modules: [circadia_server.adapters]
+      may_depend_on: [application, domain]
+    api:
+      modules: [circadia_server.api]
+      may_depend_on: [adapters, application, domain]
+    cli:
+      modules: [circadia_server.cli, circadia_server.dashboard]
+      may_depend_on: [api]

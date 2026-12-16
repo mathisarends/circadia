@@ -4,6 +4,10 @@
 
 Circadia is a small Python service for your home network. It reads Zigbee motion and presence sensors through [Zigbee2MQTT](https://www.zigbee2mqtt.io/), with [z2mify](https://github.com/mathisarends/z2mify), and controls Philips Hue lights. When you enter a room that isn't bright enough, it turns on the scene scheduled for that time of day. When you leave, it turns the lights off.
 
+The [engine](engine/) runs from YAML on its own. Add the [server](server/) for
+the [live API](docs/api.md) or use the [frontend](frontend/) to preview a day
+without hardware.
+
 ## How it works
 
 ```mermaid
@@ -33,7 +37,7 @@ flowchart LR
 | You light a room known to be empty | Allows at least the longer of `turn_off_after` and `pause_for` for the manual choice. |
 | You move a lamp, replace a sensor or rename a room | `circadia sync` compares your rooms with Hue and Zigbee2MQTT and proposes the changes. The running service adopts them without a restart. |
 
-The rules live in one synchronous function, `decide` in [domain.py](circadia/domain.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
+The rules live in one synchronous function, `decide` in [domain.py](engine/circadia/domain.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
 
 ## Try it without hardware
 
@@ -42,8 +46,7 @@ You need [uv](https://docs.astral.sh/uv/).
 ```sh
 git clone https://github.com/mathisarends/circadia.git
 cd circadia
-uv sync --locked
-uv run circadia replay examples/hallway.jsonl
+uv run --locked --package ambient-light-engine --no-dev circadia replay examples/hallway.jsonl
 ```
 
 This replays a hallway visit with simulated lights and a virtual clock. The light turns on when someone enters at 1 s, stays on when they move again at 12 s, and turns off 30 seconds later. Use `--start` to run it at another time of day, or [write your own recording](docs/replay.md).

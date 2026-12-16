@@ -1,6 +1,26 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.13.*"
+
+[manifest]
+members = [
+    "ambient-light-engine",
+    "circadia-server",
+]
+
+[manifest.dependency-groups]
+dev = [
+    { name = "amqtt", specifier = ">=0.12.2,<0.13" },
+    { name = "fastapi-canon", extras = ["codegen", "websockets"], specifier = ">=0.34,<0.35" },
+    { name = "pylint", specifier = ">=3.3" },
+    { name = "pytest", specifier = ">=9,<10" },
+    { name = "pytest-asyncio", specifier = ">=1" },
+    { name = "pytest-cov", specifier = ">=6" },
+    { name = "ruff", specifier = ">=0.12" },
+    { name = "smelt-cli", specifier = "==0.21.0" },
+    { name = "ty" },
+    { name = "types-pyyaml" },
+]
 
 [[package]]
 name = "aiohappyeyeballs"
@@ -79,7 +99,7 @@ wheels = [
 [[package]]
 name = "ambient-light-engine"
 version = "0.1.0"
-source = { editable = "." }
+source = { editable = "engine" }
 dependencies = [
     { name = "aiomqtt" },
     { name = "astral" },
@@ -93,63 +113,18 @@ dependencies = [
     { name = "z2mify" },
 ]
 
-[package.optional-dependencies]
-api = [
-    { name = "fastapi-canon", extra = ["websockets"] },
-    { name = "uvicorn", extra = ["standard"] },
-]
-dashboard = [
-    { name = "aiohttp" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "aiohttp" },
-    { name = "amqtt" },
-    { name = "fastapi-canon", extra = ["codegen", "websockets"] },
-    { name = "pylint" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-    { name = "ruff" },
-    { name = "smelt-cli" },
-    { name = "ty" },
-    { name = "types-pyyaml" },
-    { name = "uvicorn" },
-]
-
 [package.metadata]
 requires-dist = [
-    { name = "aiohttp", marker = "extra == 'dashboard'", specifier = ">=3.13,<4" },
     { name = "aiomqtt", specifier = ">=2.4,<3" },
     { name = "astral", specifier = ">=3.2,<4" },
     { name = "dishka", specifier = ">=1.6,<2" },
-    { name = "fastapi-canon", extras = ["websockets"], marker = "extra == 'api'", specifier = ">=0.34,<0.35" },
     { name = "httpx2", specifier = ">=2.17,<3" },
     { name = "hueify", specifier = ">=0.13,<0.14" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pydantic-settings", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "tzdata", specifier = ">=2025.2" },
-    { name = "uvicorn", extras = ["standard"], marker = "extra == 'api'", specifier = ">=0.38,<1" },
     { name = "z2mify", specifier = ">=0.7,<0.8" },
-]
-provides-extras = ["dashboard", "api"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "aiohttp", specifier = ">=3.13,<4" },
-    { name = "amqtt", specifier = ">=0.12.2,<0.13" },
-    { name = "fastapi-canon", extras = ["codegen", "websockets"], specifier = ">=0.34,<0.35" },
-    { name = "pylint", specifier = ">=3.3" },
-    { name = "pytest", specifier = ">=9,<10" },
-    { name = "pytest-asyncio", specifier = ">=1" },
-    { name = "pytest-cov", specifier = ">=6" },
-    { name = "ruff", specifier = ">=0.12" },
-    { name = "smelt-cli", specifier = "==0.21.0" },
-    { name = "ty" },
-    { name = "types-pyyaml" },
-    { name = "uvicorn", specifier = ">=0.38,<1" },
 ]
 
 [[package]]
@@ -299,6 +274,39 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/70/ea/839b50531021a647fb5e929f72cf97bc1ff702b5472166164b5b6e76b851/cffi-2.1.1-cp313-cp313-win32.whl", hash = "sha256:334644fbac4eff73d985a17a91226df55d0f394160c4cfb880e084c8f7161cac", size = 175263, upload-time = "2026-08-03T21:20:13.559Z" },
     { url = "https://files.pythonhosted.org/packages/60/a6/8b149b2c3f2e11aaa1618ef64500b45f50f22c57a977a4dff1aff1f91042/cffi-2.1.1-cp313-cp313-win_amd64.whl", hash = "sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d", size = 185688, upload-time = "2026-08-03T21:20:14.69Z" },
     { url = "https://files.pythonhosted.org/packages/01/9a/11f687cb39d6a3504060d5242f04f48c735afb4d3d533958a20594890cb2/cffi-2.1.1-cp313-cp313-win_arm64.whl", hash = "sha256:63bbfd5ded17c4840ac07cd8f1c21ba9d9708141f840b324f422f41b207e3973", size = 180078, upload-time = "2026-08-03T21:20:15.917Z" },
+]
+
+[[package]]
+name = "circadia-server"
+version = "0.1.0"
+source = { editable = "server" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "aiomqtt" },
+    { name = "ambient-light-engine" },
+    { name = "dishka" },
+    { name = "fastapi-canon", extra = ["websockets"] },
+    { name = "httpx2" },
+    { name = "hueify" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "z2mify" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.13,<4" },
+    { name = "aiomqtt", specifier = ">=2.4,<3" },
+    { name = "ambient-light-engine", editable = "engine" },
+    { name = "dishka", specifier = ">=1.6,<2" },
+    { name = "fastapi-canon", extras = ["websockets"], specifier = ">=0.34,<0.35" },
+    { name = "httpx2", specifier = ">=2.17,<3" },
+    { name = "hueify", specifier = ">=0.13,<0.14" },
+    { name = "pydantic", specifier = ">=2.11,<3" },
+    { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.38,<1" },
+    { name = "z2mify", specifier = ">=0.7,<0.8" },
 ]
 
 [[package]]

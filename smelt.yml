@@ -1,47 +1,13 @@
 version: 2
 
 project:
-  root_packages: [circadia]
-  source_roots: [.]
+  workspace: uv
   test_roots: [tests]
 
 architecture:
-  packages:
-    simulation-api:
-      match: circadia.simulation
-      public: ['.']
-    api:
-      match: circadia.api
-      public: ['.']
-  layers:
-    domain:
-      modules: [circadia.domain, circadia.lighting, circadia.controls, circadia.floorplan, circadia.status]
-      third_party: {default: deny}
-    application:
-      modules: [circadia.application, circadia.home_view, circadia.home_control]
-      may_depend_on: [domain]
-      third_party: {default: deny}
-    configuration:
-      modules: [circadia.config]
-      may_depend_on: [domain]
-    adapters:
-      modules: [circadia.adapters]
-      may_depend_on: [application, configuration, domain]
-    simulation:
-      modules: [circadia.simulation]
-      may_depend_on: [application, domain]
-    wiring:
-      modules: [circadia.wiring]
-      may_depend_on: [application, configuration]
-    execution:
-      modules: [circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history]
-      may_depend_on: [adapters, application, configuration, domain, simulation, wiring]
-    api:
-      modules: [circadia.api]
-      may_depend_on: [adapters, application, configuration, domain, execution]
-    cli:
-      modules: [circadia.cli, circadia.dashboard]
-      may_depend_on: [api, configuration, execution]
+  members:
+    engine: {may_depend_on: []}
+    server: {may_depend_on: [engine]}
 
 style:
   str_enum_values: explicit
@@ -49,6 +15,8 @@ style:
     constants_exempt: true
 
 rules:
+  architecture/member-boundary: on
+  architecture/undeclared-member-dependency: on
   architecture/layer-boundary: on
   architecture/missing-required-module: on
   architecture/non-public-module-import: on
