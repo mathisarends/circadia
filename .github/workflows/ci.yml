@@ -17,10 +17,27 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked smelt check --fail-on warning --format github
       - run: uv run --locked ty check
-      - run: uv run --locked pylint circadia
+      - run: uv run --locked --directory engine pylint --rcfile ../pyproject.toml circadia
+      - run: uv run --locked --directory server pylint --rcfile ../pyproject.toml circadia_server
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
-      - run: uv run --locked pytest --cov=circadia --cov-report=term-missing
+      - run: uv run --locked pytest --cov=circadia --cov=circadia_server --cov-report=term-missing
       - run: uv run --locked fastapi-canon generate --check --diff
-      - run: uv build
-      - run: docker compose config --quiet && docker compose --profile api build ambient-engine api
+      - run: uv build --all-packages
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
+      - run: docker compose config --quiet && docker compose --profile api --profile dashboard build ambient-engine api dashboard
       - run: docker compose run --rm --no-deps ambient-engine check
+      - name: Check that the engine ships without the server
+        run: |
+          docker compose run --rm --no-deps --entrypoint /app/.venv/bin/python ambient-engine -c "
+          from importlib.util import find_spec
+          for package in ('circadia_server', 'fastapi', 'uvicorn', 'aiohttp'):
+              assert find_spec(package) is None, package
+          "
+      - run: docker compose run --rm --no-deps api api --help

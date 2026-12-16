@@ -1,0 +1,32 @@
+[project]
+name = "circadia-server"
+version = "0.1.0"
+description = "Live API and offline dashboard for Circadia"
+requires-python = ">=3.13,<3.14"
+license = "MIT"
+dependencies = [
+    "ambient-light-engine==0.1.0",
+    "aiohttp>=3.13,<4",
+    "aiomqtt>=2.4,<3",
+    "dishka>=1.6,<2",
+    "fastapi-canon[websockets]>=0.34,<0.35",
+    "httpx2>=2.17,<3",
+    "hueify>=0.13,<0.14",
+    "pydantic>=2.11,<3",
+    "pyyaml>=6,<7",
+    "uvicorn[standard]>=0.38,<1",
+    "z2mify>=0.7,<0.8",
+]
+
+[project.entry-points."circadia.commands"]
+api = "circadia_server.cli:configure"
+
+[tool.uv.sources]
+ambient-light-engine = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["circadia_server"]
