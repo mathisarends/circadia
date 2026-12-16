@@ -18,8 +18,7 @@ There is no sign-in yet. Keep the API on a network you trust.
 ## Start it
 
 ```sh
-uv sync --locked --extra api
-uv run --env-file .env circadia --config local/home/circadia.yaml api
+uv run --locked --package circadia-server --no-dev --env-file .env circadia --config local/home/circadia.yaml api
 ```
 
 It needs `MQTT_USERNAME`, `MQTT_PASSWORD`, `HUE_BRIDGE_IP` and `HUE_APP_KEY`, as
@@ -122,7 +121,7 @@ hand and holds none.
 
 ## Clients
 
-The TypeScript client in [clients/api](../clients/api) is generated from the
+The TypeScript client in [frontend/api](../frontend/api) is generated from the
 server with [fastapi-canon](https://github.com/mathisarends/fastapi-canon):
 
 ```ts
@@ -141,7 +140,9 @@ After changing a method or contract, regenerate the client and the contracts in
 uv run --locked fastapi-canon generate
 ```
 
-Vite's dev server must proxy the socket too: give the `/api` proxy `ws: true`.
+The frontend links the generated package as an npm workspace. Its dev and build
+scripts compile the SDK before starting Vite. The simulator proxies requests to
+port 8765. For the live API, proxy `/api` to port 8780 with WebSocket support.
 
 ## Docker
 
@@ -165,15 +166,15 @@ The API connects with the client IDs `circadia-api` for Zigbee2MQTT and
 
 ## Layers
 
-The API keeps the layers of the engine. The domain knows the plan and the device
+The server has its own layers. The domain knows the plan and the device
 statuses. The application keeps one view of the home for all screens and checks
 every change before it is saved and shown. Adapters fill the view from Hue,
-Zigbee2MQTT and MQTT and store the plan. Only `circadia/api` knows the transport.
+Zigbee2MQTT and MQTT and store the plan. Only `circadia_server/api` knows the transport.
 
 | Path | Layer | Purpose |
 | --- | --- | --- |
-| [floorplan.py](../circadia/floorplan.py), [status.py](../circadia/status.py) | Domain | The plan and its rules; what lamps, sensors and rooms report |
-| [home_view.py](../circadia/home_view.py) | Application | One live picture with numbered changes |
-| [home_control.py](../circadia/home_control.py) | Application | Edit the plan, ask the engine for a scene or mode |
-| [lamp_status.py](../circadia/adapters/lamp_status.py), [sensor_status.py](../circadia/adapters/sensor_status.py), [room_client.py](../circadia/adapters/room_client.py), [floorplan_file.py](../circadia/adapters/floorplan_file.py) | Adapters | Hue, Zigbee2MQTT, the engine's MQTT interface and the plan file |
-| [api](../circadia/api) | API | Contracts, RPC channels and the wiring with fastapi-canon |
+| [floorplan.py](../server/circadia_server/floorplan.py), [status.py](../server/circadia_server/status.py) | Domain | The plan and its rules; what lamps, sensors and rooms report |
+| [home_view.py](../server/circadia_server/home_view.py) | Application | One live picture with numbered changes |
+| [home_control.py](../server/circadia_server/home_control.py) | Application | Edit the plan, ask the engine for a scene or mode |
+| [lamp_status.py](../server/circadia_server/adapters/lamp_status.py), [sensor_status.py](../server/circadia_server/adapters/sensor_status.py), [room_client.py](../server/circadia_server/adapters/room_client.py), [floorplan_file.py](../server/circadia_server/adapters/floorplan_file.py) | Adapters | Hue, Zigbee2MQTT, the engine's MQTT interface and the plan file |
+| [api](../server/circadia_server/api) | API | Contracts, RPC channels and the wiring with fastapi-canon |
