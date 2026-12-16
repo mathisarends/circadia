@@ -1,0 +1,5 @@
+# Create ./local/history for uid 10001 first. See docs/history.md.
+services:
+  ambient-engine:
+    volumes:
+      - ./local/history:/app/data

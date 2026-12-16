@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TypedDict
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from circadia.adapters.topics import MqttTopic
 from circadia.application import Delivery
@@ -89,7 +89,8 @@ class RequestDecoder:
         request = _IntentRequest.model_validate_json(data)
         settings = self._config.rooms[room].settings
         if request.action is _IntentAction.CONTEXT:
-            if request.model_fields_set != {"action", "source", "state"} or not request.source:
+            supplied = request.model_fields_set - {"correlation_id"}
+            if supplied != {"action", "source", "state"} or not request.source:
                 raise ValueError("A context request needs source and state")
             spec = settings.contexts.get(request.source)
             if not spec or not request.state or request.state not in spec.states:
@@ -235,6 +236,7 @@ class _IntentAction(StrEnum):
 class _IntentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: _IntentAction
+    correlation_id: str | None = Field(default=None, min_length=1, max_length=128)
     scene: str | None = None
     mode: str | None = None
     source: str | None = None

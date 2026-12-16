@@ -20,7 +20,7 @@ from hueify.clip.models import (
 )
 
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
-from circadia.application import Clock
+from circadia.application import Clock, Journal
 from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
 
 _LOG = logging.getLogger(__name__)
@@ -114,14 +114,22 @@ class Reachability:
             self._links[event.id] = event.owner.rid
         self._update(event.id, event.status, report)
 
-    async def refresh(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
+    async def refresh(
+        self,
+        report: _Report,
+        expected: Mapping[UUID, ExpectedUpdate],
+        *,
+        history: Journal | None = None,
+    ) -> None:
         """Catch up with the bridge, which may not replay the events of an outage."""
         try:
-            await self._refresh(report, expected)
+            await self._refresh(report, expected, history)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
             _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
 
-    async def _refresh(self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]) -> None:
+    async def _refresh(
+        self, report: _Report, expected: Mapping[UUID, ExpectedUpdate], history: Journal | None
+    ) -> None:
         # A Hue room contains light services. Connectivity belongs to their owning devices.
         lights, links = await asyncio.gather(
             self._hue.clip.lights.list(), self._hue.clip.zigbee_connectivity.list()
@@ -132,6 +140,8 @@ class Reachability:
         self._inventory = {light.id: light for light in lights.data if light.id in self._rooms}
         for light in lights.data:
             if light.id in self._rooms:
+                if history is not None:
+                    history.record("hue", self._rooms[light.id], event=light)
                 self._devices.setdefault(light.owner.rid, set()).add(light.id)
         self._links = {link.id: link.owner.rid for link in links.data if link.owner is not None}
         for link in links.data:

@@ -5,16 +5,20 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from circadia.adapters.clock import SystemClock
 from circadia.adapters.diagnostics import inventory, read_room
-from circadia.adapters.hue import connect_hue
+from circadia.adapters.hue import HueLights, connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
+from circadia.adapters.recording import recording
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
-from circadia.application import Engine, RoomInbox
+from circadia.adapters.zigbee_history import RecordingTransport
+from circadia.application import Engine, RoomInbox, correlated, correlation_id
 from circadia.config import Config, HueSettings, MqttSettings, parse, read_text
+from circadia.domain import Event
 from circadia.simulation import DryRunLights
 from circadia.wiring import assemble
 
@@ -65,17 +69,33 @@ async def serve(
 ) -> None:
     """Run until cancelled. With the path of the YAML file, adopt every valid change."""
     clock = SystemClock(ZoneInfo(config.timezone))
-    log = JsonLog(clock)
-    gateway = MqttGateway(config, clock, log)
-    source = nullcontext(DryRunLights()) if simulate_lights else connect_hue(config, clock)
-    async with source as lights:
+    async with (
+        recording(config, clock) as history,
+        nullcontext(DryRunLights()) if simulate_lights else connect_hue(config, clock) as lights,
+    ):
+        if isinstance(lights, HueLights):
+            lights.history = history
+        log = JsonLog(clock, history)
+        gateway = MqttGateway(config, clock, log, history=history)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
-            inbox = RoomInbox(engine)
-            zigbee = ZigbeeLink(config, inbox.put, log)
+            inbox = RoomInbox(engine, trace=history is not None)
+
+            def deliver(room: str, event: Event) -> None:
+                if history is None:
+                    inbox.put(room, event)
+                    return
+                with correlated(correlation_id.get() or uuid4().hex):
+                    history.observe(room, event)
+                    inbox.put(room, event)
+
+            zigbee = ZigbeeLink(config, deliver, log)
+            transport = mqtt_transport(settings)
+            if history is not None:
+                transport = RecordingTransport(transport, history)
 
             async def adopt(active: Config, candidate: Config) -> None:
                 # Without an await in between, no event sees parts of both configurations.
@@ -83,14 +103,16 @@ async def serve(
                     candidate.policies(), changed_scenes=_changed_scenes(active, candidate)
                 )
                 inbox.follow_rooms()
+                if history is not None:
+                    history.rebind(candidate)
                 lights.rebind(candidate)
                 zigbee.rebind(candidate)
                 await gateway.rebind(candidate)
 
             background = [
                 inbox.run(),
-                zigbee.run(mqtt_transport(settings), inbox.tick),
-                lights.follow(inbox.put),
+                zigbee.run(transport, inbox.tick),
+                lights.follow(deliver),
             ]
             if path is not None:
                 background.append(_follow_file(path, config, adopt, log))
@@ -127,6 +149,8 @@ async def _follow_file(
             candidate = parse(text, path.name)
             if candidate.timezone != active.timezone:
                 raise ValueError("Restart to change the timezone")
+            if candidate.home.history != active.home.history:
+                raise ValueError("Restart to change history settings")
         except (OSError, ValueError) as exc:
             if isinstance(exc, OSError):
                 last_text = None

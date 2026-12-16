@@ -823,10 +823,46 @@
     "ZigbeeId": {
       "minLength": 1,
       "type": "string"
+    },
+    "_History": {
+      "additionalProperties": false,
+      "description": "Local event history. Omit history to leave recording disabled.",
+      "properties": {
+        "path": {
+          "description": "SQLite file on a writable volume.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Path",
+          "type": "string"
+        },
+        "keep": {
+          "default": "365d",
+          "description": "Whole days to keep.",
+          "pattern": "^[1-9][0-9]{0,4}d$",
+          "title": "Keep",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "_History",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "properties": {
+    "history": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/_History"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "timezone": {
       "description": "IANA name, for example Europe/Berlin.",
       "title": "Timezone",

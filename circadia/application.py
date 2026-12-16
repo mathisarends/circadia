@@ -1,8 +1,11 @@
 import asyncio
-from collections.abc import Mapping, Set
+from collections.abc import Generator, Mapping, Set
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
+from uuid import uuid4
 
 from circadia.controls import DaylightControl, Inputs
 from circadia.domain import (
@@ -26,8 +29,21 @@ from circadia.domain import (
 from circadia.lighting import Dim, Undim
 
 type Delivery = tuple[str, Event]
+type _Pending = tuple[Event, str | None]
+
+correlation_id = ContextVar[str | None]("correlation_id", default=None)
 
 _LIGHT_RETRY_DELAY_SECONDS = 5
+
+
+@contextmanager
+def correlated(identifier: str | None) -> Generator[None]:
+    """Keep the cause of a write across awaits, without sharing it with another room."""
+    token = correlation_id.set(identifier)
+    try:
+        yield
+    finally:
+        correlation_id.reset(token)
 
 
 class Clock(Protocol):
@@ -135,6 +151,10 @@ class Engine:
                     "state",
                     room,
                     event_type=type(event).__name__,
+                    automatic_off=isinstance(command, TurnOff)
+                    and isinstance(event, TickEvent)
+                    and state.light_on is False
+                    and state.turn_off_retry_at is None,
                     event=event,
                     elapsed=now,
                     reason=reason(policy, state, now),
@@ -150,7 +170,7 @@ class Engine:
     async def _write_light(
         self, room: str, policy: Policy, state: State, command: LightCommand, *, now: float
     ) -> State:
-        self._journal.record("command", room, command=command)
+        self._journal.record("command", room, command=command, reason=reason(policy, state, now))
         try:
             power = await self._lights.apply(room, command)
         except LightUnavailable as exc:
@@ -256,9 +276,10 @@ def _adopt(policy: Policy, previous: Policy, state: State) -> State:
 class RoomInbox:
     """Queue events per room, so that a slow light write only delays its own room."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, *, trace: bool = False) -> None:
         self._engine = engine
-        self._queues: dict[str, asyncio.Queue[Event]] = {
+        self._trace = trace
+        self._queues: dict[str, asyncio.Queue[_Pending]] = {
             room: asyncio.Queue() for room in engine.states
         }
         self._busy: set[str] = set()
@@ -267,13 +288,13 @@ class RoomInbox:
     def put(self, room: str, event: Event) -> None:
         # A sensor can still report for a room that has just left the plan.
         if room in self._queues:
-            self._queues[room].put_nowait(event)
+            self._queues[room].put_nowait((event, correlation_id.get()))
 
     def follow_rooms(self) -> None:
         """Start a queue for every new room of the engine and stop those of removed rooms."""
         for room in self._queues.keys() - self._engine.states.keys():
             # Wake the worker up, so it notices that nobody needs it anymore.
-            self._queues.pop(room).put_nowait(TickEvent())
+            self._queues.pop(room).put_nowait((TickEvent(), None))
         for room in self._engine.states.keys() - self._queues.keys():
             self._queues[room] = asyncio.Queue()
             if self._workers is not None:
@@ -291,7 +312,7 @@ class RoomInbox:
         """
         for room, queue in self._queues.items():
             if queue.empty() and room not in self._busy:
-                queue.put_nowait(TickEvent())
+                queue.put_nowait((TickEvent(), None))
 
     async def run(self) -> None:
         """Handle events until cancelled, in order within each room."""
@@ -300,13 +321,16 @@ class RoomInbox:
             for room, queue in self._queues.items():
                 workers.create_task(self._work(room, queue))
 
-    async def _work(self, room: str, queue: asyncio.Queue[Event]) -> None:
+    async def _work(self, room: str, queue: asyncio.Queue[_Pending]) -> None:
         while True:
-            event = await queue.get()
+            event, identifier = await queue.get()
             if self._queues.get(room) is not queue:
                 return
             self._busy.add(room)
             try:
-                await self._engine.handle(room, event)
+                if self._trace and identifier is None:
+                    identifier = uuid4().hex
+                with correlated(identifier):
+                    await self._engine.handle(room, event)
             finally:
                 self._busy.discard(room)

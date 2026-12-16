@@ -133,7 +133,17 @@ class Ids(Model):
         return found
 
 
+class _History(Model):
+    """Local event history. Omit history to leave recording disabled."""
+
+    path: str = Field(min_length=1, pattern=r"\S", description="SQLite file on a writable volume.")
+    keep: str = Field(
+        default="365d", pattern=r"^[1-9][0-9]{0,4}d$", description="Whole days to keep."
+    )
+
+
 class Home(Model):
+    history: _History | None = None
     timezone: str = Field(description="IANA name, for example Europe/Berlin.")
     location: Location | None = Field(default=None, description="For sunrise and sunset.")
     phases: dict[Name, PhaseStart] = Field(default_factory=dict)

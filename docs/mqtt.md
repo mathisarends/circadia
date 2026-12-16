@@ -23,6 +23,11 @@ The [live API](api.md) connects as `circadia-api` and `circadia-api-rooms` and n
 
 ## What you can ask for
 
+Any intent may include a unique `correlation_id` string (1 to 128 characters).
+For example, send `{"action":"off","correlation_id":"hall-20261216-014"}`.
+The optional [local history](history.md) groups the intent, command, decision and
+matching Hue feedback under this ID. Requests without one work as before.
+
 | Intent | Effect |
 | --- | --- |
 | `{"action":"scene","scene":"evening"}` | Apply a scene now as a manual choice, even in daylight. A failed write is retried for up to a minute, unless a newer choice replaces it or the scene changes |

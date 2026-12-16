@@ -20,6 +20,7 @@ from circadia.config import (
     render,
 )
 from circadia.files import HomeFile
+from circadia.history import History
 from circadia.onboarding import draft
 from circadia.overview import overview
 from circadia.reconcile import Comparison, Inventory, Proposal, reconcile
@@ -62,6 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("schema", help="print the JSON Schema of the YAML file")
+    _history_options(commands.add_parser("history", help="query or erase the local event history"))
     check = commands.add_parser("check", help="find mistakes in the YAML file")
     listing = commands.add_parser("discover", help="list Zigbee sensors and optional Hue resources")
     listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
@@ -164,6 +166,50 @@ def _replay_options(parser: argparse.ArgumentParser) -> None:
         default="2026-11-29T17:00:00+01:00",
         help="virtual start time with UTC offset (default: %(default)s)",
     )
+
+
+def _history_options(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", required=True)
+    export = actions.add_parser("export", help="write replay JSONL to stdout")
+    events = actions.add_parser("events", help="list recorded events as JSONL")
+    report = actions.add_parser(
+        "report", help="count automatic shutoffs and corrections by ISO week"
+    )
+    report.add_argument("--within", type=int, default=20, metavar="SECONDS")
+    snapshot = actions.add_parser("snapshot", help="last known room and device states")
+    snapshot.add_argument("--at", type=datetime.fromisoformat, required=True)
+    explain = actions.add_parser("explain", help="list related events for a durable event ID")
+    explain.add_argument("event_id", type=int)
+    forget = actions.add_parser("forget", help="delete recorded events, optionally for one room")
+    for action in (export, events, report):
+        action.add_argument(
+            "--from", dest="start", type=datetime.fromisoformat, required=action is export
+        )
+        action.add_argument(
+            "--to", dest="end", type=datetime.fromisoformat, required=action is export
+        )
+    for action in (export, events, report, snapshot, forget):
+        action.add_argument("--room", help="configured room ID, including rooms since removed")
+
+
+def _run_history(config: Config, args: argparse.Namespace) -> None:
+    history = History(config)
+    match args.action:
+        case "forget":
+            print(json.dumps({"deleted": history.forget(args.room)}))
+        case "report":
+            rows = history.statistics(args.start, args.end, args.room, within_seconds=args.within)
+            print(json.dumps(rows, indent=2))
+        case "snapshot":
+            print(json.dumps(history.snapshot(args.at, args.room), indent=2))
+        case "explain":
+            print(json.dumps(history.explain(args.event_id), indent=2))
+        case "events":
+            for event in history.events(args.start, args.end, args.room):
+                print(json.dumps(event, separators=(",", ":")))
+        case "export":
+            for frame in history.export(args.start, args.end, args.room):
+                print(json.dumps(frame, separators=(",", ":")))
 
 
 def _visit_options(visit: argparse.ArgumentParser) -> None:
@@ -378,6 +424,8 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
             for hint in config.hints:
                 print(hint)
             print(f"Valid configuration for {', '.join(config.rooms)}")
+    elif args.command == "history":
+        _run_history(config, args)
     elif args.command == "replay":
         _run(replay(config, args.trace, args.start))
     elif args.command == "run":

@@ -175,6 +175,9 @@ covered in the [configuration guide](docs/configuration.md).
 
 ## Run it
 
+To keep a local event timeline, count quick returns after lights-out or replay a day
+from your home, enable [event history](docs/history.md). Recording is off by default.
+
 Copy `.env.example` to `.env` and set `MQTT_USERNAME` and `MQTT_PASSWORD`. The broker defaults to `localhost:1883`; set `MQTT_HOST` and `MQTT_PORT` to change it. Start with simulated lights:
 
 ```sh

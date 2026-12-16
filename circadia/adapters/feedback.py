@@ -1,8 +1,10 @@
 """Identify Hue acknowledgements and progress reports for a single lamp."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from hueify.clip.models import LightEvent, LightUpdate
+
+from circadia.application import correlation_id
 
 _ECHO_SECONDS = 3
 _COLOR_TOLERANCE = 0.002
@@ -16,6 +18,7 @@ class ExpectedUpdate:
     duration_seconds: float
     # How long after the fade the bridge may still report the target.
     echo_seconds: float = _ECHO_SECONDS
+    cause: str | None = field(default_factory=correlation_id.get)
 
     def brightness_at(self, now: float) -> float | None:
         """Estimate how far the fade has come. Return None if it has no known brightness."""
