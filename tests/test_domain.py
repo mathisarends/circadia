@@ -1,7 +1,8 @@
 from collections.abc import MutableMapping
 from dataclasses import replace
-from datetime import time
+from datetime import datetime, time
 from typing import cast
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -14,6 +15,7 @@ from circadia.domain import (
     Policy,
     ResumeAutomaticScenesEvent,
     SceneRequestedEvent,
+    ScheduledChange,
     SensorAvailabilityEvent,
     SensorReportEvent,
     State,
@@ -307,3 +309,26 @@ def test_manual_choice_expires_even_while_occupied() -> None:
     state, _ = decide(policy, state, ManualLightChangeEvent(on=False), 1, time(12))
     assert decide(policy, state, TickEvent(), 60, time(12))[1] is None
     assert decide(policy, state, TickEvent(), 61, time(12))[1] == ApplyScene("day")
+
+
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+@pytest.mark.parametrize(
+    ("hour", "expected"),
+    [
+        (12, ScheduledChange(datetime(2026, 12, 16, 20, tzinfo=BERLIN), "night")),
+        (20, ScheduledChange(datetime(2026, 12, 17, 7, tzinfo=BERLIN), "day")),
+        (23, ScheduledChange(datetime(2026, 12, 17, 7, tzinfo=BERLIN), "day")),
+    ],
+)
+def test_next_change_is_the_next_start_of_another_scene(
+    hour: int, expected: ScheduledChange
+) -> None:
+    assert POLICY.next_change(datetime(2026, 12, 16, hour, tzinfo=BERLIN)) == expected
+
+
+def test_a_schedule_of_one_scene_never_changes() -> None:
+    steady = replace(POLICY, schedule=((time(7), "day"), (time(20), "day")))
+
+    assert steady.next_change(datetime(2026, 12, 16, 12, tzinfo=BERLIN)) is None

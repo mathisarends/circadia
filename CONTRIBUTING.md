@@ -26,6 +26,7 @@ uv sync --locked
 | [simulation](circadia/simulation) | Stand-ins for running without hardware |
 | [wiring.py](circadia/wiring.py) | Dependency injection with Dishka |
 | [runtime.py](circadia/runtime.py), [replay.py](circadia/replay.py) | Live service and offline replay |
+| [api](circadia/api), [home_view.py](circadia/home_view.py), [home_control.py](circadia/home_control.py), [floorplan.py](circadia/floorplan.py) | The [live API](docs/api.md) for the floor plan and other screens |
 
 The Zigbee adapter follows the configured sensors through z2mify on a connection of its own. Live operation and replay use `StateReported.reading()` for the values in each message and `contains()` to distinguish invalid readings from missing ones. A repeated movement restarts the countdown. A message with only a light level leaves the countdown alone. Retained readings are skipped.
 
@@ -79,10 +80,11 @@ uv run --locked smelt check --fail-on warning
 uv run --locked ty check
 uv run --locked pylint circadia
 uv run --locked pytest --cov=circadia --cov-report=term-missing
+uv run --locked fastapi-canon generate --check --diff
 uv build
 ```
 
-CI runs these checks and builds the container image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
+CI runs these checks and builds the container images. After changing the API, regenerate its client with `uv run --locked fastapi-canon generate`. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
 [smelt.yml](smelt.yml) defines the layer boundaries and code rules. Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 

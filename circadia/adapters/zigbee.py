@@ -220,10 +220,14 @@ def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Tr
 class ZigbeeLink:
     """Keep the configured sensors connected, across broker outages and new configurations."""
 
-    def __init__(self, config: Config, deliver: Deliver, journal: Journal) -> None:
+    def __init__(
+        self, config: Config, deliver: Deliver, journal: Journal, *, client_id: str = _CLIENT_ID
+    ) -> None:
         self._config = config
         self._deliver = deliver
         self._journal = journal
+        # Names the broker echo that z2mify waits for, so each connection needs its own.
+        self._client_id = client_id
         self._sensors: ZigbeeSensors | None = None
 
     def rebind(self, config: Config) -> None:
@@ -238,7 +242,7 @@ class ZigbeeLink:
         """
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
-            z2m = Z2M(client_id=_CLIENT_ID, transport=transport)
+            z2m = Z2M(client_id=self._client_id, transport=transport)
             sensors = ZigbeeSensors(self._config, self._deliver, self._journal, z2m)
             self._sensors = sensors
             z2m.on(None, sensors.handle)

@@ -79,17 +79,7 @@ class HueLights:
 
     async def follow(self, report: _Report) -> None:
         """Report external adjustments and light connectivity until cancelled."""
-        async with asyncio.TaskGroup() as tasks:
-            observer: asyncio.Task[None] | None = None
-            async for status in self._hue.events.watch_connection():
-                if observer is not None:
-                    if status.connected:
-                        continue
-                    # An outage loses events. The next observer subscribes while the
-                    # stream is down and reads the current state once it is back.
-                    observer.cancel()
-                    await asyncio.wait([observer])
-                observer = tasks.create_task(self._observe(report))
+        await follow_bridge(self._hue, lambda: self._watch(report))
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
@@ -114,19 +104,6 @@ class HueLights:
         except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
         return self._reachability.room_is_on(room)
-
-    async def _observe(self, report: _Report) -> None:
-        retry_seconds = _INITIAL_RETRY_SECONDS
-        while True:
-            try:
-                if not await self._watch(report):
-                    return
-            except EventOverflowError:
-                _LOG.warning("Fell behind the Hue events. Reading the current state again.")
-            except StreamAuthenticationError:
-                # hueify logs the rejected key and gives up. A new watch tries again.
-                await asyncio.sleep(retry_seconds)
-                retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
     async def _watch(self, report: _Report) -> bool:
         """Report changes until the stream ends. Return whether to start over after a rebind."""
@@ -333,21 +310,59 @@ class HueLights:
 
 @asynccontextmanager
 async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]:
+    async with open_bridge() as bridge:
+        yield HueLights(bridge, config, clock)
+
+
+def open_bridge() -> Hue:
+    """Connect to the bridge that HUE_BRIDGE_IP and HUE_APP_KEY name."""
     try:
         settings = HueSettings()
         # Writes share the HTTP/2 connection of the event stream, which never goes idle.
         # On a connection of their own, the first write after five idle seconds, such as
         # the one for a motion sensor, would first wait about 150 ms for a TLS handshake.
         connection = httpx2.AsyncHTTPTransport(http2=True, verify=False)
-        bridge = Hue(
+        return Hue(
             bridge_ip=settings.bridge_ip,
             app_key=settings.app_key.get_secret_value(),
             transport=connection,
         )
     except ValidationError:
         raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
-    async with bridge:
-        yield HueLights(bridge, config, clock)
+
+
+async def follow_bridge(hue: Hue, watch: Callable[[], Awaitable[bool]]) -> None:
+    """Run `watch` for every connection of the event stream, until cancelled.
+
+    `watch` subscribes, then reads the current state and handles the events. It returns
+    whether to start over at once, or False once the stream has ended. After falling
+    behind it starts over too, and after a rejected key it waits before trying again.
+    """
+    async with asyncio.TaskGroup() as tasks:
+        observer: asyncio.Task[None] | None = None
+        async for status in hue.events.watch_connection():
+            if observer is not None:
+                if status.connected:
+                    continue
+                # An outage loses events. The next observer subscribes while the
+                # stream is down and reads the current state once it is back.
+                observer.cancel()
+                await asyncio.wait([observer])
+            observer = tasks.create_task(_observe(watch))
+
+
+async def _observe(watch: Callable[[], Awaitable[bool]]) -> None:
+    retry_seconds = _INITIAL_RETRY_SECONDS
+    while True:
+        try:
+            if not await watch():
+                return
+        except EventOverflowError:
+            _LOG.warning("Fell behind the Hue events. Reading the current state again.")
+        except StreamAuthenticationError:
+            # hueify logs the rejected key and gives up. A new watch tries again.
+            await asyncio.sleep(retry_seconds)
+            retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
 
 def _rooms_by_light(config: Config) -> dict[UUID, str]:

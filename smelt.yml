@@ -10,12 +10,15 @@ architecture:
     simulation-api:
       match: circadia.simulation
       public: ['.']
+    api:
+      match: circadia.api
+      public: ['.']
   layers:
     domain:
-      modules: [circadia.domain, circadia.lighting, circadia.controls]
+      modules: [circadia.domain, circadia.lighting, circadia.controls, circadia.floorplan, circadia.status]
       third_party: {default: deny}
     application:
-      modules: [circadia.application]
+      modules: [circadia.application, circadia.home_view, circadia.home_control]
       may_depend_on: [domain]
       third_party: {default: deny}
     configuration:
@@ -33,9 +36,12 @@ architecture:
     execution:
       modules: [circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
       may_depend_on: [adapters, application, configuration, domain, simulation, wiring]
+    api:
+      modules: [circadia.api]
+      may_depend_on: [adapters, application, configuration, domain, execution]
     cli:
       modules: [circadia.cli, circadia.dashboard]
-      may_depend_on: [configuration, execution]
+      may_depend_on: [api, configuration, execution]
 
 style:
   str_enum_values: explicit

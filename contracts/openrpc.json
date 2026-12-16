@@ -1,0 +1,2656 @@
+{
+  "components": {
+    "schemas": {
+      "Change": {
+        "discriminator": {
+          "mapping": {
+            "floorplan": "#/components/schemas/FloorplanChanged",
+            "floorplan_removed": "#/components/schemas/FloorplanRemoved",
+            "lamp": "#/components/schemas/LampChanged",
+            "room": "#/components/schemas/RoomChanged",
+            "sensor": "#/components/schemas/SensorChanged"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LampChanged"
+          },
+          {
+            "$ref": "#/components/schemas/SensorChanged"
+          },
+          {
+            "$ref": "#/components/schemas/RoomChanged"
+          },
+          {
+            "$ref": "#/components/schemas/FloorplanChanged"
+          },
+          {
+            "$ref": "#/components/schemas/FloorplanRemoved"
+          }
+        ]
+      },
+      "Fixture": {
+        "enum": [
+          "ceiling",
+          "floor",
+          "table"
+        ],
+        "title": "Fixture",
+        "type": "string"
+      },
+      "FloorplanChanged": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "$ref": "#/components/schemas/FloorplanRoom"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "floorplan",
+            "default": "floorplan",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "room"
+        ],
+        "title": "FloorplanChanged",
+        "type": "object"
+      },
+      "FloorplanPut_roomRequest": {
+        "additionalProperties": false,
+        "description": "Add a room or replace the one with its id. The last change of a room wins.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "floorplan.put_room",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/FloorplanRoom"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "FloorplanPut_roomRequest",
+        "type": "object"
+      },
+      "FloorplanRejectedProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "floorplan_rejected",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Which room or device does not fit, in plain words.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/floorplan_rejected",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code",
+          "reason"
+        ],
+        "title": "FloorplanRejectedProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "FloorplanRemoveRoomParams": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "title": "FloorplanRemoveRoomParams",
+        "type": "object"
+      },
+      "FloorplanRemove_roomRequest": {
+        "additionalProperties": false,
+        "description": "Remove a room. An unknown room changes nothing.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "floorplan.remove_room",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/FloorplanRemoveRoomParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "FloorplanRemove_roomRequest",
+        "type": "object"
+      },
+      "FloorplanRemoved": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "const": "floorplan_removed",
+            "default": "floorplan_removed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "room"
+        ],
+        "title": "FloorplanRemoved",
+        "type": "object"
+      },
+      "FloorplanReplaceParams": {
+        "additionalProperties": false,
+        "properties": {
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/FloorplanRoom"
+            },
+            "title": "Rooms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rooms"
+        ],
+        "title": "FloorplanReplaceParams",
+        "type": "object"
+      },
+      "FloorplanReplaceRequest": {
+        "additionalProperties": false,
+        "description": "Start over with these rooms, for instance from a new suggestion.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "floorplan.replace",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/FloorplanReplaceParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "FloorplanReplaceRequest",
+        "type": "object"
+      },
+      "FloorplanRoom": {
+        "additionalProperties": false,
+        "description": "A room of the floor plan. The id of an automated room is its name in circadia.yaml.",
+        "properties": {
+          "corridor": {
+            "default": false,
+            "title": "Corridor",
+            "type": "boolean"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/PlacedDevice"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "extra": {
+            "default": false,
+            "description": "Added by hand, without lamps or sensors.",
+            "title": "Extra",
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outline": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "title": "Outline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "outline"
+        ],
+        "title": "FloorplanRoom",
+        "type": "object"
+      },
+      "HomeChangedNotification": {
+        "additionalProperties": false,
+        "description": "Send every change with the next number. After a gap, read a new snapshot.",
+        "properties": {
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "method": {
+            "const": "home.changed",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/Change"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "HomeChangedNotification",
+        "type": "object"
+      },
+      "HomeSnapshotRequest": {
+        "additionalProperties": false,
+        "description": "Read the whole home, numbered like the changes.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "home.snapshot",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "type": "object"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "title": "HomeSnapshotRequest",
+        "type": "object"
+      },
+      "LampChanged": {
+        "additionalProperties": false,
+        "properties": {
+          "lamp": {
+            "title": "Lamp",
+            "type": "string"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LampStatus"
+          },
+          "type": {
+            "const": "lamp",
+            "default": "lamp",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "room",
+          "lamp",
+          "status"
+        ],
+        "title": "LampChanged",
+        "type": "object"
+      },
+      "LampPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "brightness": {
+            "description": "Percent, from 0 to 100.",
+            "title": "Brightness",
+            "type": "number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "#rrggbb, null in white.",
+            "title": "Color"
+          },
+          "kelvin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "White temperature, null in color.",
+            "title": "Kelvin"
+          },
+          "name": {
+            "description": "The lamp's name in circadia.yaml.",
+            "title": "Name",
+            "type": "string"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "scene",
+          "brightness",
+          "kelvin",
+          "color"
+        ],
+        "title": "LampPreview",
+        "type": "object"
+      },
+      "LampStatus": {
+        "additionalProperties": false,
+        "description": "Unknown values are null until the bridge reports them.",
+        "properties": {
+          "brightness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Percent, from 0 to 100.",
+            "title": "Brightness"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "#rrggbb, null in white.",
+            "title": "Color"
+          },
+          "kelvin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "White temperature, null in color.",
+            "title": "Kelvin"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "On"
+          },
+          "reachable": {
+            "default": true,
+            "title": "Reachable",
+            "type": "boolean"
+          }
+        },
+        "title": "LampStatus",
+        "type": "object"
+      },
+      "LampView": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LampStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "LampView",
+        "type": "object"
+      },
+      "ModeNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "mode_not_found",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/mode_not_found",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "ModeNotFoundProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "Name": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "Number": {
+        "type": "number"
+      },
+      "PlacedDevice": {
+        "discriminator": {
+          "mapping": {
+            "lamp": "#/components/schemas/PlacedLamp",
+            "sensor": "#/components/schemas/PlacedSensor"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PlacedLamp"
+          },
+          {
+            "$ref": "#/components/schemas/PlacedSensor"
+          }
+        ]
+      },
+      "PlacedLamp": {
+        "additionalProperties": false,
+        "properties": {
+          "facing": {
+            "$ref": "#/components/schemas/Number",
+            "default": 0.0
+          },
+          "fixture": {
+            "$ref": "#/components/schemas/Fixture",
+            "default": "ceiling"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "kind": {
+            "const": "lamp",
+            "default": "lamp",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Number"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Number"
+          },
+          "z": {
+            "$ref": "#/components/schemas/Number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "PlacedLamp",
+        "type": "object"
+      },
+      "PlacedSensor": {
+        "additionalProperties": false,
+        "properties": {
+          "facing": {
+            "$ref": "#/components/schemas/Number",
+            "default": 0.0
+          },
+          "id": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "kind": {
+            "const": "sensor",
+            "default": "sensor",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Number"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Number"
+          },
+          "z": {
+            "$ref": "#/components/schemas/Number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "PlacedSensor",
+        "type": "object"
+      },
+      "Point": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "$ref": "#/components/schemas/Number"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
+      "PreviewSimulateParams": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Today when null.",
+            "title": "Day"
+          },
+          "lux": {
+            "minimum": 0,
+            "title": "Lux",
+            "type": "number"
+          },
+          "minute": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Minute",
+            "type": "integer"
+          },
+          "occupied": {
+            "title": "Occupied",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "minute",
+          "lux",
+          "occupied"
+        ],
+        "title": "PreviewSimulateParams",
+        "type": "object"
+      },
+      "PreviewSimulateRequest": {
+        "additionalProperties": false,
+        "description": "Simulate every room at one minute of a day, at one light level.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "preview.simulate",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PreviewSimulateParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "PreviewSimulateRequest",
+        "type": "object"
+      },
+      "RequestNotDeliveredProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "request_not_delivered",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/request_not_delivered",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "RequestNotDeliveredProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "RoomChanged": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RoomStatus"
+          },
+          "type": {
+            "const": "room",
+            "default": "room",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "room",
+          "status"
+        ],
+        "title": "RoomChanged",
+        "type": "object"
+      },
+      "RoomNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "room_not_found",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/room_not_found",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "RoomNotFoundProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "RoomPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "description": "The name people read.",
+            "title": "Label",
+            "type": "string"
+          },
+          "lamps": {
+            "items": {
+              "$ref": "#/components/schemas/LampPreview"
+            },
+            "title": "Lamps",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a visit would get. Null keeps the lamps off.",
+            "title": "Scene"
+          },
+          "schedule": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each scene of the day by its start time.",
+            "title": "Schedule",
+            "type": "object"
+          },
+          "target": {
+            "description": "The scene that the schedule names for this moment.",
+            "title": "Target",
+            "type": "string"
+          },
+          "threshold_lux": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Below this light level the lamps come on.",
+            "title": "Threshold Lux"
+          }
+        },
+        "required": [
+          "room",
+          "label",
+          "target",
+          "scene",
+          "reason",
+          "threshold_lux",
+          "schedule",
+          "lamps"
+        ],
+        "title": "RoomPreview",
+        "type": "object"
+      },
+      "RoomStatus": {
+        "additionalProperties": false,
+        "description": "What the engine decided for the room and why. See docs/mqtt.md for the reasons.",
+        "properties": {
+          "active_sensors": {
+            "description": "Sensors that noticed someone during this visit.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Sensors",
+            "type": "array"
+          },
+          "automatic_scenes_paused_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Automatic Scenes Paused Until"
+          },
+          "light_on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Light On"
+          },
+          "lux": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The latest light level in the room.",
+            "title": "Lux"
+          },
+          "manual_override": {
+            "default": false,
+            "description": "Someone chose the light by hand.",
+            "title": "Manual Override",
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mode"
+          },
+          "next_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduledChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The next start in the schedule that brings another scene."
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When the engine published.",
+            "title": "Observed At"
+          },
+          "occupied": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Null while the sensors are unsure.",
+            "title": "Occupied"
+          },
+          "off_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When the light goes out, unless someone moves before.",
+            "title": "Off At"
+          },
+          "reason": {
+            "description": "Why the light is as it is, such as dark or manual.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The scene the lamps last received.",
+            "title": "Scene"
+          },
+          "unreachable_lamps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreachable Lamps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RoomStatus",
+        "type": "object"
+      },
+      "RoomView": {
+        "additionalProperties": false,
+        "description": "A room that Circadia automates, with what its lamps and sensors report right now.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lamps": {
+            "items": {
+              "$ref": "#/components/schemas/LampView"
+            },
+            "title": "Lamps",
+            "type": "array"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scenes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scenes",
+            "type": "array"
+          },
+          "sensors": {
+            "items": {
+              "$ref": "#/components/schemas/SensorView"
+            },
+            "title": "Sensors",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the engine has published it."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scenes",
+          "modes",
+          "lamps",
+          "sensors",
+          "status"
+        ],
+        "title": "RoomView",
+        "type": "object"
+      },
+      "RoomsApplySceneParams": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "scene"
+        ],
+        "title": "RoomsApplySceneParams",
+        "type": "object"
+      },
+      "RoomsApply_sceneRequest": {
+        "additionalProperties": false,
+        "description": "Apply a scene now as a manual choice, even in daylight.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "rooms.apply_scene",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/RoomsApplySceneParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "RoomsApply_sceneRequest",
+        "type": "object"
+      },
+      "RoomsPauseParams": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "title": "RoomsPauseParams",
+        "type": "object"
+      },
+      "RoomsPauseRequest": {
+        "additionalProperties": false,
+        "description": "Keep the current scene for the room's pause_for.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "rooms.pause",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/RoomsPauseParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "RoomsPauseRequest",
+        "type": "object"
+      },
+      "RoomsResumeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "title": "RoomsResumeParams",
+        "type": "object"
+      },
+      "RoomsResumeRequest": {
+        "additionalProperties": false,
+        "description": "Resume automatic scene changes early.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "rooms.resume",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/RoomsResumeParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "RoomsResumeRequest",
+        "type": "object"
+      },
+      "RoomsSetModeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "mode"
+        ],
+        "title": "RoomsSetModeParams",
+        "type": "object"
+      },
+      "RoomsSet_modeRequest": {
+        "additionalProperties": false,
+        "description": "Select a configured mode, or return to the schedule with null.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "rooms.set_mode",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/RoomsSetModeParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "RoomsSet_modeRequest",
+        "type": "object"
+      },
+      "RoomsTurnOffParams": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room"
+        ],
+        "title": "RoomsTurnOffParams",
+        "type": "object"
+      },
+      "RoomsTurn_offRequest": {
+        "additionalProperties": false,
+        "description": "Switch the room off and keep it off for the visit.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "rooms.turn_off",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/RoomsTurnOffParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "RoomsTurn_offRequest",
+        "type": "object"
+      },
+      "SceneNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "scene_not_found",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/scene_not_found",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "SceneNotFoundProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "ScheduledChange": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "scene": {
+            "title": "Scene",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "scene"
+        ],
+        "title": "ScheduledChange",
+        "type": "object"
+      },
+      "SensorChanged": {
+        "additionalProperties": false,
+        "properties": {
+          "room": {
+            "title": "Room",
+            "type": "string"
+          },
+          "sensor": {
+            "title": "Sensor",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SensorStatus"
+          },
+          "type": {
+            "const": "sensor",
+            "default": "sensor",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "room",
+          "sensor",
+          "status"
+        ],
+        "title": "SensorChanged",
+        "type": "object"
+      },
+      "SensorStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Motion or presence right now.",
+            "title": "Active"
+          },
+          "battery": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Battery"
+          },
+          "lux": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Lux"
+          },
+          "online": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Online"
+          },
+          "reported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reported At"
+          }
+        },
+        "title": "SensorStatus",
+        "type": "object"
+      },
+      "SensorView": {
+        "additionalProperties": false,
+        "properties": {
+          "detects": {
+            "enum": [
+              "motion",
+              "presence",
+              "daylight"
+            ],
+            "title": "Detects",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SensorStatus"
+          }
+        },
+        "required": [
+          "id",
+          "detects",
+          "status"
+        ],
+        "title": "SensorView",
+        "type": "object"
+      },
+      "Simulation": {
+        "additionalProperties": false,
+        "description": "How every room would respond, computed offline. The lamps stay as they are.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomPreview"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "phase",
+          "timezone",
+          "rooms"
+        ],
+        "title": "Simulation",
+        "type": "object"
+      },
+      "Snapshot": {
+        "additionalProperties": false,
+        "description": "Everything at once. The next change carries the number after `seq`.",
+        "properties": {
+          "floorplan": {
+            "items": {
+              "$ref": "#/components/schemas/FloorplanRoom"
+            },
+            "title": "Floorplan",
+            "type": "array"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomView"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "rooms",
+          "floorplan"
+        ],
+        "title": "Snapshot",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "",
+    "title": "Circadia",
+    "version": "1.0.0"
+  },
+  "methods": [
+    {
+      "name": "home.snapshot",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Snapshot"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Read the whole home, numbered like the changes.",
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/HomeSnapshotRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "The floor plan does not fit the home",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/FloorplanRejectedProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/floorplan_rejected",
+          "x-rpckit-code": "floorplan_rejected"
+        }
+      ],
+      "name": "floorplan.put_room",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        {
+          "name": "outline",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "title": "Outline",
+            "type": "array"
+          }
+        },
+        {
+          "name": "devices",
+          "required": false,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/PlacedDevice"
+            },
+            "title": "Devices",
+            "type": "array"
+          }
+        },
+        {
+          "name": "corridor",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Corridor",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "extra",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Added by hand, without lamps or sensors.",
+            "title": "Extra",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/FloorplanRoom"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Add a room or replace the one with its id. The last change of a room wins.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/FloorplanRoom"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/FloorplanPut_roomRequest"
+      }
+    },
+    {
+      "name": "floorplan.remove_room",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room",
+          "required": true,
+          "schema": {
+            "title": "Room",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Remove a room. An unknown room changes nothing.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/FloorplanRemoveRoomParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/FloorplanRemove_roomRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "The floor plan does not fit the home",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/FloorplanRejectedProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/floorplan_rejected",
+          "x-rpckit-code": "floorplan_rejected"
+        }
+      ],
+      "name": "floorplan.replace",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "rooms",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/FloorplanRoom"
+            },
+            "title": "Rooms",
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/FloorplanRoom"
+          },
+          "type": "array"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Start over with these rooms, for instance from a new suggestion.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/FloorplanReplaceParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/FloorplanReplaceRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "No such room",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RoomNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/room_not_found",
+          "x-rpckit-code": "room_not_found"
+        },
+        {
+          "code": -32000,
+          "message": "The engine cannot be reached",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RequestNotDeliveredProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/request_not_delivered",
+          "x-rpckit-code": "request_not_delivered"
+        },
+        {
+          "code": -32000,
+          "message": "The room has no such scene",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/SceneNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/scene_not_found",
+          "x-rpckit-code": "scene_not_found"
+        }
+      ],
+      "name": "rooms.apply_scene",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room",
+          "required": true,
+          "schema": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        {
+          "name": "scene",
+          "required": true,
+          "schema": {
+            "title": "Scene",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Apply a scene now as a manual choice, even in daylight.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/RoomsApplySceneParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/RoomsApply_sceneRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "No such room",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RoomNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/room_not_found",
+          "x-rpckit-code": "room_not_found"
+        },
+        {
+          "code": -32000,
+          "message": "The engine cannot be reached",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RequestNotDeliveredProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/request_not_delivered",
+          "x-rpckit-code": "request_not_delivered"
+        }
+      ],
+      "name": "rooms.turn_off",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room",
+          "required": true,
+          "schema": {
+            "title": "Room",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Switch the room off and keep it off for the visit.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/RoomsTurnOffParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/RoomsTurn_offRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "No such room",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RoomNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/room_not_found",
+          "x-rpckit-code": "room_not_found"
+        },
+        {
+          "code": -32000,
+          "message": "The engine cannot be reached",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RequestNotDeliveredProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/request_not_delivered",
+          "x-rpckit-code": "request_not_delivered"
+        }
+      ],
+      "name": "rooms.pause",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room",
+          "required": true,
+          "schema": {
+            "title": "Room",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Keep the current scene for the room's pause_for.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/RoomsPauseParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/RoomsPauseRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "No such room",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RoomNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/room_not_found",
+          "x-rpckit-code": "room_not_found"
+        },
+        {
+          "code": -32000,
+          "message": "The engine cannot be reached",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RequestNotDeliveredProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/request_not_delivered",
+          "x-rpckit-code": "request_not_delivered"
+        }
+      ],
+      "name": "rooms.resume",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room",
+          "required": true,
+          "schema": {
+            "title": "Room",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Resume automatic scene changes early.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/RoomsResumeParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/RoomsResumeRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "No such room",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RoomNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/room_not_found",
+          "x-rpckit-code": "room_not_found"
+        },
+        {
+          "code": -32000,
+          "message": "The engine cannot be reached",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/RequestNotDeliveredProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/request_not_delivered",
+          "x-rpckit-code": "request_not_delivered"
+        },
+        {
+          "code": -32000,
+          "message": "The room has no such mode",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/ModeNotFoundProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/mode_not_found",
+          "x-rpckit-code": "mode_not_found"
+        }
+      ],
+      "name": "rooms.set_mode",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room",
+          "required": true,
+          "schema": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        {
+          "name": "mode",
+          "required": true,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Select a configured mode, or return to the schedule with null.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/RoomsSetModeParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/RoomsSet_modeRequest"
+      }
+    },
+    {
+      "name": "preview.simulate",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "minute",
+          "required": true,
+          "schema": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Minute",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "lux",
+          "required": true,
+          "schema": {
+            "minimum": 0,
+            "title": "Lux",
+            "type": "number"
+          }
+        },
+        {
+          "name": "occupied",
+          "required": true,
+          "schema": {
+            "title": "Occupied",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "day",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Today when null.",
+            "title": "Day"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Simulation"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Simulate every room at one minute of a day, at one light level.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/PreviewSimulateParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/PreviewSimulateRequest"
+      }
+    }
+  ],
+  "openrpc": "1.4.1",
+  "servers": [
+    {
+      "name": "rpc_api_session",
+      "url": "{baseUrl}/api/session",
+      "variables": {
+        "baseUrl": {
+          "default": "{baseUrl}"
+        }
+      },
+      "x-rpckit-transport": {
+        "frameType": "text",
+        "messageEncoding": "json",
+        "type": "websocket"
+      }
+    }
+  ],
+  "x-canon-application": true,
+  "x-rpc-heartbeat": {
+    "method": "$/ping",
+    "params": {},
+    "result": null
+  },
+  "x-rpc-notification-types": [
+    {
+      "name": "lamp",
+      "payload": {
+        "$ref": "#/components/schemas/LampChanged"
+      }
+    },
+    {
+      "name": "sensor",
+      "payload": {
+        "$ref": "#/components/schemas/SensorChanged"
+      }
+    },
+    {
+      "name": "room",
+      "payload": {
+        "$ref": "#/components/schemas/RoomChanged"
+      }
+    },
+    {
+      "name": "floorplan",
+      "payload": {
+        "$ref": "#/components/schemas/FloorplanChanged"
+      }
+    },
+    {
+      "name": "floorplan_removed",
+      "payload": {
+        "$ref": "#/components/schemas/FloorplanRemoved"
+      }
+    }
+  ],
+  "x-rpc-notifications": [
+    {
+      "message": {
+        "$ref": "#/components/schemas/HomeChangedNotification"
+      },
+      "name": "home.changed",
+      "payload": {
+        "$ref": "#/components/schemas/Change"
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Send every change with the next number. After a gap, read a new snapshot."
+    }
+  ],
+  "x-rpc-protocol-version": 1,
+  "x-rpc-request-cancellation": {
+    "error": {
+      "code": -32800,
+      "x-rpckit-code": "request_cancelled"
+    },
+    "method": "$/cancelRequest",
+    "notification": true,
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "x-rpc-request-metadata": {
+    "allowedKeys": [
+      "traceparent",
+      "tracestate",
+      "baggage"
+    ],
+    "location": "envelope",
+    "maxBytes": 4096,
+    "member": "meta",
+    "version": 1
+  },
+  "x-rpc-streams": []
+}

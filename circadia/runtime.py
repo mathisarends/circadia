@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,19 +31,16 @@ async def explain(config: Config, room: str) -> dict[str, object]:
     local = datetime.now(ZoneInfo(config.timezone))
     names = {sensor.zigbee: key for key, sensor in config.rooms[room].settings.sensors.items()}
     active = [names.get(key, key) for key in state.get("active_sensors", [])]
-    upcoming = []
-    for day in (local.date(), local.date() + timedelta(days=1)):
-        for start, scene in policy.schedule_on(day):
-            change = datetime.combine(day, start, tzinfo=local.tzinfo)
-            if change > local and scene != policy.scene_at(local):
-                upcoming.append({"at": change.isoformat(), "scene": scene})
+    upcoming = policy.next_change(local)
     source = state.get("ambient_sensor")
     lights = config.lamp_names(room)
     return {
         "room": room,
         "active": active,
         "scheduled_scene": policy.scene_at(local),
-        "next_schedule_change": upcoming[0] if upcoming else None,
+        "next_schedule_change": {"at": upcoming.at.isoformat(), "scene": upcoming.scene}
+        if upcoming
+        else None,
         "daylight_source": names.get(source, source),
         "missing_sensors": sorted(
             names.get(k, k) for k in policy.sensors.difference(state.get("online", []))

@@ -12,6 +12,7 @@ from hueify import Hue, HueifyError
 from hueify.clip.models import ResourceType
 from z2mify import Z2M, Z2MError
 
+from circadia.adapters.mqtt import broker_client
 from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import mqtt_transport
 from circadia.config import HueSettings, MqttSettings
@@ -33,12 +34,7 @@ async def read_room(room: str, settings: MqttSettings) -> dict[str, Any]:
 
 async def room_reports(room: str, settings: MqttSettings) -> AsyncGenerator[dict[str, Any]]:
     topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.STATE_SUFFIX}"
-    client = aiomqtt.Client(
-        settings.host,
-        settings.port,
-        username=settings.username,
-        password=settings.password.get_secret_value(),
-    )
+    client = broker_client(settings)
     status = None
     state = None
     try:
