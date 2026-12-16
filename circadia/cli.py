@@ -9,7 +9,7 @@ from math import isfinite
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from circadia.calibration import Calibration, Review, calibrate, review_history
+from circadia.calibration import Calibration, calibrate
 from circadia.config import (
     Config,
     ConfigError,
@@ -87,9 +87,6 @@ def _parser() -> argparse.ArgumentParser:
         )
     )
     live = commands.add_parser("run", help="run the service against a real MQTT broker")
-    _learning_options(
-        commands.add_parser("learn", help="review room calibration from visits"), live
-    )
     live.add_argument(
         "--simulate-lights",
         action="store_true",
@@ -107,11 +104,6 @@ def _run_command(args: argparse.Namespace) -> None:
         _init(args)
     elif args.command == "sync":
         _sync(args)
-    elif args.command == "learn":
-        result = review_history(
-            args.config, args.room, args.history_dir, apply=args.apply, reset=args.reset
-        )
-        _print_review(result, args.json)
     elif args.command == "calibrate":
         report = _run(
             calibrate(
@@ -145,27 +137,6 @@ def _visit_options(visit: argparse.ArgumentParser) -> None:
     trigger = visit.add_mutually_exclusive_group(required=True)
     trigger.add_argument("--motion", action="store_true")
     trigger.add_argument("--presence", action="store_true")
-
-
-def _learning_options(review: argparse.ArgumentParser, live: argparse.ArgumentParser) -> None:
-    live.add_argument(
-        "--learn",
-        metavar="ROOM",
-        action="append",
-        help="record local visit summaries for this room (repeatable)",
-    )
-    for parser in (review, live):
-        parser.add_argument(
-            "--history-dir",
-            type=Path,
-            default=Path("local/learning"),
-            help="private local directory (default: %(default)s)",
-        )
-    review.add_argument("room")
-    review.add_argument("--json", action="store_true", help="emit structured JSON")
-    action = review.add_mutually_exclusive_group()
-    action.add_argument("--apply", action="store_true", help="write supported changes to the file")
-    action.add_argument("--reset", action="store_true", help="delete this room's saved visits")
 
 
 def _setup_options(parser: argparse.ArgumentParser) -> None:
@@ -212,44 +183,6 @@ def _calibration_options(parser: argparse.ArgumentParser) -> None:
     source.add_argument("--samples", type=int, default=1, help="distinct live readings (default 1)")
     parser.add_argument("--timeout", type=float, default=60, help="overall wait in seconds")
     parser.add_argument("--apply", action="store_true", help="save the light level")
-
-
-def _print_review(report: Review, as_json: bool) -> None:
-    if as_json:
-        print(json.dumps(report))
-        return
-    room = report["room"]
-    if report["reset"]:
-        print(f"Deleted saved visits for {room}. The YAML file is unchanged.")
-        return
-    print(
-        f"{room}  /  {report['visits']} visits, {report['reliable_visits']} without interruptions"
-    )
-    for reason, count in sorted(report["excluded"].items()):
-        print(f"Skipped for timing      {reason} ({count})")
-    print(
-        f"Daylight                {report['daylight_samples']} entries, "
-        f"{report['light_needed']} lit"
-    )
-    print(f"                        {report['daylight_reason']}")
-    if report["daylight_uncertainty_lux"] is not None:
-        print(f"Boundary uncertainty    {report['daylight_uncertainty_lux']:g} lx")
-    if report["median_contribution_lux"] is not None:
-        print(
-            f"Median lamp difference  {report['median_contribution_lux']:g} lx "
-            f"({report['contribution_samples']} pairs)"
-        )
-    if report["median_visit_seconds"] is not None:
-        print(f"Median visit            {report['median_visit_seconds']:g} s")
-    print(f"Vacancy                 {report['gap_samples']} visits with gaps")
-    print(f"                        {report['vacancy_reason']}")
-    if report["gap_mad_seconds"] is not None:
-        print(f"Median abs. deviation   {report['gap_mad_seconds']:g} s")
-    if report["diff"]:
-        print(report["diff"])
-        print("Saved." if report["applied"] else "Preview only. Use --apply to save.")
-    else:
-        print("No changes.")
 
 
 def _print_calibration(result: Calibration, as_json: bool) -> None:
@@ -412,15 +345,7 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
     elif args.command == "replay":
         _run(replay(config, args.trace, args.start))
     elif args.command == "run":
-        _run(
-            serve(
-                config,
-                args.simulate_lights,
-                path=args.config,
-                learn=args.learn,
-                history_dir=args.history_dir,
-            )
-        )
+        _run(serve(config, args.simulate_lights, path=args.config))
     elif args.command == "show":
         _check_room(config, args.room)
         day = args.date or datetime.now(ZoneInfo(config.timezone)).date()

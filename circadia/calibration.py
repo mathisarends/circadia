@@ -13,7 +13,6 @@ from circadia.adapters.diagnostics import room_reports
 from circadia.config import MqttSettings
 from circadia.domain import Policy
 from circadia.files import HomeFile
-from circadia.learning import Estimate, estimate
 
 # Converting monotonic time to UTC on each publication can move the same sample slightly.
 _SAME_SAMPLE_SECONDS = 0.1
@@ -27,31 +26,6 @@ class Calibration(TypedDict):
     below_lux: int
     hysteresis_lux: int
     applied: bool
-
-
-class Review(Estimate):
-    diff: str
-    applied: bool
-    reset: bool
-
-
-def review_history(
-    path: Path, room: str, directory: Path, *, apply: bool = False, reset: bool = False
-) -> Review:
-    if apply and reset:
-        raise ValueError("Choose either apply or reset")
-    file = HomeFile(path)
-    report = estimate(file.config, directory, room, reset=reset)
-    below, buffer = report["below_lux"], report["hysteresis_lux"]
-    if below is not None and buffer is not None:
-        file.change(_daylight(file, room, below, buffer))
-    seconds = report["vacancy_seconds"]
-    if seconds is not None and seconds != file.config.rooms[room].settings.turn_off_after:
-        file.change({("rooms", room, "turn_off_after"): f"{seconds}s"})
-    diff = file.diff()
-    if apply and diff:
-        file.save()
-    return {**report, "diff": diff, "applied": apply and bool(diff), "reset": reset}
 
 
 async def calibrate(

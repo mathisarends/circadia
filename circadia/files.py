@@ -41,9 +41,6 @@ class HomeFile:
         """Remove the entries under ids that no room names any more."""
         self.change(dict.fromkeys(unused_ids(self._changed)))
 
-    def diff(self) -> str:
-        return self._saved.diff(self._changed)
-
     def save(self) -> None:
         if self._changed.text != self._saved.text:
             save(self._path, self._saved.text.encode("utf-8"), self._changed.text)

@@ -11,7 +11,6 @@ import stat
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
-from difflib import unified_diff
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
@@ -91,16 +90,6 @@ class Document:
             parent = parent[key]
         del parent[place[-1]]
         return self._checked(_remove(self.text, place), expected, place)
-
-    def diff(self, updated: "Document") -> str:
-        return "".join(
-            unified_diff(
-                self.text.splitlines(keepends=True),
-                updated.text.splitlines(keepends=True),
-                fromfile=self.file,
-                tofile=self.file,
-            )
-        )
 
     def _checked(self, text: str, expected: object, place: Place) -> "Document":
         updated = read_document(self.file, text)

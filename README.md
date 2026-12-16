@@ -168,10 +168,6 @@ When the daylight in a room reaches the point where you'd like the lights to com
 uv run --env-file .env circadia --config local/home/circadia.yaml calibrate wohnzimmer
 ```
 
-For [calibration over many visits](docs/configuration.md#learn-from-visits), enable
-`run --learn wohnzimmer` on the live service. Use `learn wohnzimmer` to inspect
-the evidence and preview a YAML diff. Saving changes requires `--apply`.
-
 To write the file by hand, start from [config/circadia.yaml](config/circadia.yaml).
 `check` finds mistakes and suggests fixes, `show hallway` prints everything that
 applies to a room. Scenes per lamp, Hue scenes, modes and rules for parts of a room are
