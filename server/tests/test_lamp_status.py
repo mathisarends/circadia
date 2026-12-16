@@ -7,12 +7,12 @@ import pytest
 from hue_bridge import FakeBridge
 from screens import watch
 
+from circadia.adapters.offline import VirtualClock
 from circadia.config import load
-from circadia.simulation import VirtualClock
-from circadia_server.adapters.lamp_status import LampFeed
-from circadia_server.floorplan import Floorplan
-from circadia_server.home_view import HomeView, LampChanged, RoomInfo, SensorInfo
-from circadia_server.status import LampStatus
+from server.application.home_view import HomeView, LampChanged, RoomInfo, SensorInfo
+from server.domain.floorplan import Floorplan
+from server.domain.status import LampStatus
+from server.infrastructure.lamp_status import LampFeed
 
 CONFIG = load(Path("config/circadia.yaml"))
 ROOMS = (

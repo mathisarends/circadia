@@ -6,6 +6,7 @@ import pytest
 from homes import example
 
 from circadia.adapters.journal import JsonLog
+from circadia.adapters.offline import RecordingLights, VirtualClock
 from circadia.application import Engine, LightUnavailable
 from circadia.config import load
 from circadia.domain import (
@@ -19,7 +20,6 @@ from circadia.domain import (
     TurnOff,
     ZigbeeBridgeAvailabilityEvent,
 )
-from circadia.simulation import RecordingLights, VirtualClock
 
 PIR = "0x0000000000000001"  # The motion sensor in the hallway.
 DESK = "0x0000000000000002"  # The presence sensor in the study.

@@ -9,6 +9,7 @@ from homes import write_example
 
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
+from circadia.adapters.offline import VirtualClock
 from circadia.adapters.zigbee import ZigbeeLink
 from circadia.application import Engine, RoomInbox
 from circadia.config import MqttSettings, load
@@ -22,7 +23,6 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
 )
 from circadia.runtime import serve
-from circadia.simulation import VirtualClock
 
 ROOM = "study"
 CHAIR = "0x0000000000000002"

@@ -28,17 +28,17 @@ uv run --locked --package ambient-light-engine --no-dev circadia replay examples
 
 | Path | Purpose |
 | --- | --- |
-| [domain.py](engine/circadia/domain.py) | Lighting rules, without I/O |
-| [application.py](engine/circadia/application.py) | Queues events per room and handles them one at a time, so a slow light only delays its own room. Records a light as changed only after the write succeeds. |
-| [config](engine/circadia/config) | Layout of the YAML file, error messages with line numbers, and `resolve.py`, which turns each room with its defaults into one policy |
-| [files.py](engine/circadia/files.py) | Changes single entries of the file. Keeps comments and saves only a valid result. |
-| [reconcile.py](engine/circadia/reconcile.py), [onboarding.py](engine/circadia/onboarding.py) | Compare the rooms with the hardware for `sync`, and draft the file for `init` |
-| [overview.py](engine/circadia/overview.py) | Everything that applies to a room, for `show` |
-| [adapters](engine/circadia/adapters) | Zigbee2MQTT (z2mify), MQTT (aiomqtt) and Hue (hueify) |
-| [simulation](engine/circadia/simulation) | Stand-ins for running without hardware |
-| [wiring.py](engine/circadia/wiring.py) | Dependency injection with Dishka |
-| [runtime.py](engine/circadia/runtime.py), [replay.py](engine/circadia/replay.py) | Live service and offline replay |
-| [api](server/circadia_server/api), [home_view.py](server/circadia_server/home_view.py), [home_control.py](server/circadia_server/home_control.py), [floorplan.py](server/circadia_server/floorplan.py) | The [live API](docs/api.md) for the floor plan and other screens |
+| [domain/decision.py](engine/src/circadia/domain/decision.py) | Lighting rules, without I/O |
+| [application.py](engine/src/circadia/application.py) | Queues events per room and handles them one at a time, so a slow light only delays its own room. Records a light as changed only after the write succeeds. |
+| [config](engine/src/circadia/config) | Layout of the YAML file, error messages with line numbers, and `resolve.py`, which turns each room with its defaults into one policy |
+| [files.py](engine/src/circadia/files.py) | Changes single entries of the file. Keeps comments and saves only a valid result. |
+| [reconcile.py](engine/src/circadia/reconcile.py), [onboarding.py](engine/src/circadia/onboarding.py) | Compare the rooms with the hardware for `sync`, and draft the file for `init` |
+| [overview.py](engine/src/circadia/overview.py) | Everything that applies to a room, for `show` |
+| [adapters](engine/src/circadia/adapters) | Zigbee2MQTT (z2mify), MQTT (aiomqtt) and Hue (hueify) |
+| [offline.py](engine/src/circadia/adapters/offline.py) | Stand-ins for running without hardware |
+| [wiring.py](engine/src/circadia/wiring.py) | Dependency injection with Dishka |
+| [runtime.py](engine/src/circadia/runtime.py), [replay.py](engine/src/circadia/replay.py) | Live service and offline replay |
+| [app.py](server/src/server/app.py), [application](server/src/server/application), [presentation](server/src/server/presentation) | The [live API](docs/api.md) for the floor plan and other screens |
 
 The Zigbee adapter follows the configured sensors through z2mify on a connection of its own. Live operation and replay use `StateReported.reading()` for the values in each message and `contains()` to distinguish invalid readings from missing ones. A repeated movement restarts the countdown. A message with only a light level leaves the countdown alone. Retained readings are skipped.
 
@@ -50,8 +50,8 @@ It follows lights and their Zigbee connectivity through a single hueify watch, b
 
 ## Configuration format
 
-A room combines its equipment ([home.py](engine/circadia/config/home.py)) with its behavior
-([behavior.py](engine/circadia/config/behavior.py)). `defaults` only takes behavior. Keep one way
+A room combines its equipment ([home.py](engine/src/circadia/config/home.py)) with its behavior
+([behavior.py](engine/src/circadia/config/behavior.py)). `defaults` only takes behavior. Keep one way
 to write each thing: no second name for a key, no shorthand next to a long form, no bare
 numbers for durations. Error messages say what to write instead.
 
@@ -69,7 +69,7 @@ workspace contains the generated TypeScript client. Change the server and
 regenerate the [contracts](contracts/) and client together.
 
 
-The standalone simulator uses React, TypeScript, Vite and an aiohttp application
+The standalone simulator uses React, TypeScript, Vite and FastAPI Canon
 that calls the same offline simulation as the CLI. From the project root using Node 24,
 run the following commands.
 
@@ -77,7 +77,7 @@ run the following commands.
 npm --prefix frontend ci
 npm --prefix frontend test
 npm --prefix frontend run build
-uv run --locked python -m circadia_server.dashboard --config config/preview/circadia.yaml
+uv run --locked circadia-server --config config/preview/circadia.yaml
 ```
 
 Open [localhost:8765](http://localhost:8765) for the built app. For live frontend
@@ -95,9 +95,9 @@ uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked smelt check --fail-on warning
 uv run --locked ty check
-uv run --locked --directory engine pylint --rcfile ../pyproject.toml circadia
-uv run --locked --directory server pylint --rcfile ../pyproject.toml circadia_server
-uv run --locked pytest --cov=circadia --cov=circadia_server --cov-report=term-missing
+uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
+uv run --locked --directory server pylint --rcfile ../pyproject.toml src/server
+uv run --locked pytest --cov=engine/src/circadia --cov=server/src/server --cov-report=term-missing
 uv run --locked fastapi-canon generate --check --diff
 uv build --all-packages
 ```

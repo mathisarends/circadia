@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from screens import watch
 
 from circadia.adapters.encoding import encode
+from circadia.adapters.offline import VirtualClock
 from circadia.adapters.room_api import RequestDecoder, state_payload
 from circadia.config import MqttSettings, load
 from circadia.domain import (
@@ -23,13 +24,13 @@ from circadia.domain import (
     SceneRequestedEvent,
     State,
 )
-from circadia.simulation import VirtualClock
-from circadia_server.adapters.room_client import RoomClient
-from circadia_server.api import SESSION_PATH, ApiOptions, create_app
-from circadia_server.floorplan import Floorplan
-from circadia_server.home_control import RequestNotDelivered
-from circadia_server.home_view import HomeView, LampChanged, RoomChanged, RoomInfo, SensorInfo
-from circadia_server.status import LampStatus
+from server.app import SESSION_PATH, create_app
+from server.application.home_control import RequestNotDelivered
+from server.application.home_view import HomeView, LampChanged, RoomChanged, RoomInfo, SensorInfo
+from server.domain.floorplan import Floorplan
+from server.domain.status import LampStatus
+from server.infrastructure.di import ApiOptions
+from server.infrastructure.room_client import RoomClient
 
 CONFIG = load(Path("config/circadia.yaml"))
 ROOMS = (
@@ -241,7 +242,7 @@ async def test_the_client_reconnects_after_losing_the_broker(
             delays.append(seconds)
         await pause(0)
 
-    monkeypatch.setattr("circadia_server.adapters.room_client.asyncio.sleep", sleep)
+    monkeypatch.setattr("server.infrastructure.room_client.asyncio.sleep", sleep)
     async with following(broker) as (client, _view, notes):
         broker.drop()
         assert await broker.connected() == "circadia/rooms/+/state"

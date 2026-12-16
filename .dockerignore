@@ -4,13 +4,13 @@
 !engine/
 engine/**
 !engine/pyproject.toml
-!engine/circadia/
-!engine/circadia/**
+!engine/src/circadia/
+!engine/src/circadia/**
 !server/
 server/**
 !server/pyproject.toml
-!server/circadia_server/
-!server/circadia_server/**
+!server/src/server/
+!server/src/server/**
 !config/
 !config/circadia.schema.json
 !config/circadia.yaml

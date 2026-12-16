@@ -1,24 +1,35 @@
 version: 2
 
 architecture:
-  packages:
-    api:
-      match: circadia_server.api
-      public: ['.']
+  features:
+    root: server.features
+  cross_feature:
+    default: deny
+  composition_root: [server.app, server.cli, server.dashboard]
+  wiring: [server.infrastructure.di, server.features.*.feature, server.features.*.infrastructure.di]
   layers:
     domain:
-      modules: [circadia_server.floorplan, circadia_server.status]
+      modules: [server.domain]
       third_party: {default: deny}
     application:
-      modules: [circadia_server.home_view, circadia_server.home_control]
+      path: application
+      modules: [server.application]
       may_depend_on: [domain]
       third_party: {default: deny}
-    adapters:
-      modules: [circadia_server.adapters]
+    infrastructure:
+      path: infrastructure
+      modules: [server.infrastructure]
       may_depend_on: [application, domain]
-    api:
-      modules: [circadia_server.api]
-      may_depend_on: [adapters, application, domain]
-    cli:
-      modules: [circadia_server.cli, circadia_server.dashboard]
-      may_depend_on: [api]
+    presentation:
+      path: presentation
+      modules: [server.presentation]
+      may_depend_on: [application, domain]
+  packages:
+    feature-shape:
+      match: server.features.*
+      required: [application, infrastructure, presentation]
+rules:
+  architecture/cross-feature-import: on
+  architecture/composition-root-leak: on
+  frameworks/fastapi-canon-wire-model-in-router: on
+  frameworks/fastapi-canon-error-in-router: on

@@ -3,14 +3,16 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-from circadia.config import Config, parse, read_document, read_text
+from circadia.config import Config, parse, read_document
 
 type Entries = Mapping[str, object]
 
 
 def edited(name: str, entries: Entries | None = None) -> str:
     """Return the text after setting entries such as rooms/flur/max_age. None removes one."""
-    document = read_document("circadia.yaml", read_text(Path("config") / f"{name}.yaml"))
+    document = read_document(
+        "circadia.yaml", (Path("config") / f"{name}.yaml").read_text(encoding="utf-8")
+    )
     for path, value in (entries or {}).items():
         place = tuple(path.split("/"))
         document = document.without(place) if value is None else document.with_value(place, value)

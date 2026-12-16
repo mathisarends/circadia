@@ -37,7 +37,7 @@ flowchart LR
 | You light a room known to be empty | Allows at least the longer of `turn_off_after` and `pause_for` for the manual choice. |
 | You move a lamp, replace a sensor or rename a room | `circadia sync` compares your rooms with Hue and Zigbee2MQTT and proposes the changes. The running service adopts them without a restart. |
 
-The rules live in one synchronous function, `decide` in [domain.py](engine/circadia/domain.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
+The rules live in one synchronous function, `decide` in [decision.py](engine/src/circadia/domain/decision.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
 
 ## Try it without hardware
 

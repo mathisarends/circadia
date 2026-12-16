@@ -17,6 +17,7 @@ from z2mify.transport import Message
 
 from circadia.adapters.history_store import Entry, EventStore
 from circadia.adapters.journal import JsonLog
+from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.recording import Recorder, recording
 from circadia.application import Engine
 from circadia.cli import main
@@ -31,7 +32,6 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
 )
 from circadia.history import History
-from circadia.simulation import NoPublisher, RecordingLights, VirtualClock
 
 START = datetime(2026, 12, 13, 22, 59, 20, tzinfo=UTC)
 ROOM = "hallway"

@@ -15,8 +15,9 @@ from z2mify.testing import FakeZ2M, binary
 
 from circadia.domain import ScheduledChange, SensorReportEvent
 from circadia.status import LampReport, RoomStatus
-from circadia_server.api import SESSION_PATH, ApiOptions, create_app
-from circadia_server.home_view import HomeView
+from server.app import SESSION_PATH, create_app
+from server.application.home_view import HomeView
+from server.infrastructure.di import ApiOptions
 
 CONFIG = Path("config/circadia.yaml")
 CONFIG_FILE = CONFIG.absolute()  # For tests that leave the working directory.
@@ -337,8 +338,8 @@ async def test_the_live_sources_feed_the_screens_and_a_crash_is_logged(
     zigbee.publish("zigbee2mqtt/pir/availability", b'{"state":"online"}', retain=True)
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    monkeypatch.setattr("circadia_server.api.services.open_bridge", lambda: bridge.hue)
-    monkeypatch.setattr("circadia_server.api.services.sensor_transport", lambda _settings: zigbee)
+    monkeypatch.setattr("server.infrastructure.di.open_bridge", lambda: bridge.hue)
+    monkeypatch.setattr("server.infrastructure.di.sensor_transport", lambda _settings: zigbee)
     monkeypatch.setattr("circadia.adapters.mqtt.aiomqtt.Client", BrokenBroker())
     api = create_app(ApiOptions(config=CONFIG, floorplan=tmp_path / "floorplan.yaml"))
 

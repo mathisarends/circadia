@@ -7,11 +7,11 @@ COPY pyproject.toml uv.lock ./
 COPY engine/pyproject.toml engine/
 COPY server/pyproject.toml server/
 RUN uv sync --locked --package ambient-light-engine --no-dev --no-install-workspace
-COPY engine/circadia engine/circadia
+COPY engine/src/circadia engine/src/circadia
 RUN uv sync --locked --package ambient-light-engine --no-dev --no-editable
 
 FROM build AS server-build
-COPY server/circadia_server server/circadia_server
+COPY server/src/server server/src/server
 RUN uv sync --locked --package circadia-server --no-dev --no-editable
 
 FROM node:24-slim AS frontend
@@ -30,7 +30,7 @@ USER 10001:10001
 FROM runtime AS dashboard
 COPY --from=server-build /app/.venv /app/.venv
 COPY --from=frontend /frontend/dist frontend/dist
-ENTRYPOINT ["/app/.venv/bin/python", "-m", "circadia_server.dashboard", "--host", "0.0.0.0"]
+ENTRYPOINT ["/app/.venv/bin/circadia-server", "--host", "0.0.0.0"]
 
 FROM runtime AS api
 COPY --from=server-build /app/.venv /app/.venv

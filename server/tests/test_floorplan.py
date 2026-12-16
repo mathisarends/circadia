@@ -1,6 +1,6 @@
 import pytest
 
-from circadia_server.floorplan import (
+from server.domain.floorplan import (
     Fixture,
     Floorplan,
     FloorplanChanges,
