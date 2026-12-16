@@ -92,6 +92,13 @@ class Adaptive(AdaptiveRange):
         return self
 
 
+class WakeUp(Model):
+    """Begin the first visit of a phase with the light of the night and brighten it slowly."""
+
+    after: Name = Field(description="The phase that begins the day.")
+    over: Wait = Field(description="How long the lamps take to reach the scheduled light.")
+
+
 class Behavior(Model):
     """What a room does. Rooms inherit every setting from defaults, level by level."""
 
@@ -121,6 +128,7 @@ class Behavior(Model):
     )
     contexts: dict[Name, Context] = Field(default_factory=dict)
     adaptive: Adaptive | None = None
+    wake_up: WakeUp | None = None
 
 
 class Rule(Model):

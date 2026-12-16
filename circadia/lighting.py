@@ -4,7 +4,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
-from circadia.controls import AdaptivePlan, Source
+from circadia.controls import AdaptivePlan, Levels, Source
+
+_MIRED = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,60 @@ class Undim:
     """Give the lamps back the brightness they had before the warning."""
 
     transition_seconds: float = 0.5
+
+
+@dataclass(frozen=True)
+class WakeUp:
+    """Begin the first visit of a phase with the light of the night and brighten it slowly."""
+
+    phase: str
+    ramp_seconds: float
+    # The scenes that give every lit lamp the same white light. Only they can blend.
+    levels: tuple[tuple[str, Levels], ...] = ()
+
+    def blend(self, night: str, scene: str, elapsed_seconds: float) -> Levels | None:
+        """The light on the way from the night's scene to the scheduled one, if it brightens."""
+        known = dict(self.levels)
+        start, end = known.get(night), known.get(scene)
+        if start is None or end is None or start.brightness >= end.brightness:
+            return None
+        share = max(0.0, min(1.0, elapsed_seconds / self.ramp_seconds))
+        brightness = start.brightness + (end.brightness - start.brightness) * share
+        # Equal steps in mired look equally large.
+        mired = _MIRED / start.kelvin + (_MIRED / end.kelvin - _MIRED / start.kelvin) * share
+        return Levels(round(brightness, 1), round(_MIRED / mired))
+
+
+@dataclass(frozen=True)
+class Waking:
+    """How far a room is between the night and the end of its wake-up ramp."""
+
+    # The scene before the phase began, until the ramp of the first visit is over.
+    night: str | None = None
+    # When the first visit of the phase began the ramp.
+    since: float | None = None
+    # The bridge already fades the lamps to the scene for the rest of the ramp.
+    fading: bool = False
+
+    def observe(
+        self, plan: WakeUp, phase: str | None, scene: str, occupied: bool, now: float
+    ) -> "Waking":
+        """Remember the scene of the night until the first visit of the phase begins the ramp."""
+        if phase != plan.phase:
+            return Waking(night=scene)
+        if self.night is None or self.since is not None or not occupied:
+            # Without a night to start from, as after a restart, the phase keeps its light.
+            return self
+        return replace(self, since=now)
+
+    def levels(self, plan: WakeUp, scene: str, now: float) -> Levels | None:
+        """The light that the ramp has reached, or None once it is over."""
+        if self.night is None or self.since is None or now - self.since >= plan.ramp_seconds:
+            return None
+        return plan.blend(self.night, scene, now - self.since)
+
+    def remaining_seconds(self, plan: WakeUp, now: float) -> float:
+        return plan.ramp_seconds - (now - (self.since if self.since is not None else now))
 
 
 @dataclass(frozen=True)
@@ -48,6 +104,7 @@ class RoomRules:
     sources: tuple[Source, ...] = ()
     adaptive: AdaptivePlan | None = None
     phase_at: Callable[[time | datetime], str | None] | None = None
+    wake_up: WakeUp | None = None
 
 
 @dataclass(frozen=True)

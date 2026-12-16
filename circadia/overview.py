@@ -59,6 +59,11 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
             "interval": duration(settings.adaptive.interval),
             "phases": {phase: _range(limits) for phase, limits in settings.adaptive.phases.items()},
         }
+    if settings.wake_up is not None:
+        report["wake_up"] = {
+            "after": settings.wake_up.after,
+            "over": duration(settings.wake_up.over),
+        }
     return report
 
 

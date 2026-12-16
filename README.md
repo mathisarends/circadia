@@ -20,6 +20,7 @@ flowchart LR
 | Someone enters | Turns on the scheduled scene, unless there is enough daylight. |
 | Someone stays | Keeps the light on while a presence sensor detects them. With motion sensors only, each movement restarts the countdown. |
 | The schedule changes | Switches a lit, occupied room to the next scene. |
+| You get up in the morning | An optional ramp starts the first visit of the day with the light of the night and brightens it over a few minutes. |
 | A TV, desk or bedtime routine reports a state | An optional room mode lasts until release, expiry or the end of the visit. |
 | Clouds or blinds change the daylight | An independent sensor can gradually adjust brightness and white temperature. |
 | Two people use different parts of a room | Optional rules light the sofa or the table. The room schedule covers the other lamps. |

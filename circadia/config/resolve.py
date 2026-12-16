@@ -17,9 +17,9 @@ from circadia.config.home import Home, HomeRoom, Location, Sensor
 from circadia.config.names import look_up
 from circadia.config.problems import ConfigError, Place, Problem, dotted, suggest, validate
 from circadia.config.types import is_clock
-from circadia.controls import AdaptivePlan, Bounds, Source
+from circadia.controls import AdaptivePlan, Bounds, Levels, Source
 from circadia.domain import HANDS_OFF, OFF, Daylight, Policy, Schedule, Transitions, scheduled_at
-from circadia.lighting import RoomRules, ZoneRule
+from circadia.lighting import RoomRules, WakeUp, ZoneRule
 
 _SKIP = "skip"
 _RESERVED = {
@@ -290,6 +290,7 @@ class _Resolver:
         self._check_modes(place, room, scenes)
         rules = tuple(self._rules(place, room, scenes))
         adaptive = self._adaptive(place, room, scenes)
+        wake_up = self._wake_up(place, room, scenes)
         if self._mistakes.problems:
             return None
         fixed, calendar = _calendar(starts, self._home)
@@ -322,9 +323,15 @@ class _Resolver:
                     for name, item in contexts
                 ),
                 adaptive=adaptive,
-                phase_at=self._phase_at if self._home.phases and (rules or adaptive) else None,
+                phase_at=self._phase_at if self._uses_phases(rules, adaptive, wake_up) else None,
+                wake_up=wake_up,
             ),
         )
+
+    def _uses_phases(
+        self, rules: tuple[ZoneRule, ...], adaptive: AdaptivePlan | None, wake_up: WakeUp | None
+    ) -> bool:
+        return bool(self._home.phases) and bool(rules or adaptive or wake_up)
 
     def _check_modes(self, place: Place, room: HomeRoom, scenes: Mapping[str, object]) -> None:
         for mode, scene in room.modes.items():
@@ -497,6 +504,37 @@ class _Resolver:
             | {OFF, HANDS_OFF},
         )
 
+    def _wake_up(
+        self, place: Place, room: HomeRoom, scenes: Mapping[str, Recipe | HueScene]
+    ) -> WakeUp | None:
+        plan = room.wake_up
+        if plan is None:
+            return None
+        phases = self._home.phases
+        if plan.after not in phases:
+            message = f'There is no phase "{plan.after}".'
+            self._mistakes.add(
+                self._origin(place, "wake_up", "after"), suggest(message, plan.after, phases)
+            )
+        if room.adaptive is not None:
+            self._mistakes.add(
+                self._origin(place, "wake_up"),
+                "Adaptive light already sets the brightness. Use either wake_up or adaptive.",
+            )
+        levels = {name: _levels(recipe) for name, recipe in scenes.items()}
+        scene = room.schedule.get(plan.after)
+        if scene in levels and levels[scene] is None:
+            self._hints.add(
+                self._origin(place, "wake_up"),
+                f"{scene} keeps its light. Only scenes with one white light for all lamps "
+                "brighten slowly.",
+            )
+        return WakeUp(
+            plan.after,
+            plan.over,
+            tuple((name, value) for name, value in levels.items() if value is not None),
+        )
+
 
 def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
     return {name: item for name, item in room.sensors.items() if item.detects == "daylight"}
@@ -506,6 +544,18 @@ def _is_faint(recipe: Recipe | HueScene) -> bool:
     if isinstance(recipe, HueScene):
         return False
     return all(setting.brightness <= _FAINT_BRIGHTNESS for setting in recipe.values())
+
+
+def _levels(recipe: Recipe | HueScene) -> Levels | None:
+    """The white light that every lit lamp of a scene shares, if there is one."""
+    if isinstance(recipe, HueScene):
+        return None
+    lit = [setting for setting in recipe.values() if setting.brightness > 0]
+    tones = {(setting.brightness, setting.kelvin, setting.color) for setting in lit}
+    if len(tones) != 1:
+        return None
+    brightness, kelvin, color = tones.pop()
+    return None if kelvin is None or color is not None else Levels(brightness, kelvin)
 
 
 def _daylight_source(room: HomeRoom) -> str | None:
