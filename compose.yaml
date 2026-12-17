@@ -1,6 +1,8 @@
+# Runs the released images. Add --build to run your checkout instead.
 services:
   dashboard:
     profiles: [dashboard]
+    image: ghcr.io/mathisarends/circadia-dashboard:${CIRCADIA_VERSION:-latest}
     build:
       context: .
       target: dashboard
@@ -15,6 +17,7 @@ services:
 
   api:
     profiles: [api]
+    image: ghcr.io/mathisarends/circadia-api:${CIRCADIA_VERSION:-latest}
     build:
       context: .
       target: api
@@ -51,6 +54,7 @@ services:
       - broker-data:/mosquitto/data
 
   ambient-engine:
+    image: ghcr.io/mathisarends/circadia-engine:${CIRCADIA_VERSION:-latest}
     build: .
     restart: unless-stopped
     read_only: true

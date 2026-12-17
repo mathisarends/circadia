@@ -177,7 +177,7 @@ read-only; the floor plan goes to `CIRCADIA_API_DATA_DIR`, by default
 ```sh
 mkdir -p local/api && sudo chown 10001:10001 local/api
 docker run --rm -it -v "$PWD/local:/secret" --entrypoint mosquitto_passwd eclipse-mosquitto:2 /secret/mosquitto.passwd circadia-api
-docker compose --profile api up -d --build api
+docker compose --profile api up -d api
 ```
 
 Set `CIRCADIA_API_MQTT_PASSWORD`, `HUE_BRIDGE_IP` and `HUE_APP_KEY` in `.env`.

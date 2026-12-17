@@ -5,7 +5,7 @@ import sys
 from collections.abc import Coroutine, Iterable, Mapping
 from dataclasses import replace
 from datetime import date, datetime, time
-from importlib.metadata import entry_points
+from importlib.metadata import entry_points, version
 from math import isfinite
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -56,6 +56,9 @@ def main() -> None:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="circadia")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {version('ambient-light-engine')}"
+    )
     parser.add_argument(
         "--config",
         type=Path,

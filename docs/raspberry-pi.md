@@ -1,6 +1,6 @@
 # Set it up on a Raspberry Pi
 
-These steps use Docker Compose on Linux and were written with a Pi called `jarvis` in mind. You start with simulated lights and add the hardware once that works. Everything specific to your home goes into `.env` and `local/`, which Git ignores.
+These steps use Docker Compose on Linux and were written with a Pi called `jarvis` in mind. You start with simulated lights and add the hardware once that works. Everything specific to your home goes into `.env` and `local/`, which Git ignores. If you already have a broker and Zigbee2MQTT, you can [run the engine on its own](docker.md) without cloning the repository.
 
 ## 1. Prepare the local files
 
@@ -32,8 +32,11 @@ In `.env`, set `MQTT_PASSWORD` to the `circadia` password and `ZIGBEE_MQTT_PASSW
 
 ## 3. Start with simulated lights
 
+This runs the images of the newest [release](https://github.com/mathisarends/circadia/releases).
+Set `CIRCADIA_VERSION` in `.env`, for example to `0.2.0`, to stay on one version.
+
 ```sh
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f ambient-engine
 ```
 
@@ -59,8 +62,12 @@ Then fill in the rest of `.env`:
 Start the full stack. From here on, Circadia controls real lights:
 
 ```sh
-docker compose -f compose.yaml -f compose.hardware.yaml up -d --build
+docker compose -f compose.yaml -f compose.hardware.yaml up -d
 ```
+
+To update later, change `CIRCADIA_VERSION`, run `git pull` for the Compose files and repeat
+this command. With `latest`, run `docker compose pull` first. Add `--build` to run the code
+of your checkout instead of a release.
 
 ## 5. Pair the sensors
 
