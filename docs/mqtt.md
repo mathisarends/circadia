@@ -19,7 +19,7 @@ Grant Circadia read and write access to `z2mify/sync/circadia-zigbee`. About twi
 
 Circadia queues up to 256 live reports while z2mify replays a session. If the replay marker times out, z2mify retries the connection and Circadia discards the old queue.
 
-The [live API](api.md) connects as `circadia-api` and `circadia-api-rooms` and needs read/write access to `z2mify/sync/circadia-api`. `circadia discover` uses its own client ID and needs read/write access to `z2mify/sync/circadia-discover`. `circadia explain` needs read access to `circadia/status` and the room state. Update existing broker policies from [the supplied ACL](../deploy/mosquitto.acl) when enabling these commands.
+`circadia discover` uses its own client ID and needs read/write access to `z2mify/sync/circadia-discover`. `circadia explain` needs read access to `circadia/status` and the room state. Update existing broker policies from [the supplied ACL](../deploy/mosquitto.acl) when enabling these commands.
 
 ## What you can ask for
 

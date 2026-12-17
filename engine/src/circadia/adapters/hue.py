@@ -85,7 +85,7 @@ class HueLights:
 
     async def follow(self, report: _Report) -> None:
         """Report external adjustments and light connectivity until cancelled."""
-        await follow_bridge(self._hue, lambda: self._watch(report))
+        await _follow_bridge(self._hue, lambda: self._watch(report))
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
@@ -338,11 +338,11 @@ class HueLights:
 
 @asynccontextmanager
 async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]:
-    async with open_bridge() as bridge:
+    async with _open_bridge() as bridge:
         yield HueLights(bridge, config, clock)
 
 
-def open_bridge() -> Hue:
+def _open_bridge() -> Hue:
     """Connect to the bridge that HUE_BRIDGE_IP and HUE_APP_KEY name."""
     try:
         settings = HueSettings()
@@ -359,7 +359,7 @@ def open_bridge() -> Hue:
         raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
 
 
-async def follow_bridge(hue: Hue, watch: Callable[[], Awaitable[bool]]) -> None:
+async def _follow_bridge(hue: Hue, watch: Callable[[], Awaitable[bool]]) -> None:
     """Run `watch` for every connection of the event stream, until cancelled.
 
     `watch` subscribes, then reads the current state and handles the events. It returns

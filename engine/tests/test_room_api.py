@@ -5,15 +5,15 @@ import pytest
 from pydantic import ValidationError
 
 from circadia.adapters.encoding import encode
-from circadia.adapters.room_api import RequestDecoder, intent_payload
+from circadia.adapters.room_api import RequestDecoder
 from circadia.config import load
 from circadia.domain import (
+    Event,
     EventKind,
     ModeEvent,
     OffRequestedEvent,
     PauseAutomaticScenesEvent,
     ResumeAutomaticScenesEvent,
-    RoomRequest,
     SceneRequestedEvent,
 )
 
@@ -47,18 +47,16 @@ def test_nonretained_intent_and_schema() -> None:
 
 
 @pytest.mark.parametrize(
-    "request_",
+    ("payload", "expected"),
     [
-        SceneRequestedEvent("dim"),
-        OffRequestedEvent(),
-        PauseAutomaticScenesEvent(),
-        ResumeAutomaticScenesEvent(),
-        ModeEvent(None),
+        (b'{"action":"scene","scene":"dim"}', SceneRequestedEvent("dim")),
+        (b'{"action":"off"}', OffRequestedEvent()),
+        (b'{"action":"set_override"}', PauseAutomaticScenesEvent()),
+        (b'{"action":"clear_override"}', ResumeAutomaticScenesEvent()),
+        (b'{"action":"mode","mode":null}', ModeEvent(None)),
     ],
 )
-def test_intent_payloads_decode_to_the_same_request(request_: RoomRequest) -> None:
+def test_room_intents_decode_to_events(payload: bytes, expected: Event) -> None:
     topic = "circadia/rooms/study/intent"
-
-    assert RequestDecoder(load(CONFIG)).decode(topic, intent_payload(request_)) == [
-        ("study", request_)
-    ]
+    decoder = RequestDecoder(load(CONFIG))
+    assert decoder.decode(topic, payload) == [("study", expected)]

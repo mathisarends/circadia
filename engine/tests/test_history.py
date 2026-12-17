@@ -1,4 +1,4 @@
-"""Exercise the local history without a real bridge or a running API server."""
+"""Exercise the local history without a real bridge."""
 
 import asyncio
 import json

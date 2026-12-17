@@ -1,4 +1,4 @@
-"""Translate Hue changes and MQTT state into the reports used by history and the live view."""
+"""Translate Hue changes and MQTT state into reports for local history."""
 
 from datetime import datetime
 

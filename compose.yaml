@@ -1,47 +1,5 @@
-# Runs the released images. Add --build to run your checkout instead.
+# Runs the released engine image. Add --build to run your checkout instead.
 services:
-  dashboard:
-    profiles: [dashboard]
-    image: ghcr.io/mathisarends/circadia-dashboard:${CIRCADIA_VERSION:-latest}
-    build:
-      context: .
-      target: dashboard
-    restart: unless-stopped
-    read_only: true
-    security_opt: [no-new-privileges:true]
-    cap_drop: [ALL]
-    ports:
-      - "127.0.0.1:${CIRCADIA_DASHBOARD_PORT:-8765}:8765"
-    volumes:
-      - ${CIRCADIA_CONFIG_DIR:-./config/preview}:/app/config/preview:ro
-
-  api:
-    profiles: [api]
-    image: ghcr.io/mathisarends/circadia-api:${CIRCADIA_VERSION:-latest}
-    build:
-      context: .
-      target: api
-    restart: unless-stopped
-    read_only: true
-    security_opt: [no-new-privileges:true]
-    cap_drop: [ALL]
-    environment:
-      MQTT_HOST: mosquitto
-      MQTT_USERNAME: circadia-api
-      MQTT_PASSWORD: ${CIRCADIA_API_MQTT_PASSWORD:-}
-      HUE_BRIDGE_IP: ${HUE_BRIDGE_IP:-}
-      HUE_APP_KEY: ${HUE_APP_KEY:-}
-    ports:
-      - "${CIRCADIA_API_BIND:-127.0.0.1}:${CIRCADIA_API_PORT:-8780}:8780"
-    volumes:
-      - ${CIRCADIA_CONFIG_DIR:-./config}:/app/config:ro
-      # Writable by the container's user 10001.
-      - ${CIRCADIA_API_DATA_DIR:-./local/api}:/app/data
-    depends_on: [mosquitto]
-    logging:
-      driver: json-file
-      options: {max-size: 10m, max-file: "3"}
-
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped

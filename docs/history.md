@@ -2,7 +2,7 @@
 
 To find out why a lamp went out, you need to see the last movement, the
 decision and the response from Hue together. The engine can keep those events
-locally, even with no API server or screen connected. Recording is off by default.
+locally in SQLite. Recording is off by default.
 
 ## Enable recording
 
@@ -12,8 +12,10 @@ Add this at the top level of the home YAML and restart the engine.
 history:
   path: data/history/history.sqlite3
   keep: 365d
-  api: false
 ```
+
+If you are upgrading, remove the obsolete `history.api` key from your YAML
+before restarting. Existing recordings need no changes.
 
 The path is relative to the engine's working directory. Use the same working
 directory for the CLI or give an absolute path. `keep` takes whole days and
@@ -22,7 +24,7 @@ restart. Omit the section to stop recording. This leaves an existing file in pla
 
 For the read-only container, mount a writable **directory** for the database
 and its SQLite WAL and shared-memory files. The [Compose override](../compose.history.yaml)
-uses `./local/history` on the host and `/app/data/history` inside the containers.
+uses `./local/history` on the host and `/app/data/history` inside the engine container.
 For example, on a Raspberry Pi with the [hardware setup](raspberry-pi.md):
 
 ```sh
@@ -56,8 +58,8 @@ reported values and timing. A later timer or retry can have its own ID.
 A snapshot shows last known room, sensor and lamp values as of the given time.
 Missing values are unknown. Partial lamp and sensor updates leave other fields
 alone. Check observation times and `last_gap` before assuming a value was current.
-The snapshot contains no geometry. Join by configured room ID and the device
-alias within that room. Renames create new keys.
+Snapshots use the configured room ID and the device alias within that room.
+Renames create new keys.
 
 The report groups successful timer shutoffs by room and local ISO week.
 A first fresh positive motion or presence report within the window counts as
@@ -108,17 +110,3 @@ commands and 200 Hue echoes, the closed database held 3,507 events in about
 1.58 MB including indexes. This measures file size. SD card write traffic also
 includes the write-ahead log and checkpoints.
 Actual sizes depend on sensor frequency and payloads.
-
-## Connection to the live home API
-
-To let screens read summaries, set `api: true` under `history` and restart the
-engine and the [API server](api.md#read-history). This is a separate opt-in
-because the API has no sign-in. Every connected screen can then read historical
-activity. Limit access to a trusted network. With Compose, use the override
-above with the `api` profile. Both services need the same path. The API opens
-SQLite in read-only mode. The shared directory allows SQLite to manage WAL
-sidecar files separately from the API's floor plan.
-
-The CLI and API share [the same queries](../engine/src/circadia/history.py). The engine
-captures inputs before the live view combines changes. A repeated motion
-reading can reset the timer even when the displayed state stays the same.

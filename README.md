@@ -4,9 +4,8 @@
 
 Circadia is a small Python service for your home network. It reads Zigbee motion and presence sensors through [Zigbee2MQTT](https://www.zigbee2mqtt.io/), with [z2mify](https://github.com/mathisarends/z2mify), and controls Philips Hue lights. When you enter a room that isn't bright enough, it turns on the scene scheduled for that time of day. When you leave, it turns the lights off.
 
-The [engine](engine/) runs from YAML on its own. Add the [server](server/) for
-the [live API](docs/api.md) or use the [frontend](frontend/) to preview a day
-without hardware.
+The [engine](engine/) reads a YAML file describing your home. You can try your lighting
+rules offline with the CLI before connecting any hardware.
 
 ## How it works
 
@@ -51,35 +50,7 @@ uv run --locked --package ambient-light-engine --no-dev circadia replay examples
 
 This replays a hallway visit with simulated lights and a virtual clock. The light turns on when someone enters at 1 s, stays on when they move again at 12 s, and turns off 30 seconds later. Use `--start` to run it at another time of day, or [write your own recording](docs/replay.md).
 
-## Preview a day at home
-
-Open the **light simulator** at [localhost:8765](http://localhost:8765) after starting the optional dashboard.
-It runs on its own, without a broker, credentials or hardware.
-
-```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/mathisarends/circadia-dashboard
-```
-
-From a checkout, use `docker compose up -d --build dashboard` instead.
-
-Drag the time slider, press play or select a change in **Tagesplan**. Each instant
-compares a fresh visit in every room. Daylight is an independent input. Try 90 lx at
-21:30 with the [four-room example](config/preview/circadia.yaml). Only the living room and
-kitchen should light up. Select a room to see why. The images illustrate the mood,
-while the values show the simulated lighting commands. No commands reach real lamps.
-
-Set `CIRCADIA_CONFIG_DIR` in `.env` to the folder with your own `circadia.yaml`. The
-dashboard and engine then use the same file. Without it, the dashboard uses the
-four-room example and the engine `config/circadia.yaml`. After editing the file,
-run `docker compose up -d --force-recreate dashboard` to reload it. To include
-the dashboard when starting the other services, use `docker compose --profile dashboard up -d --build`.
-The dashboard binds to loopback by default and has no authentication.
-
-The simulation uses the first motion detector by address, or a presence sensor
-if the room has no motion detector. Visits start with the lights off. For timeouts,
-overrides and sequences across a visit, use [replay](docs/replay.md).
-
-### From the command line
+## Simulate a visit
 
 [The ambient example](config/ambient.yaml) has a different light for each lamp, local sunset and a movie mode. These commands work offline:
 
@@ -90,6 +61,9 @@ uv run circadia --config config/ambient.yaml simulate wohnzimmer --motion --at 2
 uv run circadia --config config/ambient.yaml simulate wohnzimmer --presence --at 20:30 --mode movie --json
 uv run circadia --config config/ambient.yaml simulate flur --motion --at 23:30 --lux 4
 ```
+
+Each simulation starts with the lights off. Use `--motion` or `--presence` to choose the
+sensor type. For timeouts, overrides and sequences across a visit, use [replay](docs/replay.md).
 
 The [switch replay](docs/replay.md#try-both-kinds-of-switch) demonstrates a manual Hue off, a wall switch cutting power and a second visit after the night phase begins.
 
@@ -180,8 +154,8 @@ covered in the [configuration guide](docs/configuration.md).
 
 ## Run it
 
-Every [release](https://github.com/mathisarends/circadia/releases) comes with Docker images
-for PCs and the Raspberry Pi. To run one without cloning this repository,
+Every [release](https://github.com/mathisarends/circadia/releases) includes an engine image
+for PCs and the Raspberry Pi. To run it without cloning this repository,
 [follow the Docker guide](docs/docker.md). `circadia --version` shows what you run.
 
 The commands below use a checkout.
@@ -197,7 +171,7 @@ uv run --env-file .env circadia --config local/home/circadia.yaml run --simulate
 
 To control real lights, also set `HUE_BRIDGE_IP` and `HUE_APP_KEY` and drop `--simulate-lights`.
 
-With the broker available, run `uv run --env-file .env circadia discover --hue` to list hardware and `uv run --env-file .env circadia --config local/home/circadia.yaml explain hallway` to inspect a running room. Both support `--json`. For a full setup with Docker Compose, follow the [Raspberry Pi guide](docs/raspberry-pi.md). To read room states or send requests from another client, see the [MQTT reference](docs/mqtt.md). To follow the home live on several screens, start the [live API](docs/api.md).
+With the broker available, run `uv run --env-file .env circadia discover --hue` to list hardware and `uv run --env-file .env circadia --config local/home/circadia.yaml explain hallway` to inspect a running room. Both support `--json`. For a full setup with Docker Compose, follow the [Raspberry Pi guide](docs/raspberry-pi.md). To read room states or send requests from another client, see the [MQTT reference](docs/mqtt.md).
 
 > [!NOTE]
 > Manual-change detection and response times still need to be verified on physical lights.

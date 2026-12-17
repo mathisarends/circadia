@@ -14,12 +14,8 @@ uv sync --locked
 
 ## Where things live
 
-The uv workspace has two packages. The engine runs independently with a YAML
-file. Installing the server adds the `api` command through the Python entry point
-group `circadia.commands`. The server depends on the engine for configuration,
-simulation and device protocols. Live room requests go over MQTT.
-
-Run these from the repository root to use the engine on its own.
+The [engine](engine/) contains the lighting rules and the Circadia CLI.
+Run these commands from the repository root to try it without hardware.
 
 ```sh
 uv run --locked --package ambient-light-engine --no-dev circadia check
@@ -38,7 +34,6 @@ uv run --locked --package ambient-light-engine --no-dev circadia replay examples
 | [offline.py](engine/src/circadia/adapters/offline.py) | Stand-ins for running without hardware |
 | [wiring.py](engine/src/circadia/wiring.py) | Dependency injection with Dishka |
 | [runtime.py](engine/src/circadia/runtime.py), [replay.py](engine/src/circadia/replay.py) | Live service and offline replay |
-| [app.py](server/src/server/app.py), [application](server/src/server/application), [presentation](server/src/server/presentation) | The [live API](docs/api.md) for the floor plan and other screens |
 
 The Zigbee adapter follows the configured sensors through z2mify on a connection of its own. Live operation and replay use `StateReported.reading()` for the values in each message and `contains()` to distinguish invalid readings from missing ones. A repeated movement restarts the countdown. A message with only a light level leaves the countdown alone. Retained readings are skipped.
 
@@ -62,30 +57,6 @@ tests compare it with the models.
 uv run circadia schema > config/circadia.schema.json
 ```
 
-## Frontend
-
-The single frontend lives in [frontend](frontend/). Its [api](frontend/api/)
-workspace contains the generated TypeScript client. Change the server and
-regenerate the [contracts](contracts/) and client together.
-
-
-The standalone simulator uses React, TypeScript, Vite and FastAPI Canon
-that calls the same offline simulation as the CLI. From the project root using Node 24,
-run the following commands.
-
-```sh
-npm --prefix frontend ci
-npm --prefix frontend test
-npm --prefix frontend run build
-uv run --locked circadia-server --config config/preview/circadia.yaml
-```
-
-Open [localhost:8765](http://localhost:8765) for the built app. For live frontend
-changes, keep the Python service running and use `npm --prefix frontend run dev`
-in another terminal. Vite proxies `/api` to the local service. The production
-image serves the built files and API together. Check the image with
-`docker compose build dashboard`.
-
 ## Checks
 
 Add tests for behavior changes and run everything before opening a pull request:
@@ -96,16 +67,14 @@ uv run --locked ruff check .
 uv run --locked smelt check --fail-on warning
 uv run --locked ty check
 uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
-uv run --locked --directory server pylint --rcfile ../pyproject.toml src/server
-uv run --locked pytest --cov=engine/src/circadia --cov=server/src/server --cov-report=term-missing
-uv run --locked fastapi-canon generate --check --diff
+uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
 uv build --all-packages
 ```
 
-Run Pylint from each package directory so it identifies local imports consistently
-regardless of the checkout folder's name. Both packages use the root configuration.
+Run Pylint from the engine directory so it identifies local imports consistently
+regardless of the checkout folder's name.
 
-CI runs these checks and builds the container images. After changing the API, regenerate its client with `uv run --locked fastapi-canon generate`. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
+CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
 [smelt.yml](smelt.yml) defines the layer boundaries and code rules. Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 
@@ -115,11 +84,10 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 
 ## Release
 
-The engine and the server share one version. Raise it in a pull request, here to 0.2.0:
+Bump the engine version in a pull request. This example uses 0.2.0.
 
 ```sh
 uv version --package ambient-light-engine 0.2.0
-uv version --package circadia-server 0.2.0
 ```
 
 Once it is merged, tag that commit on `main`:
@@ -131,10 +99,10 @@ git push origin v0.2.0
 ```
 
 The [release workflow](.github/workflows/release.yml) compares the tag with the version, runs
-the checks, publishes the [images](docs/docker.md) for `amd64` and `arm64` and creates the
+the checks, publishes the [engine image](docs/docker.md) for `amd64` and `arm64` and creates the
 GitHub release with notes from the merged pull requests. A pull request that changes the
-Dockerfile or `uv.lock` builds the same images without publishing them.
+Dockerfile or `uv.lock` builds the same image without publishing it.
 
 GHCR creates each new package as private. The first release therefore stops before the
-GitHub release and links to the settings of each package. Make them public and re-run the
+GitHub release and links to the package settings. Make the package public and re-run the
 failed job.

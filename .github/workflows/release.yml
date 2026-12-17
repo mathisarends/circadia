@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.2.0 runs the checks, publishes the images to GHCR and creates the
+# Pushing a tag such as v0.2.0 runs the checks, publishes the engine image to GHCR and creates the
 # GitHub release. Pull requests that touch the image build try it without publishing.
 name: Release
 
@@ -30,15 +30,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.9.2"
-      - name: Compare the package versions with the tag
+      - name: Compare the engine version with the tag
         shell: bash
         run: |
           engine="$(uv version --package ambient-light-engine --short)"
-          server="$(uv version --package circadia-server --short)"
-          if [[ "$engine" != "$server" ]]; then
-            echo "::error::The engine has version $engine, the server $server. Give both the same one."
-            exit 1
-          fi
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then
             exit 0
           fi
@@ -56,7 +51,7 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/ci.yml
 
-  images:
+  image:
     needs: [version, checks]
     # Pull requests skip the checks here because the CI workflow already runs them.
     if: >-
@@ -67,9 +62,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        target: [engine, api, dashboard]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,7 +73,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}-${{ matrix.target }}
+          images: ghcr.io/${{ github.repository }}-engine
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -89,7 +81,6 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          target: ${{ matrix.target }}
           platforms: linux/arm64
           load: true
           tags: circadia-test
@@ -107,36 +98,31 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.ref_type == 'tag' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
   github-release:
-    needs: images
+    needs: image
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     env:
-      IMAGE: ghcr.io/${{ github.repository }}
+      IMAGE: ghcr.io/${{ github.repository }}-engine
     steps:
       # GHCR creates every new package as private, even for a public repository.
-      - name: Check that anyone can pull the images
+      - name: Check that anyone can pull the engine image
         shell: bash
         run: |
-          private=0
-          for target in engine api dashboard; do
-            if ! docker manifest inspect "$IMAGE-$target:${GITHUB_REF_NAME#v}" > /dev/null; then
-              package="${GITHUB_REPOSITORY#*/}-$target"
-              settings="https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/$package/settings"
-              echo "::error::Make $package public at $settings, then re-run this job."
-              private=1
-            fi
-          done
-          exit "$private"
+          if ! docker manifest inspect "$IMAGE:${GITHUB_REF_NAME#v}" > /dev/null; then
+            package="${GITHUB_REPOSITORY#*/}-engine"
+            settings="https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/$package/settings"
+            echo "::error::Make $package public at $settings, then re-run this job."
+            exit 1
+          fi
       - name: Create the GitHub release
         shell: bash
         env:
@@ -145,11 +131,9 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           {
-            echo "Images for \`linux/amd64\` and \`linux/arm64\`, see [how to run or update them]($GUIDE):"
+            echo "Engine image for \`linux/amd64\` and \`linux/arm64\`, see [how to run or update it]($GUIDE):"
             echo
-            for target in engine api dashboard; do
-              echo "- \`$IMAGE-$target:$version\`"
-            done
+            echo "\`$IMAGE:$version\`"
           } > notes.md
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --generate-notes --notes-file notes.md

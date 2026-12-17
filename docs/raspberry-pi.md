@@ -32,7 +32,7 @@ In `.env`, set `MQTT_PASSWORD` to the `circadia` password and `ZIGBEE_MQTT_PASSW
 
 ## 3. Start with simulated lights
 
-This runs the images of the newest [release](https://github.com/mathisarends/circadia/releases).
+This runs the engine image from the latest [release](https://github.com/mathisarends/circadia/releases).
 Set `CIRCADIA_VERSION` in `.env`, for example to `0.2.0`, to stay on one version.
 
 ```sh

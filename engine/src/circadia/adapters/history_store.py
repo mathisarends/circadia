@@ -59,7 +59,7 @@ class EventNotFound(ValueError):
 
 
 class EventStore:
-    """One writer, independent readers. The live feed never supplies database IDs."""
+    """One writer, independent readers. SQLite assigns event IDs."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -129,13 +129,9 @@ class EventStore:
         room: str | None,
         *,
         kinds: tuple[str, ...] = (),
-        after_id: int | None = None,
     ) -> Iterator[RecordedEvent]:
         clauses = []
         params = []
-        if after_id is not None:
-            clauses.append("(at, id) > (SELECT at, id FROM events WHERE id=?)")
-            params.append(after_id)
         if start is not None:
             clauses.append("at >= ?")
             params.append(_stamp(start))

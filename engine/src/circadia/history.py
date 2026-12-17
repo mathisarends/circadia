@@ -1,4 +1,4 @@
-"""Read the same recorded facts from the CLI or a local API."""
+"""Query the local event history."""
 
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
@@ -31,7 +31,7 @@ class Snapshot(TypedDict):
 
 
 class History:
-    """Blocking, local operations. An async server should run reads on a worker thread."""
+    """Read and manage the history of the configured home."""
 
     def __init__(self, config: Config) -> None:
         settings = config.home.history
@@ -45,11 +45,9 @@ class History:
         start: datetime | None = None,
         end: datetime | None = None,
         room: str | None = None,
-        *,
-        after_id: int | None = None,
     ) -> Iterator[RecordedEvent]:
         _check_interval(start, end)
-        return self._store.read(start, end, room, after_id=after_id)
+        return self._store.read(start, end, room)
 
     def explain(self, event_id: int) -> list[RecordedEvent]:
         """Return the input, decision and feedback sharing a cause in the same room."""

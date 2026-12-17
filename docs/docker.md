@@ -1,14 +1,8 @@
 # Run a release with Docker
 
-Every [release](https://github.com/mathisarends/circadia/releases) comes with images for
-`linux/amd64` and `linux/arm64`, which covers a Raspberry Pi with a 64-bit system. You need
-Docker, but neither the repository nor Python.
-
-| Image | Contains |
-| --- | --- |
-| `ghcr.io/mathisarends/circadia-engine` | The service that controls your lights |
-| `ghcr.io/mathisarends/circadia-api` | The [live API](api.md) for phones and screens |
-| `ghcr.io/mathisarends/circadia-dashboard` | The light simulator, with an example home |
+Each [release](https://github.com/mathisarends/circadia/releases) publishes
+`ghcr.io/mathisarends/circadia-engine` for `linux/amd64` and `linux/arm64`.
+You can run it on a 64-bit Raspberry Pi with only Docker installed.
 
 A tag such as `0.2.0` always stays the same release. `0.2` follows its fixes and `latest`
 the newest release. For the lights in your home, name the full version, so that an update
@@ -84,7 +78,7 @@ If something is wrong, put the previous version back and run `docker compose up 
 
 ## With a checkout of the repository
 
-The [Compose files](../compose.yaml) in the repository use the same images. Set
+The [Compose files](../compose.yaml) in the repository use the same engine image. Set
 `CIRCADIA_VERSION` in `.env` to choose the release. To run your own changes instead, add
 `--build`:
 

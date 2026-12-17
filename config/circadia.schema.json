@@ -835,12 +835,6 @@
           "title": "Path",
           "type": "string"
         },
-        "api": {
-          "default": false,
-          "description": "Allow screens to read event summaries.",
-          "title": "Api",
-          "type": "boolean"
-        },
         "keep": {
           "default": "365d",
           "description": "Whole days to keep.",
