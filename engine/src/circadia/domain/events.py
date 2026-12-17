@@ -125,13 +125,3 @@ type Event = (
     | ContextEvent
     | TickEvent
 )
-
-
-# What a person can ask of a room, through Circadia's MQTT interface.
-type RoomRequest = (
-    OffRequestedEvent
-    | SceneRequestedEvent
-    | PauseAutomaticScenesEvent
-    | ResumeAutomaticScenesEvent
-    | ModeEvent
-)

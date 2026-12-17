@@ -1,4 +1,4 @@
-"""Room and lamp reports shared by history and the live view."""
+"""Room and lamp reports for local history."""
 
 from dataclasses import dataclass
 from datetime import datetime

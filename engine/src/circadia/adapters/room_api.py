@@ -17,7 +17,6 @@ from circadia.domain import (
     PauseAutomaticScenesEvent,
     Policy,
     ResumeAutomaticScenesEvent,
-    RoomRequest,
     SceneRequestedEvent,
     State,
     reason,
@@ -117,24 +116,6 @@ class RequestDecoder:
         if request.action is _IntentAction.PAUSE_AUTOMATIC_SCENES:
             return [(room, PauseAutomaticScenesEvent())]
         return [(room, ResumeAutomaticScenesEvent())]
-
-
-def intent_payload(request: RoomRequest, *, correlation_id: str | None = None) -> bytes:
-    """Write a request the way RequestDecoder reads it."""
-    match request:
-        case SceneRequestedEvent(scene=scene):
-            intent = _IntentRequest(action=_IntentAction.SCENE, scene=scene)
-        case ModeEvent(mode=mode):
-            intent = _IntentRequest(action=_IntentAction.MODE, mode=mode)
-        case OffRequestedEvent():
-            intent = _IntentRequest(action=_IntentAction.OFF)
-        case PauseAutomaticScenesEvent():
-            intent = _IntentRequest(action=_IntentAction.PAUSE_AUTOMATIC_SCENES)
-        case ResumeAutomaticScenesEvent():
-            intent = _IntentRequest(action=_IntentAction.RESUME_AUTOMATIC_SCENES)
-    if correlation_id is not None:
-        intent.correlation_id = correlation_id
-    return intent.model_dump_json(exclude_unset=True).encode()
 
 
 def state_payload(

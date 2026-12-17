@@ -17,7 +17,7 @@ def problems(text: str) -> list[str]:
     return [str(problem) for problem in error.value.problems]
 
 
-@pytest.mark.parametrize("name", ["circadia", "ambient", "zones", "adaptive", "preview/circadia"])
+@pytest.mark.parametrize("name", ["circadia", "ambient", "zones", "adaptive"])
 def test_bundled_configurations_automate_every_room(name: str) -> None:
     config = load(Path("config") / f"{name}.yaml")
     assert config.rooms.keys() == config.home.rooms.keys()

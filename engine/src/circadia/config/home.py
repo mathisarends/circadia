@@ -137,9 +137,6 @@ class _History(Model):
     """Local event history. Omit history to leave recording disabled."""
 
     path: str = Field(min_length=1, pattern=r"\S", description="SQLite file on a writable volume.")
-    api: bool = Field(
-        default=False, strict=True, description="Allow screens to read event summaries."
-    )
     keep: str = Field(
         default="365d", pattern=r"^[1-9][0-9]{0,4}d$", description="Whole days to keep."
     )

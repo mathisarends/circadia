@@ -7,7 +7,6 @@ project:
 architecture:
   members:
     engine: {may_depend_on: []}
-    server: {may_depend_on: [engine]}
 
 style:
   str_enum_values: explicit

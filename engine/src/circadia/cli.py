@@ -5,7 +5,7 @@ import sys
 from collections.abc import Coroutine, Iterable, Mapping
 from dataclasses import replace
 from datetime import date, datetime, time
-from importlib.metadata import entry_points, version
+from importlib.metadata import version
 from math import isfinite
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -93,8 +93,6 @@ def _parser() -> argparse.ArgumentParser:
             "replay", help="play a trace offline with a virtual clock and simulated lights"
         )
     )
-    for command in entry_points(group="circadia.commands"):
-        command.load()(commands.add_parser)
     live = commands.add_parser("run", help="run the service against a real MQTT broker")
     live.add_argument(
         "--simulate-lights",
@@ -113,8 +111,6 @@ def _run_command(args: argparse.Namespace) -> None:
         _init(args)
     elif args.command == "sync":
         _sync(args)
-    elif hasattr(args, "handler"):
-        args.handler(args)
     elif args.command == "calibrate":
         report = _run(
             calibrate(
