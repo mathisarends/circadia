@@ -1,35 +1,6 @@
 {
   "components": {
     "schemas": {
-      "Change": {
-        "discriminator": {
-          "mapping": {
-            "floorplan": "#/components/schemas/FloorplanChanged",
-            "floorplan_removed": "#/components/schemas/FloorplanRemoved",
-            "lamp": "#/components/schemas/LampChanged",
-            "room": "#/components/schemas/RoomChanged",
-            "sensor": "#/components/schemas/SensorChanged"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/LampChanged"
-          },
-          {
-            "$ref": "#/components/schemas/SensorChanged"
-          },
-          {
-            "$ref": "#/components/schemas/RoomChanged"
-          },
-          {
-            "$ref": "#/components/schemas/FloorplanChanged"
-          },
-          {
-            "$ref": "#/components/schemas/FloorplanRemoved"
-          }
-        ]
-      },
       "EventNotFoundProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -1123,30 +1094,6 @@
         "title": "HistoryUnavailableProblem",
         "type": "object",
         "x-canon-problem": true
-      },
-      "HomeChangedNotification": {
-        "additionalProperties": false,
-        "description": "Send every change with the next number. After a gap, read a new snapshot.",
-        "properties": {
-          "jsonrpc": {
-            "const": "2.0",
-            "type": "string"
-          },
-          "method": {
-            "const": "home.changed",
-            "type": "string"
-          },
-          "params": {
-            "$ref": "#/components/schemas/Change"
-          }
-        },
-        "required": [
-          "jsonrpc",
-          "method",
-          "params"
-        ],
-        "title": "HomeChangedNotification",
-        "type": "object"
       },
       "HomeSnapshotRequest": {
         "additionalProperties": false,
@@ -3861,66 +3808,8 @@
     "params": {},
     "result": null
   },
-  "x-rpc-notification-types": [
-    {
-      "name": "lamp",
-      "payload": {
-        "$ref": "#/components/schemas/LampChanged"
-      }
-    },
-    {
-      "name": "sensor",
-      "payload": {
-        "$ref": "#/components/schemas/SensorChanged"
-      }
-    },
-    {
-      "name": "room",
-      "payload": {
-        "$ref": "#/components/schemas/RoomChanged"
-      }
-    },
-    {
-      "name": "floorplan",
-      "payload": {
-        "$ref": "#/components/schemas/FloorplanChanged"
-      }
-    },
-    {
-      "name": "floorplan_removed",
-      "payload": {
-        "$ref": "#/components/schemas/FloorplanRemoved"
-      }
-    }
-  ],
-  "x-rpc-notifications": [
-    {
-      "message": {
-        "$ref": "#/components/schemas/HomeChangedNotification"
-      },
-      "name": "home.changed",
-      "payload": {
-        "$ref": "#/components/schemas/Change"
-      },
-      "servers": [
-        {
-          "name": "rpc_api_session",
-          "url": "{baseUrl}/api/session",
-          "variables": {
-            "baseUrl": {
-              "default": "{baseUrl}"
-            }
-          },
-          "x-rpckit-transport": {
-            "frameType": "text",
-            "messageEncoding": "json",
-            "type": "websocket"
-          }
-        }
-      ],
-      "summary": "Send every change with the next number. After a gap, read a new snapshot."
-    }
-  ],
+  "x-rpc-notification-types": [],
+  "x-rpc-notifications": [],
   "x-rpc-protocol-version": 1,
   "x-rpc-request-cancellation": {
     "error": {
@@ -3956,5 +3845,66 @@
     "member": "meta",
     "version": 1
   },
-  "x-rpc-streams": []
+  "x-rpc-streams": [
+    {
+      "cancel": "home.changed.cancel",
+      "direction": "server-to-client",
+      "encoding": "json",
+      "id": "streamId",
+      "name": "home.changed",
+      "open": "home.changed.open",
+      "overflow": "error",
+      "params": null,
+      "payload": {
+        "discriminator": {
+          "mapping": {
+            "floorplan": "#/components/schemas/FloorplanChanged",
+            "floorplan_removed": "#/components/schemas/FloorplanRemoved",
+            "lamp": "#/components/schemas/LampChanged",
+            "room": "#/components/schemas/RoomChanged",
+            "sensor": "#/components/schemas/SensorChanged"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LampChanged"
+          },
+          {
+            "$ref": "#/components/schemas/SensorChanged"
+          },
+          {
+            "$ref": "#/components/schemas/RoomChanged"
+          },
+          {
+            "$ref": "#/components/schemas/FloorplanChanged"
+          },
+          {
+            "$ref": "#/components/schemas/FloorplanRemoved"
+          }
+        ]
+      },
+      "reconnect": {
+        "default": "fail",
+        "optIn": "restart"
+      },
+      "servers": [
+        {
+          "name": "rpc_api_session",
+          "url": "{baseUrl}/api/session",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-rpckit-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Send every change with the next number. After a gap, read a new snapshot."
+    }
+  ]
 }

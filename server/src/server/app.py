@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_canon import APIRouter, Composition, ErrorOptions, Feature
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 from server.features.simulation.feature import feature as simulation
 from server.features.simulation.presentation.errors import invalid_scenario
@@ -21,7 +21,7 @@ SESSION_PATH = "/api/session"
 def create_app(options: ApiOptions | None = None) -> FastAPI:
     """Build the app. Nothing is read or connected until it starts."""
     options = options if options is not None else ApiOptions()
-    session = RpcChannel()
+    session = WebSocketChannel()
     for channel in (
         home.channel,
         floorplan.channel,

@@ -1,8 +1,6 @@
 import { Resource } from "../context.js";
 import type * as M from "../models.js";
-import type { RpcClient } from "../runtime/rpc/client.js";
-import { observe } from "../runtime/observe.js";
-import type { RpcRequestOptions } from "../runtime/rpc/core.js";
+import type { RpcRequestOptions, RpcStream } from "../runtime/rpc/core.js";
 
 export class HomeApi extends Resource {
   /**
@@ -11,12 +9,9 @@ export class HomeApi extends Resource {
    * RPC home.changed
    */
   changed(
-    options?: { signal?: AbortSignal },
-  ): ReturnType<RpcClient["home"]["changed"]> {
-    return observe(
-      () => this.rpc().then((c) => c.home.changed()),
-      this.signal(options?.signal),
-    );
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<RpcStream<M.LampChanged | M.SensorChanged | M.RoomChanged | M.FloorplanChanged | M.FloorplanRemoved>> {
+    return this.rpc().then((c) => c.home.changed(options));
   }
 
   /**

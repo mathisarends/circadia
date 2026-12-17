@@ -7,7 +7,7 @@ as lamp changes and a new room status.
 from typing import Annotated
 
 from fastapi_canon import Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import Field
 
 from circadia.application import correlated
@@ -22,7 +22,7 @@ from server.presentation.errors import (
 type _Correlation = Annotated[str | None, Field(min_length=1, max_length=128)]
 
 # Every request can name an unknown room or find the engine unreachable.
-channel = RpcChannel(namespace="rooms", raises=[ROOM_NOT_FOUND, REQUEST_NOT_DELIVERED])
+channel = WebSocketChannel(namespace="rooms", raises=[ROOM_NOT_FOUND, REQUEST_NOT_DELIVERED])
 
 
 @channel.method(

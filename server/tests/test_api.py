@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -83,6 +84,18 @@ async def running(tmp_path: Path) -> AsyncGenerator[FastAPI]:
         yield api
 
 
+async def follow(rpc: RpcTestClient) -> str:
+    """Open the feed for one screen and return the id of its stream."""
+    opened = await rpc.request("home.changed.open")
+    return opened["streamId"]
+
+
+async def next_change(rpc: RpcTestClient, stream: str) -> dict[str, Any]:
+    method, message = await rpc.next_notification(timeout_seconds=5)
+    assert (method, message["streamId"]) == ("home.changed", stream)
+    return message["payload"]
+
+
 async def rejected(rpc: RpcTestClient, method: str, params: dict[str, object]) -> RpcTestError:
     with pytest.raises(RpcTestError) as caught:
         await rpc.request(method, params)
@@ -120,17 +133,34 @@ async def test_a_screen_starts_from_the_snapshot_of_the_configured_home(tmp_path
 
 async def test_a_floorplan_change_reaches_every_screen(tmp_path: Path) -> None:
     async with running(tmp_path) as api, session(api) as phone, session(api) as laptop:
-        # A screen subscribes first and then reads the snapshot.
+        # A screen opens the feed first and then reads the snapshot.
+        feeds = [(phone, await follow(phone)), (laptop, await follow(laptop))]
         await laptop.request("home.snapshot")
         assert await phone.request("floorplan.put_room", HALLWAY) == HALLWAY_SAVED
-        shown = await laptop.next_notification(timeout_seconds=5)
+        shown = [await next_change(screen, feed) for screen, feed in feeds]
         await phone.request("floorplan.remove_room", {"room": "hallway"})
-        removed = await laptop.next_notification(timeout_seconds=5)
+        removed = [await next_change(screen, feed) for screen, feed in feeds]
         snapshot = await laptop.request("home.snapshot")
 
-    assert shown == ("home.changed", {"type": "floorplan", "seq": 1, "room": HALLWAY_SAVED})
-    assert removed == ("home.changed", {"type": "floorplan_removed", "seq": 2, "room": "hallway"})
+    assert shown == [{"type": "floorplan", "seq": 1, "room": HALLWAY_SAVED}] * 2
+    assert removed == [{"type": "floorplan_removed", "seq": 2, "room": "hallway"}] * 2
     assert (snapshot["seq"], snapshot["floorplan"]) == (2, [])
+
+
+async def test_a_screen_gets_changes_only_while_its_feed_is_open(tmp_path: Path) -> None:
+    async with running(tmp_path) as api, session(api) as rpc:
+        await rpc.request("floorplan.put_room", HALLWAY)
+        first = await follow(rpc)
+        await rpc.request("floorplan.remove_room", {"room": "hallway"})
+        seen = await next_change(rpc, first)
+        await rpc.request("home.changed.cancel", {"streamId": first})
+        await rpc.request("floorplan.put_room", HALLWAY)
+        second = await follow(rpc)
+        await rpc.request("floorplan.remove_room", {"room": "hallway"})
+        resumed = await next_change(rpc, second)
+
+    # The numbers show what the screen missed before and between its feeds.
+    assert (seen["seq"], resumed["seq"]) == (2, 4)
 
 
 async def test_lamps_sensors_and_rooms_reach_every_screen_live(tmp_path: Path) -> None:
@@ -143,17 +173,17 @@ async def test_lamps_sensors_and_rooms_reach_every_screen_live(tmp_path: Path) -
         next_change=ScheduledChange(datetime(2026, 12, 16, 23, tzinfo=BERLIN), "dim"),
     )
     async with running(tmp_path) as api, session(api) as rpc:
+        feed = await follow(rpc)
         await rpc.request("home.snapshot")
         # The live sources report into the one view that every screen follows.
         view = await api.state.dishka_container.get(HomeView)
         view.report_lamp("study", "desk", LampReport(on=True, brightness=60.0, kelvin=2700))
         view.report_sensor("study", SensorReportEvent("chair", active=True, lux=12.0))
         view.report_room("study", occupied)
-        changes = [await rpc.next_notification(timeout_seconds=5) for _ in range(4)]
+        changes = [await next_change(rpc, feed) for _ in range(4)]
         snapshot = await rpc.request("home.snapshot")
 
-    assert [method for method, _ in changes] == ["home.changed"] * 4
-    lamp, sensor, room, unreachable = (change for _, change in changes)
+    lamp, sensor, room, unreachable = changes
     assert lamp == {
         "type": "lamp",
         "seq": 1,
@@ -304,7 +334,7 @@ def test_the_contract_lists_every_method_and_the_feed(tmp_path: Path) -> None:
         "history.explain",
         "history.statistics",
     ]
-    assert [feed["name"] for feed in document["x-rpc-notifications"]] == ["home.changed"]
+    assert [feed["name"] for feed in document["x-rpc-streams"]] == ["home.changed"]
 
 
 class BrokenBroker:

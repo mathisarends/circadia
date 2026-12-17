@@ -7,7 +7,7 @@ from itertools import islice
 from typing import Annotated
 
 from fastapi_canon import Error, Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import AwareDatetime, Field
 
 from circadia.adapters.history_store import EventNotFound, RecordedEvent
@@ -26,7 +26,7 @@ class _InvalidRange(Exception):
     """The end must follow the start."""
 
 
-channel = RpcChannel(
+channel = WebSocketChannel(
     namespace="history",
     raises=[
         Error(

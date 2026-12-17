@@ -15,7 +15,6 @@
     "src/runtime/auth.ts",
     "src/runtime/http-errors.ts",
     "src/runtime/http.ts",
-    "src/runtime/observe.ts",
     "src/runtime/problem.ts",
     "src/runtime/rpc/client.ts",
     "src/runtime/rpc/core.ts",
