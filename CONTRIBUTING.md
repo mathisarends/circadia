@@ -112,3 +112,29 @@ CI runs these checks and builds the container images. After changing the API, re
 Never commit credentials, network keys or private device data. `.env` and `local/` are ignored by Git. Remove private data from recordings before using them as fixtures.
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
+
+## Release
+
+The engine and the server share one version. Raise it in a pull request, here to 0.2.0:
+
+```sh
+uv version --package ambient-light-engine 0.2.0
+uv version --package circadia-server 0.2.0
+```
+
+Once it is merged, tag that commit on `main`:
+
+```sh
+git switch main && git pull
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The [release workflow](.github/workflows/release.yml) compares the tag with the version, runs
+the checks, publishes the [images](docs/docker.md) for `amd64` and `arm64` and creates the
+GitHub release with notes from the merged pull requests. A pull request that changes the
+Dockerfile or `uv.lock` builds the same images without publishing them.
+
+GHCR creates each new package as private. The first release therefore stops before the
+GitHub release and links to the settings of each package. Make them public and re-run the
+failed job.

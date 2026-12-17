@@ -5,7 +5,7 @@ description = "Live API and offline dashboard for Circadia"
 requires-python = ">=3.13,<3.14"
 license = "MIT"
 dependencies = [
-    "ambient-light-engine==0.1.0",
+    "ambient-light-engine",
     "aiomqtt>=2.4,<3",
     "dishka>=1.6,<2",
     "fastapi>=0.165,<1",

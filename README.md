@@ -57,8 +57,10 @@ Open the **light simulator** at [localhost:8765](http://localhost:8765) after st
 It runs on its own, without a broker, credentials or hardware.
 
 ```sh
-docker compose up -d --build dashboard
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/mathisarends/circadia-dashboard
 ```
+
+From a checkout, use `docker compose up -d --build dashboard` instead.
 
 Drag the time slider, press play or select a change in **Tagesplan**. Each instant
 compares a fresh visit in every room. Daylight is an independent input. Try 90 lx at
@@ -177,6 +179,12 @@ applies to a room. Scenes per lamp, Hue scenes, modes and rules for parts of a r
 covered in the [configuration guide](docs/configuration.md).
 
 ## Run it
+
+Every [release](https://github.com/mathisarends/circadia/releases) comes with Docker images
+for PCs and the Raspberry Pi. To run one without cloning this repository,
+[follow the Docker guide](docs/docker.md). `circadia --version` shows what you run.
+
+The commands below use a checkout.
 
 To keep a local event timeline, count quick returns after lights-out or replay a day
 from your home, enable [event history](docs/history.md). Recording is off by default.

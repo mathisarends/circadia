@@ -15,6 +15,7 @@ server/**
 !config/circadia.schema.json
 !config/circadia.yaml
 !config/ambient.yaml
+!config/preview/circadia.yaml
 !frontend/
 frontend/**
 !frontend/*.html

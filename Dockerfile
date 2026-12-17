@@ -14,7 +14,8 @@ FROM build AS server-build
 COPY server/src/server server/src/server
 RUN uv sync --locked --package circadia-server --no-dev --no-editable
 
-FROM node:24-slim AS frontend
+# The built files are the same on every architecture, so skip emulation here.
+FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
 WORKDIR /frontend
 COPY frontend/package*.json ./
 COPY frontend/api/package.json api/
@@ -24,12 +25,13 @@ RUN npm run build
 
 FROM python:3.13-slim AS runtime
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
 USER 10001:10001
 
 FROM runtime AS dashboard
 COPY --from=server-build /app/.venv /app/.venv
 COPY --from=frontend /frontend/dist frontend/dist
+COPY config/preview/circadia.yaml config/preview/
 ENTRYPOINT ["/app/.venv/bin/circadia-server", "--host", "0.0.0.0"]
 
 FROM runtime AS api

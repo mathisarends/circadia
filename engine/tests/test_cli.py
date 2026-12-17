@@ -1,5 +1,6 @@
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,17 @@ def test_check_lists_the_rooms(
     monkeypatch.setattr(sys, "argv", ["circadia", "check"])
     main()
     assert capsys.readouterr().out == "Valid configuration for hallway, study, kitchen\n"
+
+
+def test_version_names_the_release(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = Path("engine/pyproject.toml").read_text(encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["circadia", "--version"])
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 0
+    assert capsys.readouterr().out == f"circadia {tomllib.loads(text)['project']['version']}\n"
 
 
 def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
