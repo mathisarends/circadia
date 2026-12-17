@@ -1,4 +1,3 @@
-export type Change = LampChanged | SensorChanged | RoomChanged | FloorplanChanged | FloorplanRemoved;
 export type EventNotFoundProblem = {
   code: "event_not_found";
   detail?: string;
@@ -122,11 +121,6 @@ export type HistoryUnavailableProblem = {
   [key: string]: unknown;
 };
 export type HistoryUnavailableProblemEmbedded = globalThis.Pick<HistoryUnavailableProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
-export type HomeChangedNotification = {
-  jsonrpc: "2.0";
-  method: "home.changed";
-  params: Change;
-};
 export type InternalServerProblem = {
   code: "internal_server_error";
   detail?: string;

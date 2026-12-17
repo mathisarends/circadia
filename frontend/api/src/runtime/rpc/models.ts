@@ -21,7 +21,6 @@ export type HistorySnapshot = import("../../models.js").HistorySnapshot;
 export type HistorySnapshotParams = import("../../models.js").HistorySnapshotParams;
 export type HistoryStatisticsParams = import("../../models.js").HistoryStatisticsParams;
 export type HistoryUnavailableProblemEmbedded = import("../../models.js").HistoryUnavailableProblemEmbedded;
-export type HomeChangedNotification = import("../../models.js").HomeChangedNotification;
 export type InvalidHistoryRangeProblemEmbedded = import("../../models.js").InvalidHistoryRangeProblemEmbedded;
 export type LampChanged = import("../../models.js").LampChanged;
 export type LampPreview = import("../../models.js").LampPreview;
@@ -51,18 +50,9 @@ export type SensorView = import("../../models.js").SensorView;
 export type Simulation = import("../../models.js").Simulation;
 export type Snapshot = import("../../models.js").Snapshot;
 export type WeeklyStatistics = import("../../models.js").WeeklyStatistics;
-export type Change = import("../../models.js").Change;
 export type Name = import("../../models.js").Name;
 export type Number = import("../../models.js").Number;
 export type PlacedDevice = import("../../models.js").PlacedDevice;
 export type Correlation = import("../../models.js").Correlation;
 export type Id = import("../../models.js").Id;
-export const ChangeType = {
-  FLOORPLAN: "floorplan",
-  FLOORPLAN_REMOVED: "floorplan_removed",
-  LAMP: "lamp",
-  ROOM: "room",
-  SENSOR: "sensor",
-} as const;
 
-export type ChangeType = (typeof ChangeType)[keyof typeof ChangeType];

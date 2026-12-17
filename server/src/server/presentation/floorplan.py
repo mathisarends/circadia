@@ -1,13 +1,13 @@
 """Arrange the floor plan. Every screen sees each saved change in the feed."""
 
 from fastapi_canon import Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 from server.application.home_control import FloorplanEditor
 from server.presentation import contracts, mapping
 from server.presentation.errors import FLOORPLAN_REJECTED
 
-channel = RpcChannel(namespace="floorplan")
+channel = WebSocketChannel(namespace="floorplan")
 
 
 @channel.method(

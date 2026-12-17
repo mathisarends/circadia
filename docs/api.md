@@ -38,18 +38,26 @@ state of Hue and MQTT.
 
 ## Follow the home
 
-All screens share one feed, `home.changed`. Every change carries the next number
-`seq`, without gaps. `home.snapshot` returns everything at once with the number
-of the last change it includes.
+Every screen opens the stream `home.changed` and receives the same changes. Each
+change carries the next number `seq`, without gaps. `home.snapshot` returns
+everything at once with the number of the last change it includes.
 
-1. Connect and subscribe to `home.changed`.
+1. Connect and open `home.changed`.
 2. Read `home.snapshot`.
 3. Skip changes whose `seq` is not greater than the snapshot's.
-4. Apply every following change. If a number is missing, or the socket reconnects,
-   go back to step 2.
+4. Apply every following change. If a number is missing, go back to step 2. If the
+   stream ends or the socket reconnects, go back to step 1.
 
-A screen misses changes when it falls more than 1024 changes behind or while it
-reconnects. The gap in the numbers tells it to read a new snapshot.
+A screen that falls more than 1024 changes behind misses some. The gap in the
+numbers tells it to read a new snapshot. The server closes a connection that
+accepts nothing for 10 seconds.
+
+The server sends no changes until a screen opens the stream. Open it once per
+session and share the changes between the views. Clients that do not use the
+[generated package](#clients) call `home.changed.open` without params and get a
+`streamId`. Each change arrives as a `home.changed` notification with this
+`streamId` and the change as `payload`. `home.changed.cancel` with the `streamId`
+ends the stream and keeps the connection.
 
 | Change `type` | Carries |
 | --- | --- |
@@ -152,10 +160,17 @@ server with [fastapi-canon](https://github.com/mathisarends/fastapi-canon):
 import { createClient } from "@circadia/api";
 
 const api = createClient({ baseUrl: location.origin });
-for await (const change of api.home.changed()) {
-  console.log(change.seq, change.type);
+await using changes = await api.home.changed();
+const home = await api.home.snapshot();
+for await (const change of changes) {
+  if (change.seq > home.seq) console.log(change.seq, change.type);
 }
 ```
+
+The stream is open once `api.home.changed()` resolves, so the snapshot read after it
+misses nothing. Leaving the scope closes the stream. The loop throws when the
+connection drops or when more than 100 changes wait for the screen. Then open the
+stream and read the snapshot again.
 
 After changing a method or contract, regenerate the client and the contracts in
 [contracts](../contracts) and commit them together. CI fails when they drift.

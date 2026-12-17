@@ -4,9 +4,10 @@
 
 import { defineNotification, defineRoute } from "./core.js";
 import type {
-  Change,
   EventPage,
+  FloorplanChanged,
   FloorplanRemoveRoomParams,
+  FloorplanRemoved,
   FloorplanReplaceParams,
   FloorplanRoom,
   HistoryEvent,
@@ -15,12 +16,15 @@ import type {
   HistorySnapshot,
   HistorySnapshotParams,
   HistoryStatisticsParams,
+  LampChanged,
   PreviewSimulateParams,
+  RoomChanged,
   RoomsApplySceneParams,
   RoomsPauseParams,
   RoomsResumeParams,
   RoomsSetModeParams,
   RoomsTurnOffParams,
+  SensorChanged,
   Simulation,
   Snapshot,
   WeeklyStatistics,
@@ -86,7 +90,7 @@ export const routes = {
 } as const;
 
 export const notifications = {
-  homeChanged: defineNotification<Change>({
+  homeChanged: defineNotification<LampChanged | SensorChanged | RoomChanged | FloorplanChanged | FloorplanRemoved>({
     method: "home.changed",
     server: "rpc_api_session",
   }),

@@ -12,7 +12,7 @@ dev = [
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
     "smelt-cli==0.21.0",
-    "fastapi-canon[codegen,websockets]>=0.34,<0.35",
+    "fastapi-canon[codegen,websockets]>=0.37,<0.38",
 ]
 
 [tool.ruff]

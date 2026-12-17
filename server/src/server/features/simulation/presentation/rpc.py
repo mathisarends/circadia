@@ -2,7 +2,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi_canon import Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import Field
 
 from server.features.simulation.application import SimulateHome
@@ -10,7 +10,7 @@ from server.features.simulation.presentation.schemas import RoomPreview, Simulat
 
 _MINUTES_PER_DAY = 24 * 60
 
-channel = RpcChannel(namespace="preview")
+channel = WebSocketChannel(namespace="preview")
 
 
 @channel.method(
