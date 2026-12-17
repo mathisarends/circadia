@@ -35,7 +35,7 @@ class RecordingTransport(Transport):
             yield _Session(session, self._history)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Packet:
     at: datetime
     received_ns: int
@@ -88,7 +88,8 @@ class ZigbeeHistory:
         for room in config.rooms:
             sensors = config.sensors_for(room)
             if sensors:
-                yield packet.entry("devices", room, [known[key] for key in sensors if key in known])
+                devices = [known[key] for key in sensors if key in known]
+                yield packet.entry("devices", room, devices)
         while self._pending:
             yield from self._reading(config, self._pending.popleft())
 

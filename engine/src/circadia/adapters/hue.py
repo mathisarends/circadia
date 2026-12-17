@@ -96,18 +96,19 @@ class HueLights:
             raise LightUnavailable("No reachable lights in the room")
         seconds = command.transition_seconds
         try:
-            if isinstance(command, TurnOff):
-                off = _update(Setting(0), seconds)
-                await self._apply_lamps(room, dict.fromkeys(available, off), seconds)
-            elif isinstance(command, Dim):
-                await self._dim(available, command)
-            elif isinstance(command, Undim):
-                await self._undim(available, seconds)
-            elif isinstance(command, RestoreManual):
-                targets = self._restore(available, command.lights, seconds)
-                await self._apply_lamps(room, targets, seconds)
-            else:
-                await self._apply_scene(room, command, available)
+            match command:
+                case TurnOff():
+                    off = _update(Setting(0), seconds)
+                    await self._apply_lamps(room, dict.fromkeys(available, off), seconds)
+                case Dim():
+                    await self._dim(available, command)
+                case Undim():
+                    await self._undim(available, seconds)
+                case RestoreManual():
+                    targets = self._restore(available, command.lights, seconds)
+                    await self._apply_lamps(room, targets, seconds)
+                case ApplyScene():
+                    await self._apply_scene(room, command, available)
         except (HueifyError, httpx2.HTTPError, OSError, ValueError) as exc:
             raise LightUnavailable(str(exc)) from exc
         return self._reachability.room_is_on(room)
@@ -173,6 +174,45 @@ class HueLights:
                 return
             report(room, ManualLightChangeEvent(on, str(event.id), properties))
 
+    async def _apply_scene(
+        self, room: str, command: ApplyScene, available: tuple[UUID, ...]
+    ) -> None:
+        scene = self._scene(room, command.scene)
+        seconds = command.transition_seconds
+        eligible = {key for key in available if str(key) not in command.protected}
+        if command.only:
+            eligible = {key for key in eligible if str(key) in command.only}
+        targets = self._restore(available, command.restore, seconds)
+        for choice in command.zones:
+            key = UUID(choice.light)
+            if key in eligible:
+                recipe = self._scene(room, choice.scene)
+                if isinstance(recipe, HueScene):
+                    raise LightUnavailable(f"A rule cannot use the Hue scene {choice.scene}")
+                targets[key] = _update(recipe[key], seconds)
+                eligible.remove(key)
+        if not eligible:
+            await self._apply_lamps(room, targets, seconds)
+            return
+        if isinstance(scene, HueScene):
+            actions = await self._native_actions(scene.id, room)
+            if actions.keys() <= eligible and not targets:
+                native = self._hue.scenes.by_id(scene.id)
+                await self._write(actions, native.activate(fade=seconds), seconds)
+                return
+            # A native recall cannot exclude protected lights. Send only the
+            # eligible scene actions, with the same fade and echo tracking.
+            for key, action in actions.items():
+                if key in eligible:
+                    fade = DynamicsState(duration=round(seconds * 1000))
+                    targets[key] = action.model_copy(update={"dynamics": fade})
+        else:
+            for key in eligible:
+                targets[key] = _update(scene[key], seconds, command.levels)
+                if command.levels:
+                    self._reachability.limit_levels(key, targets[key])
+        await self._apply_lamps(room, targets, seconds)
+
     def _restore(
         self, available: tuple[UUID, ...], lights: frozenset[str], seconds: float
     ) -> dict[UUID, LightUpdate]:
@@ -226,45 +266,6 @@ class HueLights:
         if brightness is not None:
             known.dimming = DimmingState(brightness=brightness)
         return known
-
-    async def _apply_scene(
-        self, room: str, command: ApplyScene, available: tuple[UUID, ...]
-    ) -> None:
-        scene = self._scene(room, command.scene)
-        seconds = command.transition_seconds
-        eligible = {key for key in available if str(key) not in command.protected}
-        if command.only:
-            eligible = {key for key in eligible if str(key) in command.only}
-        targets = self._restore(available, command.restore, seconds)
-        for choice in command.zones:
-            key = UUID(choice.light)
-            if key in eligible:
-                recipe = self._scene(room, choice.scene)
-                if isinstance(recipe, HueScene):
-                    raise LightUnavailable(f"A rule cannot use the Hue scene {choice.scene}")
-                targets[key] = _update(recipe[key], seconds)
-                eligible.remove(key)
-        if not eligible:
-            await self._apply_lamps(room, targets, seconds)
-            return
-        if isinstance(scene, HueScene):
-            actions = await self._native_actions(scene.id, room)
-            if actions.keys() <= eligible and not targets:
-                native = self._hue.scenes.by_id(scene.id)
-                await self._write(actions, native.activate(fade=seconds), seconds)
-                return
-            # A native recall cannot exclude protected lights. Send only the
-            # eligible scene actions, with the same fade and echo tracking.
-            for key, action in actions.items():
-                if key in eligible:
-                    fade = DynamicsState(duration=round(seconds * 1000))
-                    targets[key] = action.model_copy(update={"dynamics": fade})
-        else:
-            for key in eligible:
-                targets[key] = _update(scene[key], seconds, command.levels)
-                if command.levels:
-                    self._reachability.limit_levels(key, targets[key])
-        await self._apply_lamps(room, targets, seconds)
 
     def _scene(self, room: str, name: str) -> Recipe | HueScene:
         scene = self._config.rooms[room].scenes.get(name)

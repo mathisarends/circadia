@@ -42,6 +42,16 @@ class Reachability:
     def restarting(self, light: UUID) -> bool:
         return light in self._offline or self._clock.elapsed() < self._settling.get(light, 0)
 
+    def room_is_on(self, room: str) -> bool | None:
+        states = set()
+        for key, name in self._rooms.items():
+            if name == room and self.available(key):
+                last = self._last.get(key)
+                states.add(last.is_on if last else None)
+        if True in states:
+            return True
+        return None if not states or None in states else False
+
     def available(self, light: UUID) -> bool:
         return light not in self._offline
 
@@ -98,16 +108,6 @@ class Reachability:
         desired = saved.model_copy() if saved.is_on else LightUpdate(on=OnState(on=False))
         desired.dynamics = DynamicsState(duration=round(seconds * 1000))
         return desired
-
-    def room_is_on(self, room: str) -> bool | None:
-        states = set()
-        for key, name in self._rooms.items():
-            if name == room and self.available(key):
-                last = self._last.get(key)
-                states.add(last.is_on if last else None)
-        if True in states:
-            return True
-        return None if not states or None in states else False
 
     def update(self, event: ZigbeeConnectivityEvent, report: _Report) -> None:
         if event.owner is not None:

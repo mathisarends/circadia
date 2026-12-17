@@ -4,6 +4,8 @@ Only null, true, false and decimal numbers are special. Times, `off` and address
 so `18:30` and `06:30` need no quotes. Aliases are not supported.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -53,7 +55,7 @@ for _tag, _pattern, _first in (
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Document:
     """The text of a YAML file with its content and the line of each entry."""
 
@@ -68,7 +70,7 @@ class Document:
             place = place[:-1]
         return self.lines.get(place, 1)
 
-    def with_value(self, place: Place, value: object, order: Sequence[str] = ()) -> "Document":
+    def with_value(self, place: Place, value: object, order: Sequence[str] = ()) -> Document:
         """Set one entry, keeping comments, quotes, line endings and all other entries.
 
         A new entry follows the closest one that comes before it in the given order of keys.
@@ -82,7 +84,7 @@ class Document:
         parent[place[-1]] = value
         return self._checked(_set(self.text, place, value, order), expected, place)
 
-    def without(self, place: Place) -> "Document":
+    def without(self, place: Place) -> Document:
         """Remove one entry."""
         expected = deepcopy(dict(self.data))
         parent: Any = expected
@@ -91,7 +93,7 @@ class Document:
         del parent[place[-1]]
         return self._checked(_remove(self.text, place), expected, place)
 
-    def _checked(self, text: str, expected: object, place: Place) -> "Document":
+    def _checked(self, text: str, expected: object, place: Place) -> Document:
         updated = read_document(self.file, text)
         if updated.data != expected:
             where = ".".join(map(str, place))
@@ -166,6 +168,48 @@ def save(path: Path, original: bytes, updated: str) -> None:
         temp.unlink(missing_ok=True)
 
 
+def _remove(text: str, place: Place) -> str:
+    parent = _find(text, place[:-1])
+    if parent is None:
+        raise ValueError(f"Cannot find {'.'.join(map(str, place))}")
+    position = next(i for i, (key, _) in enumerate(parent.value) if key.value == place[-1])
+    key, value = parent.value[position]
+    if len(parent.value) == 1:
+        if len(place) == 1:
+            return ""
+        return _set(text, place[:-1], {})
+    if parent.flow_style:
+        if position + 1 < len(parent.value):
+            following = parent.value[position + 1][0]
+            return text[: key.start_mark.index] + text[following.start_mark.index :]
+        return text[: _end(parent.value[position - 1][1])] + text[_end(value) :]
+    start = text.rfind("\n", 0, key.start_mark.index) + 1
+    end = text.find("\n", _end(value))
+    return text[:start] + (text[end + 1 :] if end >= 0 else "")
+
+
+def _set(text: str, place: Place, value: object, order: Sequence[str] = ()) -> str:
+    newline = "\r\n" if "\r\n" in text else "\n"
+    parent = _find(text, place[:-1])
+    key = str(place[-1])
+    if parent is None or not parent.value:
+        if len(place) > 1:
+            # There is no entry yet to take the layout from, so write the parent as a whole.
+            return _set(text, place[:-1], {key: value}, order)
+        separator = newline if text and not text.endswith(newline) else ""
+        return f"{text}{separator}{_entry(key, value, _block_levels(key), 0, newline)}{newline}"
+    indent = parent.value[0][0].start_mark.column
+    entry = f"{_scalar(key)}: {_inline(value)}"
+    if not parent.flow_style:
+        entry = _entry(key, value, _block_levels(place[0]) + 1 - len(place), indent, newline)
+    for existing, old in parent.value:
+        if existing.value == key:
+            # Keep the key as it is, for example in quotes.
+            start = existing.end_mark.index
+            return text[:start] + entry.removeprefix(_scalar(key)) + text[_end(old) :]
+    return _insert(text, parent, entry, _predecessor(parent, key, order), newline)
+
+
 def _block_levels(key: str | int) -> int:
     return _BLOCK_LEVELS.get(str(key), 1)
 
@@ -194,41 +238,20 @@ def _inline(value: object) -> str:
 
 
 def _scalar(value: object) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    if isinstance(value, (int, float)):
-        return str(value)
+    match value:
+        case None:
+            return "null"
+        case bool():
+            return str(value).lower()
+        case float() if value.is_integer():
+            return str(int(value))
+        case int() | float():
+            return str(value)
     text = str(value)
     plain = _PLAIN.fullmatch(text) or _PLAIN_NUMBERLIKE.fullmatch(text)
     if plain and text not in ("null", "true", "false"):
         return text
     return json.dumps(text, ensure_ascii=False)
-
-
-def _set(text: str, place: Place, value: object, order: Sequence[str] = ()) -> str:
-    newline = "\r\n" if "\r\n" in text else "\n"
-    parent = _find(text, place[:-1])
-    key = str(place[-1])
-    if parent is None or not parent.value:
-        if len(place) > 1:
-            # There is no entry yet to take the layout from, so write the parent as a whole.
-            return _set(text, place[:-1], {key: value}, order)
-        separator = newline if text and not text.endswith(newline) else ""
-        return f"{text}{separator}{_entry(key, value, _block_levels(key), 0, newline)}{newline}"
-    indent = parent.value[0][0].start_mark.column
-    entry = f"{_scalar(key)}: {_inline(value)}"
-    if not parent.flow_style:
-        entry = _entry(key, value, _block_levels(place[0]) + 1 - len(place), indent, newline)
-    for existing, old in parent.value:
-        if existing.value == key:
-            # Keep the key as it is, for example in quotes.
-            start = existing.end_mark.index
-            return text[:start] + entry.removeprefix(_scalar(key)) + text[_end(old) :]
-    return _insert(text, parent, entry, _predecessor(parent, key, order), newline)
 
 
 def _insert(
@@ -253,26 +276,6 @@ def _predecessor(parent: yaml.MappingNode, key: str, order: Sequence[str]) -> ya
     existing = {name.value: value for name, value in parent.value}
     earlier = reversed(order[: order.index(key)])
     return next((existing[name] for name in earlier if name in existing), None)
-
-
-def _remove(text: str, place: Place) -> str:
-    parent = _find(text, place[:-1])
-    if parent is None:
-        raise ValueError(f"Cannot find {'.'.join(map(str, place))}")
-    position = next(i for i, (key, _) in enumerate(parent.value) if key.value == place[-1])
-    key, value = parent.value[position]
-    if len(parent.value) == 1:
-        if len(place) == 1:
-            return ""
-        return _set(text, place[:-1], {})
-    if parent.flow_style:
-        if position + 1 < len(parent.value):
-            following = parent.value[position + 1][0]
-            return text[: key.start_mark.index] + text[following.start_mark.index :]
-        return text[: _end(parent.value[position - 1][1])] + text[_end(value) :]
-    start = text.rfind("\n", 0, key.start_mark.index) + 1
-    end = text.find("\n", _end(value))
-    return text[:start] + (text[end + 1 :] if end >= 0 else "")
 
 
 def _find(text: str, place: Place) -> yaml.MappingNode | None:

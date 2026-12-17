@@ -48,7 +48,7 @@ class _Manual(TypedDict):
     properties: frozenset[str]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class _Observation:
     at: datetime
     received_ns: int
@@ -71,6 +71,15 @@ class Recorder:
     def rebind(self, config: Config) -> None:
         self._config = config
 
+    def observe(self, room: str, event: Event) -> None:
+        match event:
+            case SensorReportEvent() | SensorAvailabilityEvent():
+                self.record("sensor", room, event=event)
+            case ManualLightChangeEvent():
+                self.record("manual", room, event=event)
+            case LightAvailabilityEvent():
+                self.record("connectivity", room, event=event)
+
     def record(self, kind: str, room: str, **fields: object) -> None:
         if len(self._pending) == _MAX_PENDING:
             self._lost += 1
@@ -85,14 +94,6 @@ class Recorder:
                 correlation_id.get(),
             )
         )
-
-    def observe(self, room: str, event: Event) -> None:
-        if isinstance(event, SensorReportEvent | SensorAvailabilityEvent):
-            self.record("sensor", room, event=event)
-        elif isinstance(event, ManualLightChangeEvent):
-            self.record("manual", room, event=event)
-        elif isinstance(event, LightAvailabilityEvent):
-            self.record("connectivity", room, event=event)
 
     async def run(self, stop: asyncio.Event) -> None:
         settings = self._config.home.history
@@ -137,9 +138,6 @@ class _Writer:
         self._zigbee = ZigbeeHistory()
         self._lost = 0
 
-    def due(self, now: datetime) -> bool:
-        return self._purged != now.date()
-
     def flush(self, batch: deque[_Observation], now: datetime, lost: int) -> None:
         if lost:
             _LOG.warning("History queue overflow, dropped %d events", lost)
@@ -162,6 +160,9 @@ class _Writer:
         else:
             self._purged = now.date()
             self._lost = 0
+
+    def due(self, now: datetime) -> bool:
+        return self._purged != now.date()
 
     def _entries(self, item: _Observation) -> Iterator[Entry]:
         if item.kind == "packet":

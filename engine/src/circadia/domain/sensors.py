@@ -1,9 +1,9 @@
 from dataclasses import replace
 
-from .commands import ApplyScene
-from .events import SensorReportEvent
-from .policy import Policy
-from .state import AmbientReading, Decision, State
+from circadia.domain.commands import ApplyScene
+from circadia.domain.events import SensorReportEvent
+from circadia.domain.policy import Policy
+from circadia.domain.state import AmbientReading, Decision, State
 
 
 def sensor_report(

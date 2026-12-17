@@ -20,10 +20,15 @@ _IDS_ORDER = tuple(Ids.model_fields)
 
 class HomeFile:
     def __init__(self, path: Path) -> None:
+        saved = read_document(path.name, read_text(path))
         self._path = path
-        self._saved = read_document(path.name, read_text(path))
-        self._changed: Document = self._saved
-        self.config = parse(self._saved.text, path.name)
+        self._saved_text = saved.text
+        self._changed: Document = saved
+        self.config = parse(saved.text, path.name)
+
+    def drop_unused_ids(self) -> None:
+        """Remove the entries under ids that no room names any more."""
+        self.change(dict.fromkeys(unused_ids(self._changed)))
 
     def change(self, changes: Mapping[tuple[str, ...], object]) -> None:
         """Set entries by their place. None removes an entry."""
@@ -37,10 +42,6 @@ class HomeFile:
         self.config = parse(document.text, self._path.name)
         self._changed = document
 
-    def drop_unused_ids(self) -> None:
-        """Remove the entries under ids that no room names any more."""
-        self.change(dict.fromkeys(unused_ids(self._changed)))
-
     def save(self) -> None:
-        if self._changed.text != self._saved.text:
-            save(self._path, self._saved.text.encode("utf-8"), self._changed.text)
+        if self._changed.text != self._saved_text:
+            save(self._path, self._saved_text.encode("utf-8"), self._changed.text)

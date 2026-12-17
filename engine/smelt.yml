@@ -1,4 +1,6 @@
 architecture:
+  # A layer imports only the libraries it names under third_party.
+  default_third_party: deny
   packages:
     domain-api:
       match: circadia.domain
@@ -6,26 +8,30 @@ architecture:
   layers:
     domain:
       modules: [circadia.domain, circadia.status]
-      third_party: {default: deny}
+      may_depend_on: []
     application:
       modules: [circadia.application]
       may_depend_on: [domain]
-      third_party: {default: deny}
     configuration:
       modules: [circadia.config]
       may_depend_on: [domain]
+      third_party: {allow: [astral, pydantic, pydantic_core, pydantic_settings, yaml]}
     adapters:
       modules: [circadia.adapters]
       may_depend_on: [application, configuration, domain]
+      third_party: {allow: [aiomqtt, httpx2, hueify, pydantic, z2mify]}
     offline:
       modules: [circadia.adapters.offline, circadia.adapters.trace]
       may_depend_on: [application, domain]
+      third_party: {allow: [pydantic]}
     wiring:
       modules: [circadia.wiring]
       may_depend_on: [application, configuration]
+      third_party: {allow: [dishka]}
     execution:
       modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history]
       may_depend_on: [adapters, application, configuration, domain, offline, wiring]
+      third_party: {allow: [pydantic, z2mify]}
     cli:
       modules: [circadia.cli]
       may_depend_on: [configuration, execution]

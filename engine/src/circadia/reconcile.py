@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -63,7 +64,7 @@ class Inventory(BaseModel):
     scenes: list[FoundScene] = []
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Proposal:
     """One difference, with the entries that would settle it. None removes one."""
 
@@ -80,7 +81,7 @@ class Proposal:
         return {("ignored", self.key.replace(".", "_")): dict(self.device)}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Comparison:
     proposals: tuple[Proposal, ...]
     notes: tuple[str, ...]
@@ -99,7 +100,12 @@ def reconcile(
     return comparison.run(assignments, choose)
 
 
-@dataclass
+class _Owner(NamedTuple):
+    room: str
+    alias: str
+
+
+@dataclass(slots=True)
 class _Target:
     """A room as it would look with every proposal accepted."""
 
@@ -120,7 +126,7 @@ class _Comparison:
         self._names = home.ids.names()
         self._twins = _twins(light.name for light in inventory.lights)
         self._lamp_names: set[str] = set()
-        self._ignored = {str(device.hue or device.zigbee) for device in home.ignored.values()}
+        self._ignored = _ignored_devices(home)
         self._targets: dict[str, _Target] = {}
         self._proposals: list[Proposal] = []
         self._notes: list[str] = []
@@ -140,11 +146,6 @@ class _Comparison:
         self._find_renames()
         self._find_missing()
         return Comparison(tuple(_combine(self._proposals, self._targets)), tuple(self._notes))
-
-    def _propose(
-        self, key: str, message: str, changes: Changes, device: Mapping[str, str] | None = None
-    ) -> None:
-        self._proposals.append(Proposal(key, message, changes, device))
 
     def _link_rooms(self) -> None:
         """Find the Hue room of every room, also after Hue has replaced it."""
@@ -216,60 +217,9 @@ class _Comparison:
             label = self._lights[light].name
             message = f'New lamp "{label}".'
             if owner is not None:
-                message = f'Hue has moved the lamp "{label}" here from {owner[0]}.'
+                message = f'Hue has moved the lamp "{label}" here from {owner.room}.'
             device = None if owner else {"hue": str(light)}
             self._propose(f"{name}.lamps.{alias}", message, changes, device)
-
-    def _by_name(self, lights: Iterable[UUID]) -> list[UUID]:
-        known = [self._lights[light] for light in lights if light in self._lights]
-        return [light.id for light in sorted(known, key=lambda item: (item.name, item.id))]
-
-    def _lamp_changes(
-        self, name: str, target: _Target, light: UUID
-    ) -> dict[tuple[str, ...], object]:
-        found = self._lights.get(light)
-        if found is None or str(light) in self._ignored:
-            return {}
-        if not found.dimmable:
-            self._notes.append(f'{name}: "{found.name}" cannot be dimmed, so it stays out.')
-            return {}
-        changes: dict[tuple[str, ...], object] = {}
-        owner = self._owner(light)
-        if owner is not None:
-            changes["rooms", owner[0], "lamps", owner[1]] = None
-        label = target.found.name if target.found is not None else name
-        alias = _unique(_local_slug(found.name, label, "lamp"), target.lamps)
-        target.lamps.add(alias)
-        place = ("rooms", name, "lamps", alias)
-        changes.update(self._naming(place, "hue_lamps", self._lamp_name(found, label), light))
-        entry = {"hue": changes[place]}
-        if not found.temperature:
-            entry["tone"] = "fixed"
-        changes[place] = entry
-        return changes
-
-    def _lamp_name(self, light: FoundLight, room: str) -> str:
-        """The name of a lamp under ids. Lamps that share a name in Hue add their room."""
-        pinned = self._names.get(str(light.id))
-        if pinned is not None:
-            return pinned
-        if light.name not in self._twins:
-            return light.name
-        taken = self._home.ids.hue_lamps
-        base = f"{light.name} ({room})"
-        candidate, suffix = base, 1
-        while candidate in taken or candidate in self._lamp_names:
-            suffix += 1
-            candidate = f"{base} {suffix}"
-        self._lamp_names.add(candidate)
-        return candidate
-
-    def _owner(self, light: UUID) -> tuple[str, str] | None:
-        for name, room in self._home.rooms.items():
-            for alias, lamp in room.lamps.items():
-                if lamp.hue == light:
-                    return name, alias
-        return None
 
     def _compare_scenes(self, name: str, target: _Target, found: FoundRoom) -> None:
         known = set(target.home.hue_scenes.values())
@@ -306,52 +256,6 @@ class _Comparison:
                 ),
                 {"hue": str(identifier)},
             )
-
-    def _is_usable(self, light: UUID) -> bool:
-        found = self._lights.get(light)
-        return found is not None and found.dimmable and str(light) not in self._ignored
-
-    def _group_sensors(
-        self, assignments: Sequence[str], choose: Choose | None
-    ) -> dict[str, list[FoundSensor]]:
-        wanted: dict[str, str] = {}
-        for item in assignments:
-            address, _, room = item.partition("=")
-            if room not in self._targets or address in wanted:
-                names = ", ".join(self._targets)
-                raise ValueError(f"Expected unique IEEE=ROOM. Available rooms: {names}")
-            wanted[address] = room
-        known: set[str] = set()
-        for home in self._home.rooms.values():
-            known.update(sensor.zigbee for sensor in home.sensors.values())
-        grouped: dict[str, list[FoundSensor]] = {}
-        for sensor in sorted(self._inventory.devices, key=lambda item: (item.name, item.ieee)):
-            if sensor.detects is None or sensor.ieee in known or sensor.ieee in self._ignored:
-                continue
-            room = wanted.pop(sensor.ieee, None) or self._match(sensor)
-            label = f'"{sensor.name}" ({sensor.ieee}, {sensor.detects})'
-            if choose is not None:
-                room = choose(label, tuple(self._targets), room)
-            if room is None:
-                self._notes.append(
-                    f"The sensor {label} has no room. Add --assign {sensor.ieee}=ROOM."
-                )
-                continue
-            grouped.setdefault(room, []).append(sensor)
-        if wanted:
-            raise ValueError(f"Not a new sensor: {', '.join(wanted)}")
-        return grouped
-
-    def _match(self, sensor: FoundSensor) -> str | None:
-        """Guess the room from names such as flur/tuer or Flur Tür."""
-        head, separator, _ = sensor.name.partition("/")
-        key = _slug(head, "")
-        matches = []
-        for name, target in self._targets.items():
-            label = _slug(target.found.name if target.found else target.home.name or name, "")
-            if label and (key == label or (not separator and key.startswith(label + "_"))):
-                matches.append(name)
-        return matches[0] if len(matches) == 1 else None
 
     def _add_sensors(self, name: str, target: _Target, sensors: list[FoundSensor]) -> None:
         home = target.home
@@ -445,18 +349,6 @@ class _Comparison:
         changes = self._naming(place, kind, new, identifier, *within)
         self._propose(".".join(place[1:4]), f'{app} now calls "{old}" "{new}".', changes)
 
-    def _naming(
-        self, place: tuple[str, ...], kind: str, name: str, identifier: object, *within: str
-    ) -> dict[tuple[str, ...], object]:
-        """Write a name into the room, and its ID under ids unless it is there already.
-
-        circadia sync then drops the names that no room uses any more.
-        """
-        changes: dict[tuple[str, ...], object] = {place: name}
-        if str(self._home.ids.table(kind, *within).get(name)) != str(identifier):
-            changes["ids", kind, *within, name] = str(identifier)
-        return changes
-
     def _find_missing(self) -> None:
         sensors = {device.ieee for device in self._inventory.devices}
         scenes = {scene.hue_scene_id for scene in self._inventory.scenes}
@@ -473,6 +365,124 @@ class _Comparison:
 
     def _remove(self, message: str, *place: str) -> None:
         self._propose(".".join(place), message, {("rooms", *place): None})
+
+    def _propose(
+        self, key: str, message: str, changes: Changes, device: Mapping[str, str] | None = None
+    ) -> None:
+        self._proposals.append(Proposal(key, message, changes, device))
+
+    def _by_name(self, lights: Iterable[UUID]) -> list[UUID]:
+        known = [self._lights[light] for light in lights if light in self._lights]
+        return [light.id for light in sorted(known, key=lambda item: (item.name, item.id))]
+
+    def _lamp_changes(
+        self, name: str, target: _Target, light: UUID
+    ) -> dict[tuple[str, ...], object]:
+        found = self._lights.get(light)
+        if found is None or str(light) in self._ignored:
+            return {}
+        if not found.dimmable:
+            self._notes.append(f'{name}: "{found.name}" cannot be dimmed, so it stays out.')
+            return {}
+        changes: dict[tuple[str, ...], object] = {}
+        owner = self._owner(light)
+        if owner is not None:
+            changes["rooms", owner.room, "lamps", owner.alias] = None
+        label = target.found.name if target.found is not None else name
+        alias = _unique(_local_slug(found.name, label, "lamp"), target.lamps)
+        target.lamps.add(alias)
+        place = ("rooms", name, "lamps", alias)
+        changes.update(self._naming(place, "hue_lamps", self._lamp_name(found, label), light))
+        entry = {"hue": changes[place]}
+        if not found.temperature:
+            entry["tone"] = "fixed"
+        changes[place] = entry
+        return changes
+
+    def _lamp_name(self, light: FoundLight, room: str) -> str:
+        """The name of a lamp under ids. Lamps that share a name in Hue add their room."""
+        pinned = self._names.get(str(light.id))
+        if pinned is not None:
+            return pinned
+        if light.name not in self._twins:
+            return light.name
+        taken = self._home.ids.hue_lamps
+        base = f"{light.name} ({room})"
+        candidate, suffix = base, 1
+        while candidate in taken or candidate in self._lamp_names:
+            suffix += 1
+            candidate = f"{base} {suffix}"
+        self._lamp_names.add(candidate)
+        return candidate
+
+    def _owner(self, light: UUID) -> _Owner | None:
+        for name, room in self._home.rooms.items():
+            for alias, lamp in room.lamps.items():
+                if lamp.hue == light:
+                    return _Owner(name, alias)
+        return None
+
+    def _is_usable(self, light: UUID) -> bool:
+        found = self._lights.get(light)
+        return found is not None and found.dimmable and str(light) not in self._ignored
+
+    def _group_sensors(
+        self, assignments: Sequence[str], choose: Choose | None
+    ) -> dict[str, list[FoundSensor]]:
+        wanted: dict[str, str] = {}
+        for item in assignments:
+            address, _, room = item.partition("=")
+            if room not in self._targets or address in wanted:
+                names = ", ".join(self._targets)
+                raise ValueError(f"Expected unique IEEE=ROOM. Available rooms: {names}")
+            wanted[address] = room
+        known: set[str] = set()
+        for home in self._home.rooms.values():
+            known.update(sensor.zigbee for sensor in home.sensors.values())
+        grouped: dict[str, list[FoundSensor]] = {}
+        for sensor in sorted(self._inventory.devices, key=lambda item: (item.name, item.ieee)):
+            if sensor.detects is None or sensor.ieee in known or sensor.ieee in self._ignored:
+                continue
+            room = wanted.pop(sensor.ieee, None) or self._match(sensor)
+            label = f'"{sensor.name}" ({sensor.ieee}, {sensor.detects})'
+            if choose is not None:
+                room = choose(label, tuple(self._targets), room)
+            if room is None:
+                self._notes.append(
+                    f"The sensor {label} has no room. Add --assign {sensor.ieee}=ROOM."
+                )
+                continue
+            grouped.setdefault(room, []).append(sensor)
+        if wanted:
+            raise ValueError(f"Not a new sensor: {', '.join(wanted)}")
+        return grouped
+
+    def _match(self, sensor: FoundSensor) -> str | None:
+        """Guess the room from names such as flur/tuer or Flur Tür."""
+        head, separator, _ = sensor.name.partition("/")
+        key = _slug(head, "")
+        matches = []
+        for name, target in self._targets.items():
+            label = _slug(target.found.name if target.found else target.home.name or name, "")
+            if label and (key == label or (not separator and key.startswith(label + "_"))):
+                matches.append(name)
+        return matches[0] if len(matches) == 1 else None
+
+    def _naming(
+        self, place: tuple[str, ...], kind: str, name: str, identifier: object, *within: str
+    ) -> dict[tuple[str, ...], object]:
+        """Write a name into the room, and its ID under ids unless it is there already.
+
+        circadia sync then drops the names that no room uses any more.
+        """
+        changes: dict[tuple[str, ...], object] = {place: name}
+        if str(self._home.ids.table(kind, *within).get(name)) != str(identifier):
+            changes["ids", kind, *within, name] = str(identifier)
+        return changes
+
+
+def _ignored_devices(home: Home) -> set[str]:
+    return {str(device.hue or device.zigbee) for device in home.ignored.values()}
 
 
 def _twins(names: Iterable[str]) -> set[str]:
@@ -503,6 +513,13 @@ def _combine(proposals: Iterable[Proposal], targets: Mapping[str, _Target]) -> I
     return [*rooms.values(), *others]
 
 
+def _local_slug(value: str, room: str, fallback: str) -> str:
+    """Leave the name of the room out of the names inside it."""
+    key = _slug(value, fallback)
+    short = key.removeprefix(_slug(room, "") + "_")
+    return short if short[:1].isalpha() else key
+
+
 def _slug(value: str, fallback: str) -> str:
     folded = value.casefold().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
     text = unicodedata.normalize("NFKD", folded).encode("ascii", "ignore").decode()
@@ -510,13 +527,6 @@ def _slug(value: str, fallback: str) -> str:
     if not key:
         return fallback
     return key if key[0].isalpha() else f"{fallback}_{key}"
-
-
-def _local_slug(value: str, room: str, fallback: str) -> str:
-    """Leave the name of the room out of the names inside it."""
-    key = _slug(value, fallback)
-    short = key.removeprefix(_slug(room, "") + "_")
-    return short if short[:1].isalpha() else key
 
 
 def _unique(key: str, taken: Iterable[str]) -> str:

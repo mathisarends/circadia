@@ -1,8 +1,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import NamedTuple
 
-from .lighting import RoomRules
+from circadia.domain.lighting import RoomRules
 
 OFF = "off"
 HANDS_OFF = "manual"
@@ -29,7 +30,7 @@ def scheduled_at(
     return next((name for start, name in reversed(schedule) if start <= local), schedule[-1][1])
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Transitions:
     enter_seconds: float = 0
     leave_seconds: float = 0
@@ -39,20 +40,25 @@ class Transitions:
     unwarned_scenes: frozenset[str] = frozenset()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ScheduledChange:
     at: datetime
     scene: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Daylight:
     sensor: str | None = None
     max_age_seconds: float = 300
     hysteresis_lux: float = 0
 
 
-@dataclass(frozen=True)
+class ModeScene(NamedTuple):
+    mode: str
+    scene: str
+
+
+@dataclass(frozen=True, slots=True)
 class Policy:
     sensors: frozenset[str]
     presence: frozenset[str]
@@ -63,7 +69,7 @@ class Policy:
     ambient: Daylight = Daylight()
     transitions: Transitions = Transitions()
     manual_seconds: float | None = None
-    modes: tuple[tuple[str, str], ...] = ()
+    modes: tuple[ModeScene, ...] = ()
     calendar: Callable[[date], Schedule] | None = None
     lights: tuple[str, ...] = ()
     rules: RoomRules = RoomRules()

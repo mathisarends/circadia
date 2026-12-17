@@ -80,7 +80,8 @@ async def inventory(settings: MqttSettings, hue: HueSettings | None) -> dict[str
             async with Hue(
                 bridge_ip=hue.bridge_ip, app_key=hue.app_key.get_secret_value()
             ) as bridge:
-                result.update(await _hue_inventory(bridge))
+                hue_inventory = await _hue_inventory(bridge)
+                result.update(hue_inventory)
         return result
     except (Z2MError, HueifyError, httpx2.HTTPError) as exc:
         raise ValueError(f"Device discovery failed ({type(exc).__name__})") from exc

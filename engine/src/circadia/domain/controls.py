@@ -1,10 +1,13 @@
 """Monotonic deadlines for external modes and independent daylight control."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, replace
 from math import exp
+from typing import NamedTuple
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Source:
     name: str
     states: tuple[tuple[str, str | None], ...]
@@ -12,14 +15,14 @@ class Source:
     ttl_seconds: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Signal:
     source: str
     state: str
     received_at: float | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Lease:
     source: str
     mode: str | None
@@ -33,7 +36,7 @@ class Lease:
             return min(self.expires_at, self.switch_at)
         return self.expires_at
 
-    def advance(self, now: float) -> "Lease | None":
+    def advance(self, now: float) -> Lease | None:
         if now >= self.expires_at:
             return None
         if now >= self.switch_at:
@@ -41,7 +44,7 @@ class Lease:
         return self
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Inputs:
     # Ordered by descending priority, including pending and temporarily masked sources.
     leases: tuple[Lease, ...] = ()
@@ -50,7 +53,7 @@ class Inputs:
     def winner(self) -> Lease | None:
         return next((item for item in self.leases if item.mode), None)
 
-    def update(self, rules: tuple[Source, ...], signal: Signal | None, now: float) -> "Inputs":
+    def update(self, rules: tuple[Source, ...], signal: Signal | None, now: float) -> Inputs:
         previous = {item.source: item for item in self.leases}
         leases = []
         for rule in rules:
@@ -63,20 +66,20 @@ class Inputs:
         return Inputs(tuple(leases))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Levels:
     brightness: float
     kelvin: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Bounds:
-    brightness: tuple[float, float]
-    kelvin: tuple[int, int]
+    dark: Levels
+    bright: Levels
 
     def target(self, fraction: float) -> Levels:
-        low, high = self.brightness
-        warm, cool = self.kelvin
+        low, high = self.bright.brightness, self.dark.brightness
+        warm, cool = self.dark.kelvin, self.bright.kelvin
         return Levels(
             max(low, min(high, round(high - (high - low) * fraction, 1))),
             round(warm + (cool - warm) * fraction),
@@ -87,12 +90,12 @@ class Bounds:
         brightness = _step(previous.brightness, desired.brightness, 5)
         kelvin = _step(previous.kelvin, desired.kelvin, 150)
         return Levels(
-            max(self.brightness[0], min(self.brightness[1], round(brightness, 1))),
-            round(max(self.kelvin[0], min(self.kelvin[1], kelvin))),
+            max(self.bright.brightness, min(self.dark.brightness, round(brightness, 1))),
+            round(max(self.dark.kelvin, min(self.bright.kelvin, kelvin))),
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AdaptivePlan:
     target_lux: float
     bounds: Bounds
@@ -102,7 +105,12 @@ class AdaptivePlan:
     exempt_scenes: frozenset[str]
 
 
-@dataclass(frozen=True)
+class _Smoothed(NamedTuple):
+    filtered: float
+    reference: float
+
+
+@dataclass(frozen=True, slots=True)
 class DaylightControl:
     at: float | None = None
     lux: float = 0
@@ -113,7 +121,7 @@ class DaylightControl:
 
     def observe(
         self, plan: AdaptivePlan, lux: float, at: float, max_age_seconds: float
-    ) -> "DaylightControl":
+    ) -> DaylightControl:
         if self.at is not None and at <= self.at:
             return self
         if self.at is None or at - self.at > max_age_seconds:
@@ -130,7 +138,7 @@ class DaylightControl:
             if self.applied:
                 return bounds.limit(self.applied, self.applied)
             return bounds.target(0)
-        _, reference = self._smoothed(plan, now)
+        reference = self._smoothed(plan, now).reference
         desired = bounds.target(min(1, reference / plan.target_lux))
         if self.applied is None:
             return desired
@@ -138,20 +146,20 @@ class DaylightControl:
 
     def confirm(
         self, plan: AdaptivePlan, levels: Levels, now: float, *, next_at: float
-    ) -> "DaylightControl":
+    ) -> DaylightControl:
         """Record written levels and the smoothed daylight they were chosen for."""
-        _, reference = self._smoothed(plan, now)
+        reference = self._smoothed(plan, now).reference
         return replace(self, applied=levels, reference=reference, next_at=next_at)
 
-    def _smoothed(self, plan: AdaptivePlan, now: float) -> tuple[float, float]:
+    def _smoothed(self, plan: AdaptivePlan, now: float) -> _Smoothed:
         # A sensor that only reports changes goes quiet after a step. Its last reading
         # still holds, so keep approaching it between reports.
         if self.at is None:
-            return self.filtered, self.reference
+            return _Smoothed(self.filtered, self.reference)
         weight = 1 - exp(-max(0, now - self.at) / plan.interval_seconds)
         filtered = self.filtered + weight * (self.lux - self.filtered)
         settled = abs(filtered - self.reference) < plan.hysteresis_lux
-        return filtered, self.reference if settled else filtered
+        return _Smoothed(filtered, self.reference if settled else filtered)
 
 
 def _receive(rule: Source, old: Lease | None, state: str, at: float) -> Lease | None:

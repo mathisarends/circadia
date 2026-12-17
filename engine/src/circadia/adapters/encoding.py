@@ -53,18 +53,20 @@ def command_payload(command: LightCommand) -> CommandPayload:
 
 def encode(obj: object) -> str:
     def normalize(value: object) -> object:
-        if isinstance(value, ApplyScene | RestoreManual | TurnOff | Dim | Undim):
-            return command_payload(value)
-        if isinstance(value, BaseModel):
-            return value.model_dump(mode="json")
-        if isinstance(value, datetime):
-            return value.isoformat()
-        if dataclasses.is_dataclass(value) and not isinstance(value, type):
-            return {field.name: getattr(value, field.name) for field in dataclasses.fields(value)}
-        if isinstance(value, Mapping):
-            return dict(value)
-        if isinstance(value, frozenset):
-            return sorted(value)
+        match value:
+            case ApplyScene() | RestoreManual() | TurnOff() | Dim() | Undim():
+                return command_payload(value)
+            case BaseModel():
+                return value.model_dump(mode="json")
+            case datetime():
+                return value.isoformat()
+            case _ if dataclasses.is_dataclass(value) and not isinstance(value, type):
+                fields = dataclasses.fields(value)
+                return {field.name: getattr(value, field.name) for field in fields}
+            case Mapping():
+                return dict(value)
+            case frozenset():
+                return sorted(value)
         raise TypeError(type(value).__name__)
 
     return json.dumps(obj, default=normalize, allow_nan=False, separators=(",", ":"))

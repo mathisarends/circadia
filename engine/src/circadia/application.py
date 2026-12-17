@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Generator, Mapping, Set
+from collections.abc import Generator, KeysView, Mapping, Set
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
@@ -84,16 +84,21 @@ class Engine:
         publisher: Publisher,
         journal: Journal,
     ) -> None:
-        self._policies = policies
-        self.states = {room: State() for room in policies}
+        self._policies: Mapping[str, Policy] = {}
+        self.states: dict[str, State] = {}
         self._clock = clock
         self._lights = lights
         self._publisher = publisher
         self._journal = journal
-        self._locks = {room: asyncio.Lock() for room in policies}
-        self._changed_scenes: dict[str, set[str]] = {room: set() for room in policies}
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._changed_scenes: dict[str, set[str]] = {}
         # The policy that each state was last decided with.
-        self._applied_policies = dict(policies)
+        self._applied_policies: dict[str, Policy] = {}
+        self.update_policies(policies, changed_scenes={})
+
+    @property
+    def rooms(self) -> KeysView[str]:
+        return self.states.keys()
 
     def policy(self, room: str) -> Policy:
         return self._policies[room]
@@ -114,6 +119,11 @@ class Engine:
         self._policies = policies
         for room, scenes in changed_scenes.items():
             self._changed_scenes[room].update(scenes)
+
+    async def broadcast(self, event: Event) -> None:
+        """Handle an event that concerns every room, such as a tick or a bridge outage."""
+        for room in tuple(self.states):
+            await self.handle(room, event)
 
     async def handle(self, room: str, event: Event) -> None:
         async with self._locks[room]:
@@ -164,11 +174,6 @@ class Engine:
                 )
                 await self._publisher.publish(room, state)
 
-    async def broadcast(self, event: Event) -> None:
-        """Handle an event that concerns every room, such as a tick or a bridge outage."""
-        for room in tuple(self.states):
-            await self.handle(room, event)
-
     async def _write_light(
         self, room: str, policy: Policy, state: State, command: LightCommand, *, now: float
     ) -> State:
@@ -197,57 +202,64 @@ class Engine:
             if isinstance(command, TurnOff):
                 return replace(state, turn_off_retry_at=retry_at)
             return state
-        if isinstance(command, Dim | Undim):
-            return state if power is None else replace(state, light_on=power)
-        if isinstance(command, RestoreManual):
-            return replace(
-                state.with_context(recovery=None, fading_until=None),
-                light_on=state.light_on if power is None else power,
-                automatic_scene_retry_at=None,
-            )
-        if isinstance(command, ApplyScene):
-            lit = command.scene != OFF or bool(command.zones)
-            control = state.context.control
-            plan = policy.rules.adaptive
-            if not command.levels or not plan:
-                control = replace(control, applied=None, next_at=0)
-            elif not command.only or command.levels != control.applied:
-                # Zone-only writes leave the independent daylight cadence alone.
-                pause_seconds = max(plan.interval_seconds, command.transition_seconds)
-                control = control.confirm(
-                    plan, command.levels, now, next_at=self._clock.elapsed() + pause_seconds
+        return self._written(policy, state, command, power, now=now)
+
+    def _written(
+        self, policy: Policy, state: State, command: LightCommand, power: bool | None, *, now: float
+    ) -> State:
+        match command:
+            case Dim() | Undim():
+                return state if power is None else replace(state, light_on=power)
+            case RestoreManual():
+                return replace(
+                    state.with_context(recovery=None, fading_until=None),
+                    light_on=state.light_on if power is None else power,
+                    automatic_scene_retry_at=None,
                 )
-            return replace(
-                state,
-                context=replace(
-                    state.context,
-                    fading_until=None,
-                    recovery=None,
-                    zones=replace(state.context.zones, applied=command.zones),
-                    control=control,
-                ),
-                light_on=lit if power is None else power,
-                applied_scene=command.scene,
-                automatic_scene_retry_at=None,
-                scene_override="manual" if state.requested_scene else state.scene_override,
-            )
-        until = (
-            self._clock.elapsed() + command.transition_seconds
-            if command.transition_seconds
-            else None
-        )
-        return replace(
-            state.with_context(
-                fading_until=until,
-                ambient=None,
-                recovery=None,
-                control=replace(state.context.control, applied=None, next_at=0),
-            ),
-            light_on=False,
-            applied_scene=None,
-            automatic_scene_retry_at=None,
-            turn_off_retry_at=None,
-        )
+            case ApplyScene():
+                lit = command.scene != OFF or bool(command.zones)
+                control = state.context.control
+                plan = policy.rules.adaptive
+                if not command.levels or not plan:
+                    control = replace(control, applied=None, next_at=0)
+                elif not command.only or command.levels != control.applied:
+                    # Zone-only writes leave the independent daylight cadence alone.
+                    pause_seconds = max(plan.interval_seconds, command.transition_seconds)
+                    control = control.confirm(
+                        plan, command.levels, now, next_at=self._clock.elapsed() + pause_seconds
+                    )
+                return replace(
+                    state,
+                    context=replace(
+                        state.context,
+                        fading_until=None,
+                        recovery=None,
+                        zones=replace(state.context.zones, applied=command.zones),
+                        control=control,
+                    ),
+                    light_on=lit if power is None else power,
+                    applied_scene=command.scene,
+                    automatic_scene_retry_at=None,
+                    scene_override="manual" if state.requested_scene else state.scene_override,
+                )
+            case TurnOff():
+                until = (
+                    self._clock.elapsed() + command.transition_seconds
+                    if command.transition_seconds
+                    else None
+                )
+                return replace(
+                    state.with_context(
+                        fading_until=until,
+                        ambient=None,
+                        recovery=None,
+                        control=replace(state.context.control, applied=None, next_at=0),
+                    ),
+                    light_on=False,
+                    applied_scene=None,
+                    automatic_scene_retry_at=None,
+                    turn_off_retry_at=None,
+                )
 
 
 def _adopt(policy: Policy, previous: Policy, state: State) -> State:
@@ -282,10 +294,14 @@ class RoomInbox:
         self._engine = engine
         self._trace = trace
         self._queues: dict[str, asyncio.Queue[_Pending]] = {
-            room: asyncio.Queue() for room in engine.states
+            room: asyncio.Queue() for room in engine.rooms
         }
         self._busy: set[str] = set()
         self._workers: asyncio.TaskGroup | None = None
+
+    def put_all(self, event: Event) -> None:
+        for room in self._queues:
+            self.put(room, event)
 
     def put(self, room: str, event: Event) -> None:
         # A sensor can still report for a room that has just left the plan.
@@ -294,17 +310,13 @@ class RoomInbox:
 
     def follow_rooms(self) -> None:
         """Start a queue for every new room of the engine and stop those of removed rooms."""
-        for room in self._queues.keys() - self._engine.states.keys():
+        for room in self._queues.keys() - self._engine.rooms:
             # Wake the worker up, so it notices that nobody needs it anymore.
             self._queues.pop(room).put_nowait((TickEvent(), None))
-        for room in self._engine.states.keys() - self._queues.keys():
+        for room in self._engine.rooms - self._queues.keys():
             self._queues[room] = asyncio.Queue()
             if self._workers is not None:
                 self._workers.create_task(self._work(room, self._queues[room]))
-
-    def put_all(self, event: Event) -> None:
-        for room in self._queues:
-            self.put(room, event)
 
     def tick(self) -> None:
         """Let idle rooms check their deadlines.

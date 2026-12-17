@@ -24,7 +24,7 @@ type Place = tuple[str | int, ...]
 type _Schema = Mapping[str, Any]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Problem:
     file: str
     line: int
@@ -135,7 +135,8 @@ def _explain(error: ErrorDetails, schema: _Schema) -> str:
         case "literal_error":
             options = context["expected"].replace(" or ", ", ").split(", ")
             message = f'"{value}" is not possible here.'
-            return suggest(message, value, [option.strip("'") for option in options])
+            choices = [option.strip("'") for option in options]
+            return suggest(message, value, choices)
         case "model_type":
             example = _EXAMPLES.get(context["class_name"], "Write entries such as key: value.")
             return f"{misfit} {example}"
@@ -175,22 +176,6 @@ def _allowed(schema: _Schema, parent: Iterable[str | int]) -> Iterable[str]:
     return node.get("properties", {})
 
 
-def _descend(schema: _Schema, place: Iterable[str | int]) -> list[tuple[str, _Schema]]:
-    """The name and JSON Schema of each level on the way to an entry."""
-    levels: list[tuple[str, _Schema]] = [("", schema)]
-    for part in place:
-        _, node = levels[-1]
-        inner = node.get("properties", {}).get(part)
-        if inner is None:
-            inner = node.get("items" if isinstance(part, int) else "additionalProperties")
-        if not isinstance(inner, dict):
-            inner = {}
-        inner = next((item for item in inner.get("anyOf", ()) if item.get("$ref")), inner)
-        name = inner.get("$ref", "").removeprefix("#/$defs/")
-        levels.append((name, schema["$defs"][name] if name else inner))
-    return levels
-
-
 def _repair(content: dict[str, object], schema: _Schema, place: Place, number: int) -> None:
     identifier = f"00000000-0000-0000-0000-{number:012d}"
     models: dict[str, dict[str, object] | None] = {
@@ -224,3 +209,19 @@ def _repair(content: dict[str, object], schema: _Schema, place: Place, number: i
         node.pop(place[-1], None)
         if stand_in is not None:
             node[place[-1]] = stand_in
+
+
+def _descend(schema: _Schema, place: Iterable[str | int]) -> list[tuple[str, _Schema]]:
+    """The name and JSON Schema of each level on the way to an entry."""
+    levels: list[tuple[str, _Schema]] = [("", schema)]
+    for part in place:
+        _, node = levels[-1]
+        inner = node.get("properties", {}).get(part)
+        if inner is None:
+            inner = node.get("items" if isinstance(part, int) else "additionalProperties")
+        if not isinstance(inner, dict):
+            inner = {}
+        inner = next((item for item in inner.get("anyOf", ()) if item.get("$ref")), inner)
+        name = inner.get("$ref", "").removeprefix("#/$defs/")
+        levels.append((name, schema["$defs"][name] if name else inner))
+    return levels

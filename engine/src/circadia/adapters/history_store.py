@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, NamedTuple, TypedDict
 
 _VERSION = 1
 _APPLICATION = 0x43495243  # CIRC
@@ -35,7 +35,7 @@ PRAGMA user_version=1;
 """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Entry:
     at: datetime
     room: str
@@ -43,6 +43,12 @@ class Entry:
     payload: str
     correlation_id: str | None = None
     received_ns: int = field(default_factory=time.time_ns)
+
+
+class ContextEntry(NamedTuple):
+    room: str
+    kind: str
+    payload: dict[str, Any]
 
 
 class RecordedEvent(TypedDict):
@@ -98,14 +104,14 @@ class EventStore:
             )
             return count
 
-    def replay_context(self, room: str | None) -> Iterator[tuple[str, str, dict[str, Any]]]:
+    def replay_context(self, room: str | None) -> Iterator[ContextEntry]:
         """Decoder setup at the retention boundary, without any earlier readings."""
         with self._open(readonly=True) as db:
             for row in db.execute(
                 "SELECT room, kind, payload FROM replay_context WHERE ? IS NULL OR room IN ('', ?)",
                 (room, room),
             ):
-                yield row["room"], row["kind"], json.loads(row["payload"])
+                yield ContextEntry(row["room"], row["kind"], json.loads(row["payload"]))
 
     def related(self, event_id: int) -> list[RecordedEvent]:
         with self._open(readonly=True) as db:

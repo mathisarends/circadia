@@ -1,13 +1,15 @@
+from __future__ import annotations
+
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
-from .controls import AdaptivePlan, Levels, Source
+from circadia.domain.controls import AdaptivePlan, Levels, Source
 
 _MIRED = 1_000_000
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class WakeUp:
     """Begin the first visit of a phase with the light of the night and brighten it slowly."""
 
@@ -29,7 +31,7 @@ class WakeUp:
         return Levels(round(brightness, 1), round(_MIRED / mired))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Waking:
     """How far a room is between the night and the end of its wake-up ramp."""
 
@@ -40,7 +42,7 @@ class Waking:
 
     def observe(
         self, plan: WakeUp, phase: str | None, scene: str, occupied: bool, now: float
-    ) -> "Waking":
+    ) -> Waking:
         if phase != plan.phase:
             return Waking(night=scene)
         if self.night is None or self.since is not None or not occupied:
@@ -58,7 +60,7 @@ class Waking:
         return plan.ramp_seconds - (now - (self.since if self.since is not None else now))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneRule:
     name: str
     sensors: frozenset[str]
@@ -67,7 +69,7 @@ class ZoneRule:
     dwell_seconds: float
     phases: frozenset[str]
 
-    def covers(self, other: "ZoneRule") -> bool:
+    def covers(self, other: ZoneRule) -> bool:
         """Whether this rule also applies to every lamp whenever the other one does."""
         return (
             self.sensors == other.sensors
@@ -77,7 +79,7 @@ class ZoneRule:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class RoomRules:
     zones: tuple[ZoneRule, ...] = ()
     sources: tuple[Source, ...] = ()
@@ -86,14 +88,14 @@ class RoomRules:
     wake_up: WakeUp | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneChoice:
     light: str
     rule: str
     scene: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneState:
     # Dwell belongs to the detector group. Renaming a rule can preserve it,
     # but rebinding a zone to different detectors must start a fresh interval.
@@ -109,7 +111,7 @@ class ZoneState:
         now: float,
         *,
         motion: tuple[str, float] | None,
-    ) -> "ZoneState":
+    ) -> ZoneState:
         # PIRs that only send positive edges cannot keep a zone occupied forever.
         deadlines = {key: end for key, end in self.motion_until if end > now and readings.get(key)}
         if motion is not None:

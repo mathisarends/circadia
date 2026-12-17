@@ -1,9 +1,13 @@
 from dataclasses import replace
 
-from .events import LightAvailabilityEvent, SensorAvailabilityEvent, ZigbeeBridgeAvailabilityEvent
-from .lighting import ZoneState
-from .policy import Policy
-from .state import Recovery, State
+from circadia.domain.events import (
+    LightAvailabilityEvent,
+    SensorAvailabilityEvent,
+    ZigbeeBridgeAvailabilityEvent,
+)
+from circadia.domain.lighting import ZoneState
+from circadia.domain.policy import Policy
+from circadia.domain.state import Recovery, State
 
 LIGHT_RECOVERY_SECONDS = 1
 
@@ -22,6 +26,7 @@ def rebind(policy: Policy, state: State) -> State:
     if recovery is not None:
         lights = recovery.lights.intersection(policy.lights)
         recovery = replace(recovery, lights=lights) if lights else None
+    battery = {key: value for key, value in state.battery.items() if key in sensors}
     state = replace(
         state.with_context(
             holds=tuple(hold for hold in context.holds if hold.light in policy.lights),
@@ -30,7 +35,7 @@ def rebind(policy: Policy, state: State) -> State:
             zones=ZoneState(),
         ),
         online_sensors=frozenset(key for key in state.online_sensors if key in sensors),
-        battery={key: value for key, value in state.battery.items() if key in sensors},
+        battery=battery,
         # The lamps may be new, so write the scene of an occupied room again.
         schedule_scene_at_last_write=None,
     )

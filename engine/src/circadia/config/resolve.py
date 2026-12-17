@@ -1,21 +1,20 @@
 """Check a home as a whole and turn it into one policy per room."""
 
+from __future__ import annotations
+
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
-from functools import lru_cache
+from datetime import datetime, time
 from pathlib import Path
 from uuid import UUID
-from zoneinfo import ZoneInfo, available_timezones
-
-from astral import Observer
-from astral.sun import sunrise, sunset
+from zoneinfo import available_timezones
 
 from circadia.config.behavior import AdaptiveRange, Light, Rule
 from circadia.config.documents import Document, read_document
-from circadia.config.home import Home, HomeRoom, Location, Sensor
+from circadia.config.home import Home, HomeRoom, Sensor
 from circadia.config.names import look_up
 from circadia.config.problems import ConfigError, Place, Problem, dotted, suggest, validate
+from circadia.config.sun import Start, schedules
 from circadia.config.types import is_clock
 from circadia.domain import (
     HANDS_OFF,
@@ -24,9 +23,9 @@ from circadia.domain import (
     Bounds,
     Daylight,
     Levels,
+    ModeScene,
     Policy,
     RoomRules,
-    Schedule,
     Source,
     Transitions,
     WakeUp,
@@ -45,7 +44,7 @@ _COLDEST_MIRED = 1_000_000 / 6500
 _WARMEST_MIRED = 1_000_000 / 2000
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Setting:
     """The light of one lamp. A brightness of 0 is off."""
 
@@ -54,17 +53,16 @@ class Setting:
     color: str | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class HueScene:
     id: UUID
 
 
 type Recipe = Mapping[UUID, Setting]
-type _Start = time | str
 type PhaseClock = Callable[[time | datetime], str | None]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Room:
     """One room that Circadia automates, with everything it inherits from the defaults."""
 
@@ -74,7 +72,7 @@ class Room:
     policy: Policy
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Config:
     home: Home
     rooms: Mapping[str, Room]
@@ -101,22 +99,9 @@ class Config:
         """Resolve the phase that all rooms share, whatever scenes they choose for it."""
         return _phase_clock(self.home)
 
-    def same_as(self, other: "Config") -> bool:
+    def same_as(self, other: Config) -> bool:
         """Compare the content, not the comments or the layout."""
         return self.home == other.home
-
-
-class _Mistakes:
-    """Collect problems. A broken entry is only reported once."""
-
-    def __init__(self, document: Document, problems: list[Problem]) -> None:
-        self.document = document
-        self.problems = problems
-
-    def add(self, place: Place, message: str) -> None:
-        if all(known.place != place for known in self.problems):
-            line = self.document.line(place)
-            self.problems.append(Problem(self.document.file, line, place, message))
 
 
 def load(path: Path) -> Config:
@@ -143,6 +128,19 @@ def parse(text: str, file: str = "circadia.yaml") -> Config:
     return resolver.resolve()
 
 
+class _Mistakes:
+    """Collect problems. A broken entry is only reported once."""
+
+    def __init__(self, document: Document, problems: list[Problem]) -> None:
+        self.document = document
+        self.problems = problems
+
+    def add(self, place: Place, message: str) -> None:
+        if all(known.place != place for known in self.problems):
+            line = self.document.line(place)
+            self.problems.append(Problem(self.document.file, line, place, message))
+
+
 class _Resolver:
     def __init__(self, home: Home, mistakes: _Mistakes) -> None:
         self._home = home
@@ -152,7 +150,7 @@ class _Resolver:
 
     def resolve(self) -> Config:
         self._check_equipment()
-        self._check_calendar()
+        self._checkschedules()
         for name, light in self._home.scenes.items():
             self._check_scene_name(("scenes", name))
             self._check_light(("scenes", name), light)
@@ -206,7 +204,7 @@ class _Resolver:
             message = f'"{spot}" is missing in the spots of this room.'
             self._mistakes.add(place, suggest(message, spot, room.spots))
 
-    def _check_calendar(self) -> None:
+    def _checkschedules(self) -> None:
         home = self._home
         if home.timezone not in available_timezones():
             message = f'There is no timezone "{home.timezone}".'
@@ -223,23 +221,6 @@ class _Resolver:
                     f"{start} needs a location, for example "
                     "location: {latitude: 52.52, longitude: 13.405}.",
                 )
-
-    def _check_scene_name(self, place: Place) -> None:
-        name = str(place[-1])
-        if name in _RESERVED:
-            self._mistakes.add(
-                place,
-                f"{name} is reserved. In a schedule it {_RESERVED[name]}. Choose another name.",
-            )
-
-    def _check_light(self, place: Place, light: Light, *, fixed: bool = False) -> None:
-        if light.brightness == 0:
-            return
-        tone = light.warmth is not None or light.color is not None
-        if not fixed and not tone:
-            self._mistakes.add(place, "Add warmth from 0 (cold) to 100 (candlelight), or a color.")
-        if fixed and tone:
-            self._hints.add(place, f"{place[-1]} has a fixed tone. Only its brightness counts.")
 
     def _room(self, name: str) -> Room | None:
         place = ("rooms", name)
@@ -297,6 +278,23 @@ class _Resolver:
             scenes[name] = HueScene(identifier)
         return scenes
 
+    def _check_scene_name(self, place: Place) -> None:
+        name = str(place[-1])
+        if name in _RESERVED:
+            self._mistakes.add(
+                place,
+                f"{name} is reserved. In a schedule it {_RESERVED[name]}. Choose another name.",
+            )
+
+    def _check_light(self, place: Place, light: Light, *, fixed: bool = False) -> None:
+        if light.brightness == 0:
+            return
+        tone = light.warmth is not None or light.color is not None
+        if not fixed and not tone:
+            self._mistakes.add(place, "Add warmth from 0 (cold) to 100 (candlelight), or a color.")
+        if fixed and tone:
+            self._hints.add(place, f"{place[-1]} has a fixed tone. Only its brightness counts.")
+
     def _policy(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, Recipe | HueScene]
     ) -> Policy | None:
@@ -307,10 +305,11 @@ class _Resolver:
         wake_up = self._wake_up(place, room, scenes)
         if self._mistakes.problems:
             return None
-        fixed, calendar = _calendar(starts, self._home)
+        fixed, calendar = schedules(starts, self._home)
         sensors = room.sensors.values()
         contexts = sorted(room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0]))
         source = _daylight_source(room)
+        modes = tuple(ModeScene(mode, scene) for mode, scene in room.modes.items())
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(item.zigbee for item in sensors if item.detects != "daylight"),
@@ -321,7 +320,7 @@ class _Resolver:
             ambient=Daylight(source, room.max_age, room.hysteresis_lux),
             schedule=fixed,
             calendar=calendar,
-            modes=tuple(room.modes.items()),
+            modes=modes,
             manual_seconds=None if room.manual_override == "until_empty" else room.manual_override,
             transitions=Transitions(
                 room.transitions.enter,
@@ -359,10 +358,10 @@ class _Resolver:
 
     def _starts(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, object]
-    ) -> dict[_Start, str]:
+    ) -> dict[Start, str]:
         """Check the schedule of a room and look up when each entry starts."""
         phases = self._home.phases
-        starts: dict[_Start, str] = {}
+        starts: dict[Start, str] = {}
         clear = True
         for key, scene in room.schedule.items():
             where = self._origin(place, "schedule", key)
@@ -397,22 +396,6 @@ class _Resolver:
                 else "The schedule is empty. Add entries such as 22:00: reading.",
             )
         return starts
-
-    def _check_scene(
-        self, place: Place, scene: str, scenes: Mapping[str, object], reserved: set[str]
-    ) -> None:
-        if scene in scenes or scene in reserved:
-            return
-        if scene in _RESERVED:
-            self._mistakes.add(place, f"{scene} only works in a schedule.")
-            return
-        message = f'There is no scene "{scene}".'
-        self._mistakes.add(place, suggest(message, scene, {*scenes, *reserved}))
-
-    def _origin(self, place: Place, *keys: str) -> Place:
-        """Where somebody wrote an entry: in the room itself or in the defaults."""
-        own = (*place, *keys)
-        return own if own in self._mistakes.document.lines else ("defaults", *keys)
 
     def _rules(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, Recipe | HueScene]
@@ -463,19 +446,16 @@ class _Resolver:
             previous.append(compiled)
         return previous
 
-    def _rule_lamps(self, where: Place, room: HomeRoom, rule: Rule) -> tuple[UUID, ...]:
-        """A scene of the room names its lamps. Any other one concerns the lamps at the spot."""
-        own = room.scenes.get(rule.scene)
-        if own is not None:
-            return tuple(room.lamps[alias].hue for alias in own if alias in room.lamps)
-        lamps = tuple(lamp.hue for lamp in room.lamps.values() if lamp.spot == rule.at)
-        if not lamps:
-            self._mistakes.add(
-                (*where, "scene"),
-                f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or name the "
-                "lamps in a scene of this room.",
-            )
-        return lamps
+    def _check_scene(
+        self, place: Place, scene: str, scenes: Mapping[str, object], reserved: set[str]
+    ) -> None:
+        if scene in scenes or scene in reserved:
+            return
+        if scene in _RESERVED:
+            self._mistakes.add(place, f"{scene} only works in a schedule.")
+            return
+        message = f'There is no scene "{scene}".'
+        self._mistakes.add(place, suggest(message, scene, {*scenes, *reserved}))
 
     def _adaptive(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, Recipe | HueScene]
@@ -549,6 +529,25 @@ class _Resolver:
             tuple((name, value) for name, value in levels.items() if value is not None),
         )
 
+    def _origin(self, place: Place, *keys: str) -> Place:
+        """Where somebody wrote an entry: in the room itself or in the defaults."""
+        own = (*place, *keys)
+        return own if own in self._mistakes.document.lines else ("defaults", *keys)
+
+    def _rule_lamps(self, where: Place, room: HomeRoom, rule: Rule) -> tuple[UUID, ...]:
+        """A scene of the room names its lamps. Any other one concerns the lamps at the spot."""
+        own = room.scenes.get(rule.scene)
+        if own is not None:
+            return tuple(room.lamps[alias].hue for alias in own if alias in room.lamps)
+        lamps = tuple(lamp.hue for lamp in room.lamps.values() if lamp.spot == rule.at)
+        if not lamps:
+            self._mistakes.add(
+                (*where, "scene"),
+                f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or name the "
+                "lamps in a scene of this room.",
+            )
+        return lamps
+
 
 def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
     return {name: item for name, item in room.sensors.items() if item.detects == "daylight"}
@@ -579,6 +578,14 @@ def _daylight_source(room: HomeRoom) -> str | None:
     return next((sensor.zigbee for sensor in _daylight_sensors(room).values()), None)
 
 
+def _bounds(limits: AdaptiveRange) -> Bounds:
+    dark, bright = _setting(limits.dark, fixed=False), _setting(limits.bright, fixed=False)
+    assert dark.kelvin is not None and bright.kelvin is not None
+    return Bounds(
+        dark=Levels(dark.brightness, dark.kelvin), bright=Levels(bright.brightness, bright.kelvin)
+    )
+
+
 def _setting(light: Light, *, fixed: bool) -> Setting:
     if light.brightness == 0:
         return Setting(0)
@@ -593,53 +600,13 @@ def _kelvin(warmth: float) -> int:
     return round(1_000_000 / (_COLDEST_MIRED + (_WARMEST_MIRED - _COLDEST_MIRED) * warmth / 100))
 
 
-def _bounds(limits: AdaptiveRange) -> Bounds:
-    dark, bright = _setting(limits.dark, fixed=False), _setting(limits.bright, fixed=False)
-    assert dark.kelvin is not None and bright.kelvin is not None
-    return Bounds((bright.brightness, dark.brightness), (dark.kelvin, bright.kelvin))
-
-
 def _phase_clock(home: Home) -> PhaseClock:
-    starts: dict[_Start, str] = {}
+    starts: dict[Start, str] = {}
     for phase, start in home.phases.items():
         starts[time.fromisoformat(start) if is_clock(start) else start] = phase
-    fixed, calendar = _calendar(starts, home)
+    fixed, calendar = schedules(starts, home)
 
     def phase_at(local: time | datetime) -> str | None:
         return scheduled_at(local, fixed, calendar)
 
     return phase_at
-
-
-def _calendar(
-    starts: Mapping[_Start, str], home: Home
-) -> tuple[Schedule, Callable[[date], Schedule] | None]:
-    fixed = tuple(sorted((at, value) for at, value in starts.items() if isinstance(at, time)))
-    location = home.location
-    if len(fixed) == len(starts) or location is None:
-        return fixed, None
-
-    @lru_cache(maxsize=3)
-    def daily(day: date) -> Schedule:
-        return _solar_schedule(day, home.timezone, location, starts)
-
-    return fixed, daily
-
-
-def _solar_schedule(
-    day: date, zone: str, location: Location, starts: Mapping[_Start, str]
-) -> Schedule:
-    observer = Observer(location.latitude, location.longitude)
-    result = {}
-    for start, value in starts.items():
-        if isinstance(start, time):
-            result[start] = value
-            continue
-        event = sunrise if start == "sunrise" else sunset
-        try:
-            at = event(observer, date=day, tzinfo=ZoneInfo(zone)).time()
-            result[at.replace(microsecond=0)] = value
-        except ValueError:
-            # At polar latitudes some days have no sunrise or sunset.
-            continue
-    return tuple(sorted(result.items()))

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from homes import edited, write_example
 
+from circadia import calibration
 from circadia.calibration import calibrate
 from circadia.cli import main
 from circadia.config import MqttSettings, load
@@ -40,7 +41,7 @@ def publish(monkeypatch: pytest.MonkeyPatch, states: list[dict[str, Any]]) -> No
 
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    monkeypatch.setattr("circadia.calibration.room_reports", stream)
+    monkeypatch.setattr(calibration, "room_reports", stream)
 
 
 def test_preview_then_apply_to_one_room_preserves_human_settings(
@@ -139,9 +140,10 @@ async def test_calibrating_one_room_drives_real_decisions_there_only(tmp_path: P
     await calibrate(path, "hallway", readings=[75], samples=1, timeout_seconds=1, apply=True)
     config = load(path)
     assert config.policies()["study"].daylight == 150
-    now = datetime.now(UTC)
+    evening = datetime(2026, 1, 1, 20)
     for lux, reason in [(75, "occupied"), (76, "daylight")]:
-        result = await simulate(config, "hallway", Visit(now.date(), now.time(), lux, None, False))
+        visit = Visit(evening.date(), evening.time(), lux, None, False)
+        result = await simulate(config, "hallway", visit)
         assert result["reason"] == reason
 
 
@@ -154,7 +156,7 @@ async def test_concurrent_edit_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: P
 
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    monkeypatch.setattr("circadia.calibration.room_reports", edit)
+    monkeypatch.setattr(calibration, "room_reports", edit)
     with pytest.raises(ValueError, match="changed in the meantime"):
         await calibrate(path, ROOM, readings=None, samples=1, timeout_seconds=1, apply=True)
     assert path.read_text(encoding="utf-8") == "# user edited this"

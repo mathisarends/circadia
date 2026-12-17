@@ -3,7 +3,7 @@
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, NamedTuple, TypedDict
 from zoneinfo import ZoneInfo
 
 from circadia.adapters.history_replay import export_trace
@@ -17,6 +17,11 @@ class WeeklyReport(TypedDict):
     shutoffs: int
     false_shutoffs: int
     manual_corrections: int
+
+
+class _Week(NamedTuple):
+    room: str
+    week: str
 
 
 class RoomHistory(TypedDict):
@@ -76,7 +81,7 @@ class History:
             raise ValueError("The return window must be positive")
         window = timedelta(seconds=within_seconds)
         until = _utc(end) + window if end is not None else None
-        reports: dict[tuple[str, str], WeeklyReport] = {}
+        reports: dict[_Week, WeeklyReport] = {}
         pending: dict[str, tuple[datetime, WeeklyReport]] = {}
         for event in self._store.read(start, until, room, kinds=("state", "sensor", "manual")):
             name = event["room"]
@@ -93,7 +98,7 @@ class History:
                 continue
             week = when.astimezone(self._zone).strftime("%G-W%V")
             report = reports.setdefault(
-                (name, week),
+                _Week(name, week),
                 WeeklyReport(
                     room=name, week=week, shutoffs=0, false_shutoffs=0, manual_corrections=0
                 ),
@@ -115,15 +120,15 @@ class History:
         return self._store.forget(room)
 
 
+def _check_interval(start: datetime | None, end: datetime | None) -> None:
+    if start is not None and end is not None and _utc(start) >= _utc(end):
+        raise ValueError("--to must be later than --from")
+
+
 def _utc(at: datetime) -> datetime:
     if at.tzinfo is None:
         raise ValueError("History timestamps need a UTC offset")
     return at.astimezone(UTC)
-
-
-def _check_interval(start: datetime | None, end: datetime | None) -> None:
-    if start is not None and end is not None and _utc(start) >= _utc(end):
-        raise ValueError("--to must be later than --from")
 
 
 def _apply(snapshot: Snapshot, event: RecordedEvent) -> None:

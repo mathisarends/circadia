@@ -19,6 +19,7 @@ from homes import example
 from hue_bridge import FakeBridge, until
 from z2mify.testing import binary, numeric
 
+from circadia import runtime
 from circadia.adapters.hue import HueLights
 from circadia.application import Clock
 from circadia.calibration import calibrate
@@ -170,7 +171,7 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
         async with bridge.hue:
             yield HueLights(bridge.hue, config, clock)
 
-    monkeypatch.setattr("circadia.runtime.connect_hue", connect)
+    monkeypatch.setattr(runtime, "connect_hue", connect)
 
     async def probe() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
@@ -226,7 +227,8 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
     assert related[1]["payload"]["reason"] == "manual_off"
     assert [row["payload"]["light"] for row in events if row["kind"] == "manual"] == ["ceiling"]
     assert history.statistics()[0]["manual_corrections"] == 1
-    snapshot = history.snapshot(datetime.now(UTC))["rooms"]["hallway"]
+    after_the_visit = datetime(2100, 1, 1, tzinfo=UTC)
+    snapshot = history.snapshot(after_the_visit)["rooms"]["hallway"]
     assert snapshot["lamps"]["ceiling"]["on"] is True
     assert snapshot["sensors"]["door"]["active"] is True
 

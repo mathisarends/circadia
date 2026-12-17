@@ -51,7 +51,8 @@ async def calibrate(
     level = median(readings)
     if level <= 0 or not isfinite(level):
         raise ValueError("No useful daylight. Repeat at dusk before the room is fully dark.")
-    deviation = median([abs(lux - level) for lux in readings])
+    deviations = [abs(lux - level) for lux in readings]
+    deviation = median(deviations)
     if deviation > level / 4:
         raise ValueError("Daylight changed too much. Repeat under steady light.")
     # The engine uses strict '<'. The observed switch-on point must be included.

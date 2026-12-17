@@ -1,5 +1,7 @@
 """The values that people write, and how mappings inherit from each other."""
 
+from __future__ import annotations
+
 import re
 from collections.abc import Callable
 from typing import Annotated, Literal, Self
@@ -85,7 +87,7 @@ class Model(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    def inherit(self, base: "Model") -> Self:
+    def inherit(self, base: Model) -> Self:
         """Take over every setting of the base that this mapping leaves out, level by level."""
         inherited = {}
         for name in base.model_fields_set:
@@ -145,10 +147,13 @@ def _number(advice: str, highest: float = float("inf")) -> Callable[[object], ob
     return check
 
 
-def _seconds(value: object) -> float:
-    if isinstance(value, str) and (match := re.fullmatch(_DURATION, value)):
-        return float(match[1]) * _UNIT_SECONDS[match[2]]
-    raise advise(_DURATION_ADVICE)
+def _release(value: object) -> object:
+    if value == "until_empty":
+        return value
+    try:
+        return _positive_seconds(value)
+    except PydanticCustomError:
+        raise advise("Use until_empty or a duration such as 2h.") from None
 
 
 def _positive_seconds(value: object) -> float:
@@ -158,10 +163,7 @@ def _positive_seconds(value: object) -> float:
     raise advise("Use a duration longer than 0s.")
 
 
-def _release(value: object) -> object:
-    if value == "until_empty":
-        return value
-    try:
-        return _positive_seconds(value)
-    except PydanticCustomError:
-        raise advise("Use until_empty or a duration such as 2h.") from None
+def _seconds(value: object) -> float:
+    if isinstance(value, str) and (match := re.fullmatch(_DURATION, value)):
+        return float(match[1]) * _UNIT_SECONDS[match[2]]
+    raise advise(_DURATION_ADVICE)

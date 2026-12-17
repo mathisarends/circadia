@@ -129,7 +129,8 @@ class Ids(Model):
         found: dict[str, str] = {}
         for kind, table in self:
             for names in table.values() if kind == "hue_scenes" else [table]:
-                found.update({str(identifier): name for name, identifier in names.items()})
+                by_id = {str(identifier): name for name, identifier in names.items()}
+                found.update(by_id)
         return found
 
 

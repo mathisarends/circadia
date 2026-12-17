@@ -190,11 +190,6 @@ class ZigbeeSensors:
                 "sensor_without_capability", room, sensor=device.ieee, detects=sensor.detects
             )
 
-    def _set_availability(self, device: Device, *, online: bool) -> None:
-        found = self._sensors.get(device.ieee)
-        if found is not None:
-            self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online))
-
     def _set_bridge(self, *, online: bool) -> None:
         for room in self._rooms:
             self._deliver(room, ZigbeeBridgeAvailabilityEvent(online))
@@ -205,6 +200,11 @@ class ZigbeeSensors:
         for device in self._zigbee.devices:
             if device.available is True:
                 self._set_availability(device, online=True)
+
+    def _set_availability(self, device: Device, *, online: bool) -> None:
+        found = self._sensors.get(device.ieee)
+        if found is not None:
+            self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online))
 
 
 def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Transport:
@@ -323,15 +323,6 @@ def _rooms_by_sensor(config: Config) -> dict[str, tuple[str, Sensor]]:
     return result
 
 
-def _activity_kind(sensor: Sensor, device: Device) -> type[BinarySensor]:
-    if sensor.detects == "motion":
-        return Occupancy
-    # Many radar presence sensors, such as the SONOFF SNZB-06P, only declare occupancy.
-    if not device.has(Presence) and device.has(Occupancy):
-        return Occupancy
-    return Presence
-
-
 def _activity(report: StateReported, sensor: Sensor) -> bool | None:
     kind = _activity_kind(sensor, report.device)
     key = sensor.field
@@ -352,6 +343,15 @@ def _activity(report: StateReported, sensor: Sensor) -> bool | None:
     if not isinstance(active, bool):
         raise ValueError(f"Invalid activity field {key}")
     return active
+
+
+def _activity_kind(sensor: Sensor, device: Device) -> type[BinarySensor]:
+    if sensor.detects == "motion":
+        return Occupancy
+    # Many radar presence sensors, such as the SONOFF SNZB-06P, only declare occupancy.
+    if not device.has(Presence) and device.has(Occupancy):
+        return Occupancy
+    return Presence
 
 
 def _number(

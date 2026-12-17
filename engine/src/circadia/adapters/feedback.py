@@ -10,7 +10,7 @@ _ECHO_SECONDS = 3
 _COLOR_TOLERANCE = 0.002
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ExpectedUpdate:
     desired: LightUpdate
     start: LightUpdate | None

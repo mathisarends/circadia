@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from homes import write_example
 
+from circadia import runtime
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import VirtualClock
@@ -49,7 +50,7 @@ class Service:
 
         monkeypatch.setenv("MQTT_USERNAME", "test")
         monkeypatch.setenv("MQTT_PASSWORD", "test")
-        monkeypatch.setattr("circadia.runtime.SystemClock", lambda _zone: self.clock)
+        monkeypatch.setattr(runtime, "SystemClock", lambda _zone: self.clock)
         monkeypatch.setattr(JsonLog, "record", record)
         monkeypatch.setattr(ZigbeeLink, "run", idle)
         self._monkeypatch = monkeypatch

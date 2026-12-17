@@ -11,14 +11,14 @@ dev = [
     "types-pyyaml",
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
-    "smelt-cli==0.21.0",
+    "smelt-cli==0.26.0",
 ]
 
 [tool.ruff]
 line-length = 100
 src = ["engine/src"]
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC", "ANN"]
+select = ["E4", "E7", "E9", "F", "I", "B", "BLE", "UP", "ASYNC", "ANN"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

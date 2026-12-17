@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 
-from circadia.cli import main
+from circadia.cli import hardware, main
 from circadia.config import HueScene, load, parse
 from circadia.onboarding import draft
 
@@ -134,7 +134,7 @@ def test_init_previews_live_discovery_without_a_config(
         assert include_hue
         return inventory()
 
-    monkeypatch.setattr("circadia.cli.discover", discover)
+    monkeypatch.setattr(hardware, "discover", discover)
     monkeypatch.setattr(
         sys,
         "argv",

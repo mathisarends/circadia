@@ -1,6 +1,7 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Coroutine
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Self
@@ -79,8 +80,21 @@ class Broker:
 @pytest.fixture
 def broker(monkeypatch: pytest.MonkeyPatch) -> Broker:
     broker = Broker()
-    monkeypatch.setattr("circadia.adapters.mqtt.aiomqtt.Client", broker)
+    monkeypatch.setattr(aiomqtt, "Client", broker)
     return broker
+
+
+@asynccontextmanager
+async def running(
+    *jobs: Coroutine[object, object, object],
+) -> AsyncGenerator[list[asyncio.Task[object]]]:
+    tasks = [asyncio.create_task(job) for job in jobs]
+    try:
+        yield tasks
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def service() -> tuple[MqttGateway, Engine, RoomInbox]:
@@ -109,7 +123,7 @@ async def test_reconnects_with_growing_delays(
             raise asyncio.CancelledError
 
     gateway, engine, inbox = service()
-    monkeypatch.setattr("circadia.adapters.mqtt.asyncio.sleep", sleep)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
     with pytest.raises(asyncio.CancelledError):
         await gateway.run(engine, inbox, SETTINGS)
     assert delays == [1, 2, 4, 8, 16, 30, 30]
@@ -120,8 +134,7 @@ async def test_reconnects_with_growing_delays(
 async def test_stays_offline_until_every_room_state_is_published(broker: Broker) -> None:
     gateway, engine, inbox = service()
     broker.reject_room_states = True
-    task = asyncio.create_task(gateway.run(engine, inbox, SETTINGS))
-    try:
+    async with running(gateway.run(engine, inbox, SETTINGS)):
         async with asyncio.timeout(8):
             assert await broker.statuses.get() == "offline"
             assert broker.published == [("circadia/status", "offline")]
@@ -131,36 +144,26 @@ async def test_stays_offline_until_every_room_state_is_published(broker: Broker)
             *(f"circadia/rooms/{room}/state" for room in CONFIG.rooms),
             "circadia/status",
         ]
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(broker: Broker) -> None:
     gateway, engine, inbox = service()
     broker.reject_offline = True
-    task = asyncio.create_task(gateway.run(engine, inbox, SETTINGS))
-    try:
+    async with running(gateway.run(engine, inbox, SETTINGS)) as [task]:
         async with asyncio.timeout(3):
             assert await broker.statuses.get() == "online"
         task.cancel()
         await asyncio.wait({task}, timeout=0.5)
-        assert task.cancelled()
-    finally:
+        # Let a shutdown that hangs on the offline status finish before the check fails.
         broker.reject_offline = False
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        assert task.cancelled()
 
 
 async def test_failed_publish_reconnects_and_republishes_without_stopping_the_room(
     broker: Broker,
 ) -> None:
     gateway, engine, inbox = service()
-    tasks = [
-        asyncio.create_task(inbox.run()),
-        asyncio.create_task(gateway.run(engine, inbox, SETTINGS)),
-    ]
-    try:
+    async with running(inbox.run(), gateway.run(engine, inbox, SETTINGS)) as [room_worker, _]:
         async with asyncio.timeout(8):
             assert await broker.statuses.get() == "online"
             broker.reject_room_states = True
@@ -176,11 +179,7 @@ async def test_failed_publish_reconnects_and_republishes_without_stopping_the_ro
         assert {topic for topic, _ in broker.published} >= {
             f"circadia/rooms/{room}/state" for room in CONFIG.rooms
         }
-        assert not tasks[0].done()
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        assert not room_worker.done()
     assert broker.published[-1] == ("circadia/status", "offline")
 
 
@@ -188,7 +187,6 @@ async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
     broker: Broker,
 ) -> None:
     gateway, engine, inbox = service()
-    task = asyncio.create_task(gateway.run(engine, inbox, SETTINGS))
     candidate = example(
         "circadia",
         {
@@ -201,7 +199,7 @@ async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
             "ids/zigbee/bath door": "0x0000000000000009",
         },
     )
-    try:
+    async with running(gateway.run(engine, inbox, SETTINGS)):
         async with asyncio.timeout(3):
             assert await broker.statuses.get() == "online"
             broker.published.clear()
@@ -212,6 +210,3 @@ async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
         assert json.loads(state)["occupied"] is None
         assert removed == ("circadia/rooms/study/state", "")
         assert broker.sessions == 1
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)

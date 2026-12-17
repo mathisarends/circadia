@@ -1,4 +1,5 @@
-version: 2
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.26.0/smelt.schema.json
+version: 4
 
 project:
   workspace: uv
@@ -7,48 +8,159 @@ project:
 architecture:
   members:
     engine: {may_depend_on: []}
+  # Each library stays with the modules that translate it into Circadia's own types.
+  importers:
+    aiomqtt:
+      only: [circadia.adapters.mqtt, circadia.adapters.diagnostics]
+      reason: The MQTT adapter owns the broker connection; diagnostics reads the room state once.
+    astral:
+      only: [circadia.config.sun]
+      reason: Sunset and sunrise only move the configured schedule.
+    dishka:
+      only: [circadia.wiring]
+      reason: One module assembles the engine; nothing else knows the container.
+    hue:
+      dependencies: [hueify, httpx2]
+      only: [circadia.adapters.**]
+      reason: The Hue adapters turn bridge resources into lights and events.
+    pydantic_settings:
+      only: [circadia.config.settings]
+      reason: Connection settings are read from the environment in one place.
+    yaml:
+      only: [circadia.config.documents]
+      reason: One module reads and edits the YAML file, keeping comments and line numbers.
+    z2mify:
+      only: [circadia.adapters.zigbee, circadia.adapters.zigbee_history, circadia.adapters.diagnostics, circadia.replay]
+      reason: Live operation and replay decode Zigbee2MQTT messages with the same decoder.
 
 style:
+  imports: {style: absolute}
+  dataclass_options: [frozen, slots]
+  type_dispatch: {style: match}
+  private_modules: forbid
+  reexports: all
   str_enum_values: explicit
+  navigation:
+    # Their attributes are endpoints, so hue.clip.lights.get() is one call.
+    namespace_types: [hueify.Hue, hueify.clip.ClipClient]
   ordering:
     constants_exempt: true
 
+# Not enabled on purpose:
+# - layout/forbidden-comment and layout/forbidden-docstring: the comments record why the
+#   bridge and the broker behave as they do, which no name or type can say.
+# - tests/misplaced-test with a mirror layout: most tests drive the engine, the adapters
+#   and the configuration together and belong to a behavior, not to one module.
+# - frameworks/prefer-pydantic-model: the TypedDicts describe JSON that Circadia writes.
+# - frameworks/forbidden-settings-default: localhost:1883 is the documented broker default.
+# - modeling/redundant-str-enum-value: str_enum_values asks for explicit values.
+# - frameworks/redundant-dishka-provider: MqttSettings reads the environment in its factory.
+# - idioms/prefer-callable-instance: adapters implement protocols with named methods.
+# - complexity/excess-module-imports: runtime.py and replay.py assemble the whole engine.
 rules:
-  architecture/member-boundary: on
-  architecture/undeclared-member-dependency: on
-  architecture/layer-boundary: on
-  architecture/missing-required-module: on
-  architecture/non-public-module-import: on
-  architecture/forbidden-third-party-import: on
-  architecture/import-cycle: on
-  architecture/shared-imports-feature: on
-  architecture/uncovered-source: on
-  layout/definition-order: on
-  visibility/internal-public-member: on
-  visibility/internal-public-module-symbol: on
-  visibility/internal-public-attribute: on
-  visibility/foreign-private-access: on
-  visibility/test-only-public-function: on
-  visibility/test-only-public-attribute: on
-  modeling/str-enum-value-convention: on
-  modeling/implicit-duration-unit: on
-  modeling/mutable-field-in-frozen-dataclass: on
-  typing/implicit-optional-default: on
-  typing/anonymous-dict-type: on
+  api/deep-reexport: error
+  api/foreign-reexport: error
+  api/forbidden-module-import: error
+  api/misplaced-dunder-all: error
+  api/missing-required-module: error
+  api/prefer-facade-import: error
+  api/reexport-convention: error
+  api/reexport-only-module: error
+
+  architecture/forbidden-importer: error
+  architecture/forbidden-layer-dependency: error
+  architecture/import-cycle: error
+  architecture/member-boundary: error
+  architecture/shared-imports-feature: error
+  architecture/unclassified-module: error
+  architecture/uncovered-source: error
+  architecture/undeclared-member-dependency: error
+
+  complexity/duplicate-function: error
+  complexity/duplicate-parameter-group: hint
+  complexity/excess-attribute-depth: warning
+  complexity/excess-comprehension-steps: error
+  complexity/excess-constructor-decisions: warning
+  complexity/excess-constructor-parameters: error
   complexity/excess-positional-parameters: {severity: warning, max: 5}
-  complexity/duplicate-function: on
-  complexity/forbidden-nested-conditional: on
-  complexity/excess-comprehension-loops: on
-  complexity/inline-constructor-receiver: on
-  complexity/excess-constructor-parameters: on
-  idioms/bundled-instance-assignment: on
-  idioms/missing-interface-docstring: on
-  idioms/duplicate-narrowing-assert: on
-  tests/private-access: on
-  tests/missing-outcome-check: on
-  tests/vacuous-assertion: on
-  tests/unbounded-wait: on
-  tests/missing-await-assertion: on
-  tests/missing-mock-spec: on
-  tests/duplicate-fixture-name: on
-  meta/missing-tool-suppression-reason: on
+  complexity/excess-private-definitions: {severity: warning, max: 12}
+  complexity/forbidden-nested-conditional: error
+  complexity/inline-call-argument: error
+  complexity/inline-constructor-receiver: error
+  complexity/unused-definition: error
+
+  docs/excess-instruction-words: {severity: error, max: 400}
+
+  frameworks/prefer-secret-type: error
+
+  idioms/bundled-instance-assignment: error
+  idioms/conditional-dict-unpacking: error
+  idioms/duplicate-narrowing-assert: error
+  idioms/fallback-on-falsy-value: error
+  idioms/loop-invariant-collection: error
+  idioms/prefer-match-type-dispatch: error
+  idioms/redundant-getattr: error
+  idioms/redundant-name-alias: error
+
+  layout/callee-before-caller: error
+  layout/definition-order: error
+  layout/misplaced-module-logger: error
+  layout/misplaced-private-constant: error
+  layout/misplaced-static-helper: error
+  layout/missing-interface-docstring: error
+  layout/redundant-comment: error
+  layout/redundant-module-name: error
+
+  meta/missing-tool-suppression-reason: error
+  meta/unused-suppression: error
+
+  modeling/anonymous-dict-return: error
+  modeling/anonymous-tuple-record: error
+  modeling/dataclass-field-mutation: error
+  modeling/duplicate-class-name: error
+  modeling/forbidden-class-affix: error
+  modeling/implicit-duration-unit: error
+  modeling/mutable-field-in-frozen-dataclass: error
+  modeling/parallel-record-fields: error
+  modeling/prefer-error-name: error
+  modeling/prefer-str-enum-discriminator: error
+  modeling/str-enum-value-convention: error
+
+  tests/duplicate-test-double: error
+  tests/echoed-expectation: error
+  tests/fixture-shadowing: error
+  tests/independent-case-loop: error
+  tests/inline-cleanup: error
+  tests/missing-await-assertion: error
+  tests/missing-mock-spec: error
+  tests/missing-outcome-check: error
+  tests/missing-skip-reason: error
+  tests/nondeterministic-data: error
+  tests/parameter-dependent-branch: hint
+  tests/private-access: error
+  tests/string-patch-target: error
+  tests/stubbed-subject: error
+  tests/unbounded-wait: error
+  tests/vacuous-assertion: error
+
+  typing/deprecated-async-contextmanager-return: error
+  typing/duplicate-literal-type: error
+  typing/implicit-keyword-contract: error
+  typing/literal-duplicates-enum: error
+  typing/prefer-inline-type-parameters: error
+  typing/prefer-unquoted-annotations: error
+
+  visibility/foreign-private-access: error
+  visibility/prefer-private-symbol: error
+  visibility/redundant-private-delegate: error
+
+ignore:
+  - rule: modeling/missing-dataclass-option
+    paths: [engine/src/circadia/reconcile.py]
+    reason: _Target collects the lamps, sensors and scenes of a room while the proposals are made.
+  - rule: typing/implicit-keyword-contract
+    paths: [engine/src/circadia/adapters/journal.py, engine/src/circadia/adapters/recording.py]
+    reason: They implement the Journal protocol, whose entries carry whatever fields the event has.
+  - rule: tests/nondeterministic-data
+    paths: [engine/tests/test_broker.py, engine/tests/test_calibration.py]
+    reason: Calibration accepts only readings that are fresh by the wall clock, as the running service stamps them.

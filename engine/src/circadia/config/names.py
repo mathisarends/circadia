@@ -17,7 +17,7 @@ from circadia.config.problems import Place, Problem, Source, suggest
 _ADDRESS = re.compile("0x[0-9a-f]{16}")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Named:
     """The file as the models check it: with IDs, and with the lines of the names."""
 
@@ -62,7 +62,7 @@ def _unused(
     return list(chain.from_iterable(inside))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class _Kind:
     what: str
     app: str

@@ -17,7 +17,7 @@ from circadia.domain import (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Visit:
     day: date
     at: time

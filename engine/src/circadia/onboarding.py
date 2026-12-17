@@ -38,7 +38,7 @@ _IDS = "# circadia init and sync keep this list. It ties each name above to its 
 _IDS_ORDER = tuple(Ids.model_fields)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Draft:
     text: str
     rooms: tuple[str, ...]

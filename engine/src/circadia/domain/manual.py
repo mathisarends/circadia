@@ -1,9 +1,9 @@
 from dataclasses import replace
 
-from .commands import ApplyScene
-from .events import ManualLightChangeEvent
-from .policy import Policy
-from .state import Decision, LampHold, SceneRequest, State
+from circadia.domain.commands import ApplyScene
+from circadia.domain.events import ManualLightChangeEvent
+from circadia.domain.policy import Policy
+from circadia.domain.state import Decision, LampHold, SceneRequest, State
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 

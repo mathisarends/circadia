@@ -6,7 +6,7 @@ from datetime import datetime
 from circadia.domain import ScheduledChange
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class LampReport:
     """A change that Hue reported. None leaves a value as it was.
 
@@ -19,7 +19,7 @@ class LampReport:
     color: str | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class RoomStatus:
     """What the engine last published about a room, with lamps and sensors by name."""
 
