@@ -1,6 +1,5 @@
 import re
 from collections.abc import Collection, Mapping
-from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
@@ -9,6 +8,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import ValidationError
 
+from circadia.config.compact import DEFAULT_SCENES, expanded
 from circadia.config.home import Ids
 from circadia.config.problems import Place, Problem, Source, suggest
 
@@ -30,14 +30,18 @@ class Named:
 
 def look_up(source: Source) -> tuple[Named, list[Problem]]:
     lookup = _Lookup(source)
-    with_ids = deepcopy(dict(source.data))
+    with_ids = expanded(source)
+    if "hardware" in source.data:
+        scenes = with_ids.setdefault("scenes", {})
+        if isinstance(scenes, dict):
+            with_ids["scenes"] = {**DEFAULT_SCENES, **scenes}
     lookup.swap_names(with_ids)
     return Named(source, with_ids), lookup.problems
 
 
 def unused_ids(source: Source) -> list[tuple[str, ...]]:
     lookup = _Lookup(source)
-    lookup.swap_names(deepcopy(dict(source.data)))
+    lookup.swap_names(expanded(source))
     places: list[tuple[str, ...]] = []
     for kind, table in lookup.ids:
         places.extend(_unused(("ids", kind), table, lookup.used))

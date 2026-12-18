@@ -31,8 +31,7 @@ class Lamp(Model):
     )
 
 
-class Sensor(Model):
-    zigbee: ZigbeeId = Field(description="The name of the device in Zigbee2MQTT.")
+class SensorSettings(Model):
     detects: Literal["motion", "presence", "daylight"] = Field(
         description="A daylight sensor must not see the lamps of its room."
     )
@@ -46,6 +45,10 @@ class Sensor(Model):
     battery_field: str | None = Field(
         default=None, min_length=1, description="Zigbee2MQTT property for the battery."
     )
+
+
+class Sensor(SensorSettings):
+    zigbee: ZigbeeId = Field(description="The name of the device in Zigbee2MQTT.")
 
 
 class Equipment(Model):
@@ -85,6 +88,11 @@ class Equipment(Model):
 class HomeRoom(Behavior, Equipment):
     """A room with its lamps and sensors, and where it differs from the defaults."""
 
+    profile: Literal["hallway", "living", "bedroom", "bathroom", "kitchen", "office"] | None = (
+        Field(
+            default=None, description="A room timeout between defaults and explicit room settings."
+        )
+    )
     rules: tuple[Rule, ...] = Field(
         default=(), description="For each lamp the topmost matching rule wins."
     )

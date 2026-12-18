@@ -1,4 +1,5 @@
 from circadia.config.behavior import AdaptiveRange, Context, Light
+from circadia.config.compact import DEFAULT_SCENES, compact_rooms, expanded
 from circadia.config.documents import Document, read_document, render, save
 from circadia.config.home import Equipment, Home, HomeRoom, Ids, Ignored, Lamp, Location, Sensor
 from circadia.config.names import unused_ids
@@ -40,7 +41,10 @@ __all__ = [
     "Room",
     "Sensor",
     "Setting",
+    "compact_rooms",
+    "DEFAULT_SCENES",
     "duration",
+    "expanded",
     "home_schema",
     "load",
     "parse",
