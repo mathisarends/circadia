@@ -1,0 +1,4 @@
+interface:
+  display_name: "Circadia"
+  short_description: "Set up Hue rooms and Zigbee sensors with Circadia"
+  default_prompt: "Use $circadia to check my rooms and configure the sensors."
