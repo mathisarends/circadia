@@ -1,13 +1,9 @@
-"""Room and lamp reports for local history."""
-
 from dataclasses import dataclass
 from datetime import datetime
 
 from circadia.domain import ScheduledChange
 
 
-# A change that Hue reported. None leaves a value as it was.
-# A lamp shows either a white temperature or a color, so one replaces the other.
 @dataclass(frozen=True, slots=True)
 class LampReport:
     on: bool | None = None
@@ -16,7 +12,6 @@ class LampReport:
     color: str | None = None
 
 
-# What the engine last published about a room, with lamps and sensors by name.
 @dataclass(frozen=True, slots=True)
 class RoomStatus:
     reason: str

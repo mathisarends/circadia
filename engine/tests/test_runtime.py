@@ -29,8 +29,7 @@ ROOM = "study"
 CHAIR = "0x0000000000000002"
 
 
-# Run the service on virtual time, without a broker. The test sends the events itself.
-class Service:
+class OfflineService:
     def __init__(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.path = path
         self.reloads: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
@@ -80,7 +79,7 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     short = {"rooms/study/turn_off_after": "30s"}
-    service = Service(write_example(tmp_path, "circadia", short), monkeypatch)
+    service = OfflineService(write_example(tmp_path, "circadia", short), monkeypatch)
     commands = service.commands
 
     async def drive(engine: Engine) -> None:
@@ -125,7 +124,7 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
 async def test_rooms_lamps_and_sensors_change_without_a_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = Service(write_example(tmp_path, "circadia"), monkeypatch)
+    service = OfflineService(write_example(tmp_path, "circadia"), monkeypatch)
     radar = "0x0000000000000009"
     bath = {
         "rooms/bath": {
@@ -151,7 +150,7 @@ async def test_rooms_lamps_and_sensors_change_without_a_restart(
 async def test_another_timezone_needs_a_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = Service(write_example(tmp_path, "circadia"), monkeypatch)
+    service = OfflineService(write_example(tmp_path, "circadia"), monkeypatch)
     outcomes: list[tuple[str, object]] = []
 
     async def drive(_engine: Engine) -> None:

@@ -71,12 +71,11 @@ def needs_light(policy: Policy, state: State, now: float) -> bool:
 
 
 def can_clear(policy: Policy, state: State) -> bool:
-    # An offline radar may be the only one covering a seated person.
-    return policy.presence <= state.online_sensors and bool(policy.sensors & state.online_sensors)
+    all_presence_sensors_online = policy.presence <= state.online_sensors
+    return all_presence_sensors_online and bool(policy.sensors & state.online_sensors)
 
 
 def vacancy_delay_seconds(policy: Policy, state: State) -> float:
-    # A light chosen for a room without a visit lasts at least as long as a pause.
     if (
         state.occupied
         or state.scene_override == "manual_off"
@@ -96,12 +95,11 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
             policy.rules.adaptive, lux, at, policy.ambient.max_age_seconds
         )
         state = state.with_context(control=control)
-    # The room's own lamps contaminate the reading until the fade finishes.
-    if state.light_on or state.context.fading_until is not None:
+    lit_by_own_lamps = state.light_on or state.context.fading_until is not None
+    if lit_by_own_lamps:
         return state
     previous = state.context.ambient
-    # A room that ignores daylight counts as dark at any light level.
-    threshold = float("inf") if policy.daylight is None else policy.daylight
+    dark_below = float("inf") if policy.daylight is None else policy.daylight
     if previous is not None and at < previous.at:
         return state
     if (
@@ -110,5 +108,5 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
         and previous.dark
         and at - previous.at <= policy.ambient.max_age_seconds
     ):
-        threshold += policy.ambient.hysteresis_lux
-    return state.with_context(ambient=AmbientReading(report.sensor, lux, at, lux < threshold))
+        dark_below += policy.ambient.hysteresis_lux
+    return state.with_context(ambient=AmbientReading(report.sensor, lux, at, lux < dark_below))

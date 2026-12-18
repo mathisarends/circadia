@@ -52,16 +52,15 @@ def adapt_to_daylight(
     phase = policy.rules.phase_at(local) if policy.rules.phase_at else None
     levels = control.levels(plan, phase, now, policy.ambient.max_age_seconds)
     if isinstance(command, ApplyScene):
-        # A partial zone update cannot commit new levels for the whole room.
-        return replace(command, levels=control.applied if command.only else levels)
+        partial = bool(command.only)
+        return replace(command, levels=control.applied if partial else levels)
     if command or levels == control.applied or not _settled(state, scene):
         return command
-    # Keep zone recipes intact and avoid restarting their fades.
     zones = state.context.zones.applied
-    eligible = frozenset(policy.lights).difference(item.light for item in zones)
-    if eligible.issubset(hold.light for hold in state.context.holds):
+    unzoned = frozenset(policy.lights).difference(item.light for item in zones)
+    if unzoned.issubset(hold.light for hold in state.context.holds):
         return None
-    return ApplyScene(scene, zones=zones, only=eligible, levels=levels)
+    return ApplyScene(scene, zones=zones, only=unzoned, levels=levels)
 
 
 def active_scene(policy: Policy, state: State, local: time | datetime) -> str:
@@ -122,7 +121,6 @@ def _scene_transition(
 ) -> ApplyScene:
     fades = policy.transitions
     if command.transition_seconds:
-        # The room chose this fade itself, such as the rest of a wake-up ramp.
         return command
     if (
         command.only
@@ -165,15 +163,14 @@ def wake_up(
             command, levels=levels
         )
     zones = state.context.zones.applied
-    lights = frozenset(policy.lights).difference(item.light for item in zones)
-    if command is not None or waking.fading or not lights or not _settled(state, scene):
+    unzoned = frozenset(policy.lights).difference(item.light for item in zones)
+    if command is not None or waking.fading or not unzoned or not _settled(state, scene):
         return state, command
-    fade = ApplyScene(scene, waking.remaining_seconds(plan, now), zones=zones, only=lights)
+    fade = ApplyScene(scene, waking.remaining_seconds(plan, now), zones=zones, only=unzoned)
     return state.with_context(waking=replace(waking, fading=True)), fade
 
 
 def _settled(state: State, scene: str) -> bool:
-    # The lit lamps show the scene, and no visit end, outage or retry is pending.
     return (
         state.light_on is True
         and state.applied_scene == scene

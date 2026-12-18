@@ -1,5 +1,3 @@
-"""The trace file format: one JSON object per line, ordered by elapsed seconds."""
-
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal, Self

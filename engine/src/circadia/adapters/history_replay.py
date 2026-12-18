@@ -1,5 +1,3 @@
-"""Translate recorded inputs to Circadia's existing, second-resolution replay format."""
-
 from collections.abc import Iterator, Mapping
 from datetime import datetime
 from typing import Any, NamedTuple, TypedDict
@@ -26,10 +24,9 @@ class _Message(TypedDict):
 def export_trace(
     store: EventStore, start: datetime, end: datetime, room: str | None
 ) -> Iterator[Mapping[str, object]]:
-    # Seed the decoder even when its retained inventory predates the requested range.
     inventory: dict[str, list[dict[str, Any]]] = {}
     latest: dict[_Source, dict[str, Any]] = {}
-    for name, kind, payload in _context(store, start, room):
+    for name, kind, payload in _decoder_setup_before(store, start, room):
         if kind == "devices":
             inventory[name] = payload["payload"]
         else:
@@ -47,11 +44,13 @@ def export_trace(
             yield _catalog(at, inventory, retained=payload["retained"])
         elif event["kind"] in ("manual", "connectivity") or event["payload"]["payload"] is not None:
             yield _frame(at, event["room"], event["kind"], event["payload"])
-    # Let the engine check the final deadline even if nobody moved again.
-    yield {"at": int((end - start).total_seconds())}
+    deadline_check_at_end = {"at": int((end - start).total_seconds())}
+    yield deadline_check_at_end
 
 
-def _context(store: EventStore, start: datetime, room: str | None) -> Iterator[ContextEntry]:
+def _decoder_setup_before(
+    store: EventStore, start: datetime, room: str | None
+) -> Iterator[ContextEntry]:
     yield from store.replay_context(room)
     for event in store.read(None, start, room, kinds=_CONTEXT):
         yield ContextEntry(event["room"], event["kind"], event["payload"])

@@ -1,5 +1,3 @@
-"""One-shot observations, independent of the two long-lived MQTT sessions."""
-
 import asyncio
 import json
 from collections.abc import AsyncGenerator

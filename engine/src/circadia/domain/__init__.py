@@ -1,5 +1,3 @@
-"""Room decisions use local time for schedules and monotonic seconds for deadlines."""
-
 from circadia.domain.availability import LIGHT_RECOVERY_SECONDS, rebind, zigbee_ready
 from circadia.domain.commands import ApplyScene, Dim, LightCommand, RestoreManual, TurnOff, Undim
 from circadia.domain.controls import AdaptivePlan, Bounds, DaylightControl, Inputs, Levels, Source

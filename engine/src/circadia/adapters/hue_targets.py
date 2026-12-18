@@ -1,5 +1,3 @@
-"""Prepare room commands and scene recalls while the Hue event stream is open."""
-
 import asyncio
 import logging
 from collections.abc import Mapping
@@ -29,23 +27,20 @@ class HueTargets:
         self._scenes: dict[UUID, Scene] = {}
 
     async def prepare(self, config: Config, lights: list[Light]) -> None:
-        # Only use shortcuts for resources we could verify on this connection.
         await asyncio.gather(self._rooms(config, lights), self._prepare_scenes(config))
 
     def changed(self, event: HueEvent) -> None:
         if event.type == ResourceType.SCENE:
-            # Recalls update the active status without editing the saved scene.
-            if (
+            only_recalled = (
                 isinstance(event, SceneEvent)
                 and event.operation == "update"
                 and event.status is not None
                 and event.actions is None
                 and event.group is None
-            ):
+            )
+            if only_recalled:
                 return
-            # A read already in flight must not repopulate the new cache.
-            self._scenes = self._scenes.copy()
-            self._scenes.pop(event.id, None)
+            self._scenes = {key: scene for key, scene in self._scenes.items() if key != event.id}
         elif event.type == ResourceType.ROOM:
             self._groups.pop(event.id, None)
             self._scenes = {}
@@ -68,10 +63,10 @@ class HueTargets:
         return self._groups[room_id]
 
     async def scene(self, scene_id: UUID) -> Scene:
-        scenes = self._scenes
-        if scene_id not in scenes:
-            scenes[scene_id] = await self._hue.scenes.by_id(scene_id).read()
-        return scenes[scene_id]
+        cache_when_asked = self._scenes
+        if scene_id not in cache_when_asked:
+            cache_when_asked[scene_id] = await self._hue.scenes.by_id(scene_id).read()
+        return cache_when_asked[scene_id]
 
     async def _rooms(self, config: Config, lights: list[Light]) -> None:
         wanted = {
@@ -109,7 +104,6 @@ class HueTargets:
 
 
 def _members(room: Room, lights: list[Light]) -> set[UUID]:
-    # Include unconfigured siblings of a device. An unknown child might be another lamp.
     members = {service.rid for service in room.services if service.rtype == ResourceType.LIGHT}
     if not room.children:
         return set()

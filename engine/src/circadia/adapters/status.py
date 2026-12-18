@@ -1,5 +1,3 @@
-"""Translate Hue changes and MQTT state into reports for local history."""
-
 from datetime import datetime
 
 from hueify import Color, LightEvent
@@ -15,8 +13,8 @@ _MIREK_PER_KELVIN = 1_000_000
 def lamp_report(state: Light | LightEvent) -> LampReport:
     kelvin = color = None
     temperature = state.color_temperature
-    # In color mode the bridge marks the white temperature as invalid.
-    mirek = temperature.mirek if temperature and temperature.mirek_valid is not False else None
+    in_color_mode = temperature is not None and temperature.mirek_valid is False
+    mirek = temperature.mirek if temperature and not in_color_mode else None
     if mirek is not None:
         kelvin = round(_MIREK_PER_KELVIN / mirek)
     elif state.xy is not None:

@@ -352,7 +352,6 @@ async def test_a_manual_phase_leaves_every_lamp_alone_until_the_next_phase() -> 
         await engine.handle(ROOM, SensorReportEvent(sensor, False))
     clock.seconds = 3600
     await engine.handle(ROOM, TickEvent())
-    # Nobody is in the room any more, but the light belongs to the people who switched it on.
     assert engine.states[ROOM].occupied is False and not lamps.commands
     for online in (False, True):
         await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, online))

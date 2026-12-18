@@ -14,6 +14,7 @@ from circadia.domain import (
     PauseAutomaticScenesEvent,
     Policy,
     ResumeAutomaticScenesEvent,
+    RoomRules,
     SceneRequestedEvent,
     ScheduledChange,
     SensorAvailabilityEvent,
@@ -22,6 +23,7 @@ from circadia.domain import (
     TickEvent,
     TurnOff,
     ZigbeeBridgeAvailabilityEvent,
+    ZoneRule,
     decide,
 )
 
@@ -309,6 +311,19 @@ def test_manual_choice_expires_even_while_occupied() -> None:
     state, _ = decide(policy, state, ManualLightChangeEvent(on=False), 1, time(12))
     assert decide(policy, state, TickEvent(), 60, time(12))[1] is None
     assert decide(policy, state, TickEvent(), 61, time(12))[1] == ApplyScene("day")
+
+
+def test_a_renamed_zone_rule_keeps_its_dwell_but_new_sensors_restart_it() -> None:
+    sofa = ZoneRule("sofa", frozenset({"a"}), ("lamp",), "read", 10, frozenset())
+    original = replace(POLICY, rules=RoomRules(zones=(sofa,)))
+    renamed = replace(POLICY, rules=RoomRules(zones=(replace(sofa, name="couch"),)))
+    rebound = replace(POLICY, rules=RoomRules(zones=(replace(sofa, sensors=frozenset({"b"})),)))
+    state = replace(READY, light_on=True, applied_scene="day", schedule_scene_at_last_write="day")
+    for sensor in ("a", "b"):
+        state, _ = decide(original, state, SensorReportEvent(sensor, True), 0, time(12))
+    _, command = decide(renamed, state, TickEvent(), 10, time(12))
+    assert isinstance(command, ApplyScene) and [zone.rule for zone in command.zones] == ["couch"]
+    assert decide(rebound, state, TickEvent(), 10, time(12))[1] is None
 
 
 BERLIN = ZoneInfo("Europe/Berlin")

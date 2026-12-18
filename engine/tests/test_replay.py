@@ -203,19 +203,19 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
 @pytest.mark.parametrize(
     ("trace", "expected"),
     [
-        # The countdown starts once the sensor is back at 60 s, without a new report.
-        (
+        pytest.param(
             "outage",
             [("00:01", "apply_scene", "bright"), ("01:30", "turn_off", None)],
+            id="countdown_starts_when_the_sensor_is_back",
         ),
-        # The request is retried at 16 s; the 30-minute pause starts with the next tick.
-        (
+        pytest.param(
             "scene_request",
             [
                 ("00:11", "apply_scene", "warm"),
                 ("00:16", "apply_scene", "warm"),
                 ("30:17", "turn_off", None),
             ],
+            id="pause_starts_with_the_tick_after_the_retry",
         ),
     ],
 )

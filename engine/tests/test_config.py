@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from homes import Entries, edited, example
 
-from circadia.config import ConfigError, Setting, home_schema, load, parse
+from circadia.config import ConfigError, Setting, home_schema, load, parse, read_text
 
 LIVING = "rooms/wohnzimmer"
 HUE_ID = "00000000-0000-4000-8000-000000000020"
@@ -134,6 +134,12 @@ def test_a_missing_file_is_named(tmp_path: Path) -> None:
         load(tmp_path / "circadia.yaml")
     with pytest.raises(ValueError, match="is a folder. Use the YAML file in it."):
         load(tmp_path)
+
+
+def test_reading_the_file_keeps_its_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "circadia.yaml"
+    path.write_bytes(b"timezone: UTC\r\nrooms: {}\r\n")
+    assert read_text(path) == "timezone: UTC\r\nrooms: {}\r\n"
 
 
 @pytest.mark.parametrize(
@@ -278,3 +284,11 @@ def test_named_phases_follow_local_sunset_and_room_times() -> None:
     assert living.scene_at(datetime(2026, 12, 12, 2)) == "orientierung"
     assert living.scene_at(datetime(2026, 12, 12, 22)) == "abendrot"
     assert config.policies()["flur"].scene_at(datetime(2026, 12, 12, 22)) == "orientierung"
+
+
+def test_polar_days_without_sunset_keep_the_fixed_times() -> None:
+    config = example("ambient", {"location": {"latitude": 78.22, "longitude": 15.65}})
+    living = config.policies()["wohnzimmer"]
+    fixed_times = ((time(6, 30), "hell"), (time(23), "orientierung"))
+    assert living.schedule_on(date(2026, 12, 12)) == fixed_times
+    assert living.schedule_on(date(2026, 6, 21)) == fixed_times

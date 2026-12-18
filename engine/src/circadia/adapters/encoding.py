@@ -43,7 +43,7 @@ def command_payload(command: LightCommand) -> CommandPayload:
     if isinstance(command, RestoreManual):
         payload.update(action="restore_manual", lights=sorted(command.lights))
     if isinstance(command, Dim):
-        payload.update(action="dim", share=command.share)
+        payload.update(action="dim", share=command.brightness_share)
     if isinstance(command, Undim):
         payload["action"] = "undim"
     if command.transition_seconds:

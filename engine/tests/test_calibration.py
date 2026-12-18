@@ -135,7 +135,7 @@ async def test_unreliable_measurements_are_rejected(values: list[float]) -> None
         await calibrate(AMBIENT, ROOM, readings=values, samples=1, timeout_seconds=1, apply=False)
 
 
-async def test_calibrating_one_room_drives_real_decisions_there_only(tmp_path: Path) -> None:
+async def test_the_measured_level_still_counts_as_dark_in_that_room_only(tmp_path: Path) -> None:
     path = write_example(tmp_path, "circadia")
     await calibrate(path, "hallway", readings=[75], samples=1, timeout_seconds=1, apply=True)
     config = load(path)

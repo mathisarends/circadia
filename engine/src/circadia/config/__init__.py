@@ -1,5 +1,3 @@
-"""The YAML file of a home, checked and turned into one policy per room."""
-
 from circadia.config.behavior import AdaptiveRange, Context, Light
 from circadia.config.documents import Document, read_document, render, save
 from circadia.config.home import Equipment, Home, HomeRoom, Ids, Ignored, Lamp, Location, Sensor

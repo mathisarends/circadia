@@ -6,11 +6,9 @@ from circadia.domain.lighting import ZoneChoice
 WARNING_FADE_SECONDS = 3
 
 
-# Warn before lights-out. Every lit lamp keeps this share of its brightness.
 @dataclass(frozen=True, slots=True)
 class Dim:
-    share: float = 0.4
-    # Quick enough to be noticed, unlike the final fade.
+    brightness_share: float = 0.4
     transition_seconds: float = WARNING_FADE_SECONDS
 
 

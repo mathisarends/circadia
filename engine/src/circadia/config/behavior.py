@@ -1,5 +1,3 @@
-"""How rooms behave: light, schedule, modes and rules."""
-
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -33,7 +31,6 @@ class Light(Model):
         return self
 
     def inherit(self, base: Model) -> Self:
-        # A light is one value. Mixing the parts of two lights would invent a third.
         return self
 
 

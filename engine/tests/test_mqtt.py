@@ -23,8 +23,7 @@ CONFIG = load(Path("config/circadia.yaml"))
 SETTINGS = MqttSettings(username="test", password=SecretStr("test"))
 
 
-# An incoming queue that stays empty while the connection lasts.
-class _Messages:
+class _SilentMessages:
     def __len__(self) -> int:
         return 0
 
@@ -45,7 +44,7 @@ class Broker:
         self.published: list[tuple[str, str]] = []
         self.statuses: asyncio.Queue[str] = asyncio.Queue()
         self.rejected = asyncio.Event()
-        self.messages = _Messages()
+        self.messages = _SilentMessages()
 
     def __call__(self, *_args: object, **_options: object) -> Self:
         return self
@@ -151,9 +150,9 @@ async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(broker:
             assert await broker.statuses.get() == "online"
         task.cancel()
         await asyncio.wait({task}, timeout=0.5)
-        # Let a shutdown that hangs on the offline status finish before the check fails.
+        cancelled_in_time = task.cancelled()
         broker.reject_offline = False
-        assert task.cancelled()
+        assert cancelled_in_time
 
 
 async def test_failed_publish_reconnects_and_republishes_without_stopping_the_room(
@@ -171,8 +170,8 @@ async def test_failed_publish_reconnects_and_republishes_without_stopping_the_ro
             assert await broker.statuses.get() == "offline"
             assert await broker.statuses.get() == "online"
         assert broker.sessions == 2
-        # Zigbee2MQTT arrives on z2mify's own connection, so the sensors stay trusted.
-        assert engine.states["hallway"].zigbee_bridge_online
+        sensors_still_trusted = engine.states["hallway"].zigbee_bridge_online
+        assert sensors_still_trusted
         assert {topic for topic, _ in broker.published} >= {
             f"circadia/rooms/{room}/state" for room in CONFIG.rooms
         }

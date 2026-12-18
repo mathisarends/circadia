@@ -1,5 +1,3 @@
-"""Separate a Hue device losing power or radio coverage from a smart off command."""
-
 import asyncio
 import logging
 from collections.abc import Callable, Mapping
@@ -24,6 +22,9 @@ from circadia.application import Clock, Journal
 from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
 
 _LOG = logging.getLogger(__name__)
+_BRIGHTNESS_ROUNDING = 0.6
+_MIREK_ROUNDING = 1
+_COLOR_ROUNDING = 0.002
 type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
 
 
@@ -34,8 +35,8 @@ class Reachability:
         self._rooms = rooms
         self._last: dict[UUID, LightUpdate] = {}
         self._inventory: dict[UUID, Light] = {}
-        self._devices: dict[UUID, set[UUID]] = {}
-        self._links: dict[UUID, UUID] = {}
+        self._lights_by_device: dict[UUID, set[UUID]] = {}
+        self._device_by_link: dict[UUID, UUID] = {}
         self._offline: set[UUID] = set()
         self._settling: dict[UUID, float] = {}
 
@@ -59,7 +60,7 @@ class Reachability:
         self._last.pop(light, None)
         self._settling.pop(light, None)
         self._offline.discard(light)
-        for lights in self._devices.values():
+        for lights in self._lights_by_device.values():
             lights.discard(light)
 
     def limit_levels(self, light: UUID, update: LightUpdate) -> None:
@@ -82,7 +83,6 @@ class Reachability:
             update.color = None
 
     def remember(self, light: UUID, update: Light | LightEvent | LightUpdate) -> None:
-        # Hue events are partial. Keep only the writable steady state, never startup effects.
         saved = self._last.setdefault(light, LightUpdate())
         if update.is_on is not None:
             saved.on = OnState(on=update.is_on)
@@ -109,7 +109,7 @@ class Reachability:
 
     def update(self, event: ZigbeeConnectivityEvent, report: _Report) -> None:
         if event.owner is not None:
-            self._links[event.id] = event.owner.rid
+            self._device_by_link[event.id] = event.owner.rid
         self._update(event.id, event.status, report)
 
     async def refresh(
@@ -119,7 +119,6 @@ class Reachability:
         *,
         history: Journal | None = None,
     ) -> list[Light]:
-        # Catch up with the bridge, which may not replay the events of an outage.
         try:
             return await self._refresh(report, expected, history)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
@@ -129,20 +128,21 @@ class Reachability:
     async def _refresh(
         self, report: _Report, expected: Mapping[UUID, ExpectedUpdate], history: Journal | None
     ) -> list[Light]:
-        # A Hue room contains light services. Connectivity belongs to their owning devices.
         lights, links = await asyncio.gather(
             self._hue.clip.lights.list(), self._hue.clip.zigbee_connectivity.list()
         )
         lights.raise_for_errors()
         links.raise_for_errors()
-        self._devices.clear()
+        self._lights_by_device.clear()
         self._inventory = {light.id: light for light in lights.data if light.id in self._rooms}
         for light in lights.data:
             if light.id in self._rooms:
                 if history is not None:
                     history.record("hue", self._rooms[light.id], event=light)
-                self._devices.setdefault(light.owner.rid, set()).add(light.id)
-        self._links = {link.id: link.owner.rid for link in links.data if link.owner is not None}
+                self._lights_by_device.setdefault(light.owner.rid, set()).add(light.id)
+        self._device_by_link = {
+            link.id: link.owner.rid for link in links.data if link.owner is not None
+        }
         for link in links.data:
             self._update(link.id, link.status, report)
         changed: dict[UUID, frozenset[str]] = {}
@@ -164,11 +164,11 @@ class Reachability:
         return lights.data
 
     def _update(self, link: UUID, status: str | None, report: _Report) -> None:
-        device = self._links.get(link)
+        device = self._device_by_link.get(link)
         if device is None or status not in ("connected", "connectivity_issue", "disconnected"):
             return
         online = status == "connected"
-        for light in self._devices.get(device, set()):
+        for light in self._lights_by_device.get(device, set()):
             if online == self.available(light):
                 continue
             if online:
@@ -180,20 +180,21 @@ class Reachability:
 
 
 def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:
-    # Compare only known steady state, allowing for Hue rounding and inactive color modes.
     data: dict[str, object] = {"id": light.id}
     if previous.is_on is not None and previous.is_on != light.is_on:
         data["on"] = light.on
     if light.is_on:
         if previous.brightness is not None and light.brightness is not None:
-            if abs(previous.brightness - light.brightness) > 0.6:
+            if abs(previous.brightness - light.brightness) > _BRIGHTNESS_ROUNDING:
                 data["dimming"] = {"brightness": light.brightness}
         if previous.mirek is not None and light.mirek is not None and light.color_temperature:
-            if light.color_temperature.mirek_valid is False and light.xy:
+            switched_to_color = light.color_temperature.mirek_valid is False and light.xy
+            if switched_to_color:
                 data["color"] = light.color
-            elif abs(previous.mirek - light.mirek) > 1:
+            elif abs(previous.mirek - light.mirek) > _MIREK_ROUNDING:
                 data["color_temperature"] = light.color_temperature
         if previous.xy and light.xy:
-            if max(abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y)) > 0.002:
+            shift = max(abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y))
+            if shift > _COLOR_ROUNDING:
                 data["color"] = light.color
     return LightEvent.model_validate(data)

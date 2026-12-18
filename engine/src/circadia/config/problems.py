@@ -1,5 +1,3 @@
-"""Explain mistakes in the YAML file, all at once and each with its line."""
-
 from collections.abc import Iterable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
@@ -11,8 +9,7 @@ from pydantic_core import ErrorDetails
 
 from circadia.config.types import Model
 
-# Longer lists of names help nobody.
-_MAX_CHOICES = 12
+_LONGEST_HELPFUL_LIST = 12
 _EXAMPLES = {
     "Light": "Write a light as {brightness: 40, warmth: 60}. {brightness: 0} is off.",
     "Rule": "Write a rule as {at: sofa, scene: reading}.",
@@ -69,29 +66,27 @@ def dotted(place: Place) -> str:
 
 
 def suggest(message: str, name: object, choices: Iterable[str]) -> str:
-    # Add the closest name, or all of them if the list stays short.
     known = sorted(choices)
     if close := _closest(name, known):
         return f'{message} Did you mean "{close[0]}"?'
-    if known and len(known) <= _MAX_CHOICES:
+    if known and len(known) <= _LONGEST_HELPFUL_LIST:
         return f"{message} Possible: {', '.join(known)}."
     return message
 
 
 def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[Problem]]:
-    # Replace broken entries temporarily so one pass can report independent mistakes.
     schema = model.model_json_schema()
-    content = deepcopy(dict(source.data))
+    repaired = deepcopy(dict(source.data))
     problems: list[Problem] = []
 
     def complain(place: Place, message: str) -> None:
         problems.append(Problem(source.file, source.line(place), place, message))
-        _repair(content, schema, place, len(problems))
+        _repair(repaired, schema, place, len(problems))
 
     for place in _empty_entries(source.data):
         complain(place, _explain_empty(schema, place))
     try:
-        return model.model_validate(content), problems
+        return model.model_validate(repaired), problems
     except ValidationError as exc:
         errors = exc.errors(include_url=False)
     misspelled: set[Place] = set()
@@ -104,7 +99,7 @@ def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[P
         if error["type"] != "missing" or place not in misspelled:
             complain(place, _explain(error, schema))
     try:
-        return model.model_validate(content), problems
+        return model.model_validate(repaired), problems
     except ValidationError:
         return None, problems
 
@@ -154,11 +149,11 @@ def _empty_entries(node: object, place: Place = ()) -> Iterator[Place]:
         entries = node.items()
     elif isinstance(node, list):
         entries = enumerate(node)
+    may_name_no_mode = place[-1:] == ("states",)
     for key, value in entries:
         if value is not None:
             yield from _empty_entries(value, (*place, key))
-        elif place[-1:] != ("states",):
-            # Only the state of a context may name no mode.
+        elif not may_name_no_mode:
             yield (*place, key)
 
 
@@ -197,8 +192,8 @@ def _repair(content: dict[str, object], schema: _Schema, place: Place, number: i
         if name in models:
             place, stand_in = place[:depth], models[name]
             break
-    if "rules" in place:
-        # Without one rule the others would move to other lines.
+    removal_would_shift_rules = "rules" in place
+    if removal_would_shift_rules:
         place, stand_in = place[: place.index("rules") + 1], None
     node: Any = content
     for part in place[:-1]:

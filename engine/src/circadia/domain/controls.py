@@ -1,10 +1,11 @@
-"""Monotonic deadlines for external modes and independent daylight control."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from math import exp
 from typing import NamedTuple
+
+_MAX_BRIGHTNESS_STEP = 5
+_MAX_KELVIN_STEP = 150
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +47,6 @@ class Lease:
 
 @dataclass(frozen=True, slots=True)
 class Inputs:
-    # Ordered by descending priority, including pending and temporarily masked sources.
     leases: tuple[Lease, ...] = ()
 
     @property
@@ -86,9 +86,8 @@ class Bounds:
         )
 
     def limit(self, desired: Levels, previous: Levels) -> Levels:
-        # Keep each step small even when a blind opens in one movement.
-        brightness = _step(previous.brightness, desired.brightness, 5)
-        kelvin = _step(previous.kelvin, desired.kelvin, 150)
+        brightness = _step(previous.brightness, desired.brightness, _MAX_BRIGHTNESS_STEP)
+        kelvin = _step(previous.kelvin, desired.kelvin, _MAX_KELVIN_STEP)
         return Levels(
             max(self.bright.brightness, min(self.dark.brightness, round(brightness, 1))),
             round(max(self.dark.kelvin, min(self.bright.kelvin, kelvin))),
@@ -133,8 +132,8 @@ class DaylightControl:
         self, plan: AdaptivePlan, phase: str | None, now: float, max_age_seconds: float
     ) -> Levels:
         bounds = dict(plan.phases).get(phase, plan.bounds) if phase else plan.bounds
-        if self.at is None or now - self.at > max_age_seconds or now < self.next_at:
-            # Hold through sensor loss, still respecting an explicit change of phase.
+        sensor_lost = self.at is None or now - self.at > max_age_seconds
+        if sensor_lost or now < self.next_at:
             if self.applied:
                 return bounds.limit(self.applied, self.applied)
             return bounds.target(0)
@@ -147,13 +146,10 @@ class DaylightControl:
     def confirm(
         self, plan: AdaptivePlan, levels: Levels, now: float, *, next_at: float
     ) -> DaylightControl:
-        # Record written levels and the smoothed daylight they were chosen for.
         reference = self._smoothed(plan, now).reference
         return replace(self, applied=levels, reference=reference, next_at=next_at)
 
     def _smoothed(self, plan: AdaptivePlan, now: float) -> _Smoothed:
-        # A sensor that only reports changes goes quiet after a step. Its last reading
-        # still holds, so keep approaching it between reports.
         if self.at is None:
             return _Smoothed(self.filtered, self.reference)
         weight = 1 - exp(-max(0, now - self.at) / plan.interval_seconds)
@@ -168,7 +164,6 @@ def _receive(rule: Source, old: Lease | None, state: str, at: float) -> Lease | 
         return None
     expiry = at + rule.ttl_seconds
     if old and not requested:
-        # A pause cannot extend the old playing signal.
         expiry = old.expires_at
     if old and old.requested == requested:
         return replace(old, expires_at=expiry)

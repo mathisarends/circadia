@@ -1,5 +1,3 @@
-"""Change single entries of the YAML file, and write it only if everything still fits."""
-
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -30,7 +28,6 @@ class HomeFile:
         self.change(dict.fromkeys(unused_ids(self._changed)))
 
     def change(self, changes: Mapping[tuple[str, ...], object]) -> None:
-        # Set entries by their place. None removes an entry.
         document = self._changed
         for place, value in changes.items():
             if value is not None:

@@ -62,7 +62,7 @@ class HueLights:
         self._expected_updates: dict[UUID, ExpectedUpdate] = {}
         self._reachability = Reachability(hue, clock, self._rooms_by_light)
         self._targets = HueTargets(hue)
-        self._session: asyncio.Timeout | None = None
+        self._watch_deadline: asyncio.Timeout | None = None
 
     def rebind(self, config: Config) -> None:
         previous = self._config
@@ -78,12 +78,11 @@ class HueLights:
                 self._reachability.forget(light)
         self._rooms_by_light.clear()
         self._rooms_by_light.update(after)
-        if self._session is not None:
-            # Start over with a fresh snapshot, which tells the new room about its lamps.
-            self._session.reschedule(asyncio.get_running_loop().time())
+        if self._watch_deadline is not None:
+            self._watch_deadline.reschedule(asyncio.get_running_loop().time())
 
     async def follow(self, report: _Report) -> None:
-        await _follow_bridge(self._hue, lambda: self._watch(report))
+        await _follow_bridge(self._hue, lambda: self._watch_until_rebind(report))
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
         if not self._hue.events.connected:
@@ -111,31 +110,28 @@ class HueLights:
             raise LightUnavailable(str(exc)) from exc
         return self._reachability.room_is_on(room)
 
-    async def _watch(self, report: _Report) -> bool:
-        # Return whether to start over after a rebind.
+    async def _watch_until_rebind(self, report: _Report) -> bool:
         def missed(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
             if isinstance(event, ManualLightChangeEvent) and event.light is not None:
                 self._expected_updates.pop(UUID(event.light), None)
             report(room, event)
 
         try:
-            async with asyncio.timeout(None) as session:
-                self._session = session
+            async with asyncio.timeout(None) as deadline:
+                self._watch_deadline = deadline
                 try:
-                    # A lamp's startup reports only make sense after its connectivity change,
-                    # so one watch keeps both resource types in order.
-                    async with self._hue.watch() as changes:
+                    async with self._hue.watch() as changes_in_order:
                         lights = await self._reachability.refresh(
                             missed, self._expected_updates, history=self.history
                         )
                         await self._targets.prepare(self._config, lights)
-                        async for event in changes:
+                        async for event in changes_in_order:
                             self._handle(event, report)
                 finally:
                     self._targets = HueTargets(self._hue)
-                    self._session = None
+                    self._watch_deadline = None
         except TimeoutError:
-            if session.expired():
+            if deadline.expired():
                 return True
             raise
         return False
@@ -166,8 +162,8 @@ class HueLights:
             self._reachability.remember(event.id, event)
             self._expected_updates.pop(event.id, None)
             on = self._reachability.room_is_on(room)
-            if on is False and event.is_on is None:
-                # Final brightness feedback after power-off is not a new choice.
+            feedback_after_off = on is False and event.is_on is None
+            if feedback_after_off:
                 return
             report(room, ManualLightChangeEvent(on, str(event.id), properties))
 
@@ -193,12 +189,11 @@ class HueLights:
             return
         if isinstance(scene, HueScene):
             actions = await self._native_actions(scene.id, room)
-            if actions.keys() <= eligible and not targets:
+            recall_whole_scene = actions.keys() <= eligible and not targets
+            if recall_whole_scene:
                 native = self._hue.scenes.by_id(scene.id)
                 await self._write(actions, native.activate(fade=seconds), seconds)
                 return
-            # A native recall cannot exclude protected lights. Send only the
-            # eligible scene actions, with the same fade and echo tracking.
             for key, action in actions.items():
                 if key in eligible:
                     fade = DynamicsState(duration=round(seconds * 1000))
@@ -222,23 +217,24 @@ class HueLights:
         return targets
 
     async def _dim(self, available: tuple[UUID, ...], command: Dim) -> None:
-        # Lower the lit lamps for a while and remember how bright they should be.
         seconds = command.transition_seconds
         sent = self._clock.elapsed()
+        until_next_write = inf
         writes = []
         for light in available:
-            present = self._present(light)
+            present = self._current_setting(light)
             if present is None or not present.is_on or present.brightness is None:
                 continue
-            target = _brightness(present.brightness * command.share, seconds)
+            target = _brightness_only(present.brightness * command.brightness_share, seconds)
             self._reachability.limit_levels(light, target)
             if target.brightness is None or target.brightness >= present.brightness:
                 continue
             desired = present.model_copy(update={"dimming": target.dimming})
-            # The bridge may repeat the dimmed brightness at any time until the next write.
-            echo = ExpectedUpdate(desired, present, sent, seconds, echo_seconds=inf)
+            echo = ExpectedUpdate(
+                desired, present, sent, seconds, echo_after_fade_seconds=until_next_write
+            )
             writes.append(self._expect({light: echo}, self._send(light, target)))
-        await _finish(writes)
+        await _await_whole_batch(writes)
 
     async def _undim(self, available: tuple[UUID, ...], seconds: float) -> None:
         sent = self._clock.elapsed()
@@ -247,14 +243,12 @@ class HueLights:
             desired = self._reachability.restore(light, seconds)
             if desired is None or not desired.is_on or desired.brightness is None:
                 continue
-            # Leave out the color, as writing it would stop the effect of a Hue scene.
-            target = _brightness(desired.brightness, seconds)
-            echo = ExpectedUpdate(desired, self._present(light), sent, seconds)
+            target = _brightness_only(desired.brightness, seconds)
+            echo = ExpectedUpdate(desired, self._current_setting(light), sent, seconds)
             writes.append(self._expect({light: echo}, self._send(light, target)))
-        await _finish(writes)
+        await _await_whole_batch(writes)
 
-    def _present(self, light: UUID) -> LightUpdate | None:
-        # Return the last setting of a lamp with the brightness it has reached by now.
+    def _current_setting(self, light: UUID) -> LightUpdate | None:
         known = self._reachability.restore(light, 0)
         echo = self._expected_updates.get(light)
         if known is None or not known.is_on or echo is None:
@@ -271,17 +265,16 @@ class HueLights:
         return scene
 
     async def _native_actions(self, scene_id: UUID, room: str) -> dict[UUID, LightUpdate]:
-        # Another configuration can arrive while the bridge answers.
-        policy = self._config.rooms[room].policy
+        policy_before_read = self._config.rooms[room].policy
         scene = await self._targets.scene(scene_id)
         targets = {entry.target.rid: entry.action for entry in scene.actions}
         if (
             not targets
-            or not {str(light) for light in targets} <= set(policy.lights)
+            or not {str(light) for light in targets} <= set(policy_before_read.lights)
             or any(entry.target.rtype != ResourceType.LIGHT for entry in scene.actions)
         ):
             raise LightUnavailable(f"Hue scene {scene_id} must target lights assigned to this room")
-        for rule in policy.rules.zones:
+        for rule in policy_before_read.rules.zones:
             if any(UUID(light) not in targets for light in rule.lights):
                 raise LightUnavailable(f"Hue scene {scene_id} must cover the lamps of all rules")
         return targets
@@ -297,7 +290,7 @@ class HueLights:
         writes = []
         for light, desired in targets.items():
             writes.append(self._write({light: desired}, self._send(light, desired), seconds))
-        await _finish(writes)
+        await _await_whole_batch(writes)
 
     async def _send_group(self, group: UUID, desired: LightUpdate) -> None:
         response = await self._hue.clip.grouped_lights.update(group, desired)
@@ -312,7 +305,7 @@ class HueLights:
     ) -> None:
         sent = self._clock.elapsed()
         updates = {
-            light: ExpectedUpdate(desired, self._present(light), sent, seconds)
+            light: ExpectedUpdate(desired, self._current_setting(light), sent, seconds)
             for light, desired in targets.items()
         }
         await self._expect(updates, write)
@@ -342,47 +335,38 @@ async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]
 def _open_bridge() -> Hue:
     try:
         settings = HueSettings()
-        # Writes share the HTTP/2 connection of the event stream, which never goes idle.
-        # On a connection of their own, the first write after five idle seconds, such as
-        # the one for a motion sensor, would first wait about 150 ms for a TLS handshake.
-        connection = httpx2.AsyncHTTPTransport(http2=True, verify=False)
+        shared_with_event_stream = httpx2.AsyncHTTPTransport(http2=True, verify=False)
         return Hue(
             bridge_ip=settings.bridge_ip,
             app_key=settings.app_key.get_secret_value(),
-            transport=connection,
+            transport=shared_with_event_stream,
         )
     except ValidationError:
         raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
 
 
-async def _follow_bridge(hue: Hue, watch: Callable[[], Awaitable[bool]]) -> None:
-    # Run `watch` for every connection of the event stream, until cancelled.
-    # `watch` subscribes, then reads the current state and handles the events. It returns whether to
-    # start over at once, or False once the stream has ended. After falling behind it starts over
-    # too, and after a rejected key it waits before trying again.
+async def _follow_bridge(hue: Hue, watch_until_rebind: Callable[[], Awaitable[bool]]) -> None:
     async with asyncio.TaskGroup() as tasks:
         observer: asyncio.Task[None] | None = None
         async for status in hue.events.watch_connection():
             if observer is not None:
                 if status.connected:
                     continue
-                # An outage loses events. The next observer subscribes while the
-                # stream is down and reads the current state once it is back.
                 observer.cancel()
                 await asyncio.wait([observer])
-            observer = tasks.create_task(_observe(watch))
+            observer = tasks.create_task(_observe(watch_until_rebind))
 
 
-async def _observe(watch: Callable[[], Awaitable[bool]]) -> None:
+async def _observe(watch_until_rebind: Callable[[], Awaitable[bool]]) -> None:
     retry_seconds = _INITIAL_RETRY_SECONDS
     while True:
         try:
-            if not await watch():
+            rebound = await watch_until_rebind()
+            if not rebound:
                 return
         except EventOverflowError:
             _LOG.warning("Fell behind the Hue events. Reading the current state again.")
         except StreamAuthenticationError:
-            # hueify logs the rejected key and gives up. A new watch tries again.
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
@@ -402,16 +386,14 @@ def _rooms_by_light(config: Config) -> dict[UUID, str]:
     return rooms
 
 
-async def _finish(writes: Iterable[Awaitable[None]]) -> None:
-    # Wait for the whole batch even on partial failure so a late lamp cannot
-    # overwrite the next command in the room queue.
+async def _await_whole_batch(writes: Iterable[Awaitable[None]]) -> None:
     results = await asyncio.gather(*writes, return_exceptions=True)
     for result in results:
         if isinstance(result, BaseException):
             raise result
 
 
-def _brightness(percent: float, seconds: float) -> LightUpdate:
+def _brightness_only(percent: float, seconds: float) -> LightUpdate:
     return LightUpdate(
         dimming=DimmingState(brightness=percent),
         dynamics=DynamicsState(duration=round(seconds * 1000)),

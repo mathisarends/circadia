@@ -21,9 +21,9 @@ from circadia.domain import (
 
 CONFIG = load(Path("config/circadia.yaml"))
 ROOMS = list(CONFIG.rooms)
-PIR = "0x0000000000000001"  # The hallway's motion sensor reports `occupancy`.
-DESK = "0x0000000000000002"  # The study's presence sensor reports `presence`.
-KITCHEN = "0x0000000000000004"  # The kitchen's presence sensor.
+HALLWAY_MOTION = "0x0000000000000001"
+STUDY_PRESENCE = "0x0000000000000002"
+KITCHEN_PRESENCE = "0x0000000000000004"
 ONLINE = b'{"state":"online"}'
 SYNC = "z2mify/sync/circadia-zigbee"
 TICK = ("", TickEvent())
@@ -66,10 +66,12 @@ def fake() -> FakeZ2M:
     fake = FakeZ2M()
     fake.add_device(
         "pir",
-        ieee=PIR,
+        ieee=HALLWAY_MOTION,
         exposes=[binary("occupancy"), numeric("illuminance"), numeric("battery")],
     )
-    fake.add_device("desk", ieee=DESK, exposes=[numeric("illuminance"), binary("presence")])
+    fake.add_device(
+        "desk", ieee=STUDY_PRESENCE, exposes=[numeric("illuminance"), binary("presence")]
+    )
     for name in ("pir", "desk"):
         fake.publish(f"zigbee2mqtt/{name}/availability", ONLINE, retain=True)
     return fake
@@ -96,16 +98,15 @@ async def following(fake: FakeZ2M, rooms: Rooms) -> AsyncGenerator[ZigbeeLink]:
 
 
 @pytest.fixture
-def markers(fake: FakeZ2M, monkeypatch: pytest.MonkeyPatch) -> asyncio.Queue[bytes]:
-    # Let the test choose when the broker echoes each marker.
-    pending: asyncio.Queue[bytes] = asyncio.Queue()
+def held_markers(fake: FakeZ2M, monkeypatch: pytest.MonkeyPatch) -> asyncio.Queue[bytes]:
+    unechoed: asyncio.Queue[bytes] = asyncio.Queue()
 
-    def hold(topic: str, payload: bytes, *, retain: bool) -> None:
+    def hold_instead_of_echoing(topic: str, payload: bytes, *, retain: bool) -> None:
         assert topic == SYNC and not retain
-        pending.put_nowait(payload)
+        unechoed.put_nowait(payload)
 
-    monkeypatch.setattr(fake, "handle_client_publish", hold)
-    return pending
+    monkeypatch.setattr(fake, "handle_client_publish", hold_instead_of_echoing)
+    return unechoed
 
 
 def bridge(*, online: bool) -> list[tuple[str, Event]]:
@@ -118,8 +119,8 @@ async def test_connecting_reports_the_bridge_and_online_sensors(fake: FakeZ2M) -
         pass
     assert rooms.deliveries == [
         *bridge(online=True),
-        ("hallway", SensorAvailabilityEvent(PIR, True)),
-        ("study", SensorAvailabilityEvent(DESK, True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
     ]
     assert rooms.notes == []
 
@@ -135,18 +136,18 @@ async def test_each_message_reports_once_with_its_light_level(fake: FakeZ2M) -> 
         await z2m.sync()
         await fake.report("desk", {"presence": True, "illuminance": 12})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(PIR, True, 60, 83)),
-        ("hallway", SensorReportEvent(PIR, None, 70)),
-        ("hallway", SensorReportEvent(PIR, True)),
-        ("hallway", SensorReportEvent(PIR, False)),
-        ("study", SensorReportEvent(DESK, True, 12)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, True, 60, 83)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, 70)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, False)),
+        ("study", SensorReportEvent(STUDY_PRESENCE, True, 12)),
     ]
 
 
 async def test_partial_reports_respect_numeric_motion_values() -> None:
     fake = FakeZ2M(cache_state=False)
     motion = binary("occupancy", value_on=1, value_off=0)
-    fake.add_device("pir", ieee=PIR, exposes=[motion, numeric("illuminance")])
+    fake.add_device("pir", ieee=HALLWAY_MOTION, exposes=[motion, numeric("illuminance")])
     rooms = Rooms()
     async with connected(fake, rooms):
         await fake.report("pir", {"occupancy": 1})
@@ -154,9 +155,9 @@ async def test_partial_reports_respect_numeric_motion_values() -> None:
         await fake.report("pir", {"occupancy": False})
         await fake.report("pir", {"occupancy": 0})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(PIR, True)),
-        ("hallway", SensorReportEvent(PIR, None, 34)),
-        ("hallway", SensorReportEvent(PIR, False)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, 34)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, False)),
     ]
     assert rooms.notes == [("invalid_payload", "hallway")]
 
@@ -164,7 +165,9 @@ async def test_partial_reports_respect_numeric_motion_values() -> None:
 @pytest.mark.parametrize("field", [None, "window_lux"])
 async def test_delayed_lux_keeps_its_age_across_partial_reports(field: str | None) -> None:
     fake = FakeZ2M(cache_state=False)
-    fake.add_device("pir", ieee=PIR, exposes=[binary("occupancy"), numeric("illuminance")])
+    fake.add_device(
+        "pir", ieee=HALLWAY_MOTION, exposes=[binary("occupancy"), numeric("illuminance")]
+    )
     config = example("circadia", {"rooms/hallway/sensors/door": _pir(lux_field=field)})
     rooms = Rooms()
     now = datetime(2026, 12, 12, 12, 8, tzinfo=UTC)
@@ -175,14 +178,14 @@ async def test_delayed_lux_keeps_its_age_across_partial_reports(field: str | Non
         await fake.report("pir", {field or "illuminance": 500, "last_seen": "2026-12-12T12:00:00Z"})
         await fake.report("pir", {"occupancy": True})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(PIR, None, 500, lux_age_seconds=480)),
-        ("hallway", SensorReportEvent(PIR, True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, 500, lux_age_seconds=480)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
     ]
 
 
 async def test_partial_reports_do_not_advance_the_motion_timestamp() -> None:
     fake = FakeZ2M(cache_state=False)
-    fake.add_device("pir", ieee=PIR, exposes=[binary("occupancy"), numeric("battery")])
+    fake.add_device("pir", ieee=HALLWAY_MOTION, exposes=[binary("occupancy"), numeric("battery")])
     rooms = Rooms()
     async with connected(fake, rooms):
         await fake.report("pir", {"occupancy": False, "last_seen": "2026-01-01T10:00:02Z"})
@@ -190,9 +193,9 @@ async def test_partial_reports_do_not_advance_the_motion_timestamp() -> None:
         await fake.report("pir", {"occupancy": True, "last_seen": "2026-01-01T10:00:01Z"})
         await fake.report("pir", {"occupancy": True, "last_seen": "2026-01-01T10:00:03Z"})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(PIR, False)),
-        ("hallway", SensorReportEvent(PIR, None, battery=75)),
-        ("hallway", SensorReportEvent(PIR, True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, False)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, battery=75)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
     ]
 
 
@@ -203,7 +206,9 @@ async def test_older_presence_cannot_reverse_a_newer_report(
 ) -> None:
     fake = FakeZ2M(cache_state=False)
     fake.add_device(
-        "desk", ieee=DESK, exposes=[binary("presence"), numeric("illuminance"), numeric("battery")]
+        "desk",
+        ieee=STUDY_PRESENCE,
+        exposes=[binary("presence"), numeric("illuminance"), numeric("battery")],
     )
     chair = {"zigbee": "study/chair", "detects": "presence"}
     if field is not None:
@@ -229,9 +234,9 @@ async def test_older_presence_cannot_reverse_a_newer_report(
         await fake.report("desk", {key: not present, "last_seen": "2026-12-12T12:07:57Z"})
         await fake.report("desk", {key: not present, "last_seen": "2026-12-12T12:08:00Z"})
     assert rooms.reports() == [
-        ("study", SensorReportEvent(DESK, present)),
-        ("study", SensorReportEvent(DESK, None, 24, 71, lux_age_seconds=4)),
-        ("study", SensorReportEvent(DESK, not present)),
+        ("study", SensorReportEvent(STUDY_PRESENCE, present)),
+        ("study", SensorReportEvent(STUDY_PRESENCE, None, 24, 71, lux_age_seconds=4)),
+        ("study", SensorReportEvent(STUDY_PRESENCE, not present)),
     ]
 
 
@@ -239,7 +244,7 @@ async def test_exposed_properties_and_binary_values_are_decoded(fake: FakeZ2M) -
     presence = binary("presence", value_on="ON", value_off="OFF")
     fake.add_device(
         "kitchen",
-        ieee=KITCHEN,
+        ieee=KITCHEN_PRESENCE,
         exposes=[
             {**presence, "property": "detected"},
             {**numeric("illuminance"), "property": "lux"},
@@ -253,30 +258,44 @@ async def test_exposed_properties_and_binary_values_are_decoded(fake: FakeZ2M) -
         fake.publish("zigbee2mqtt/kitchen", b'{"detected":"unknown","lux":1}')
         await z2m.sync()
     assert rooms.reports() == [
-        ("kitchen", SensorReportEvent(KITCHEN, True, 0, 42)),
-        ("kitchen", SensorReportEvent(KITCHEN, False)),
-        ("kitchen", SensorReportEvent(KITCHEN, None, 1)),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, True, 0, 42)),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, False)),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, None, 1)),
     ]
     assert rooms.notes == [("invalid_payload", "kitchen")]
 
 
 async def test_a_sensor_without_its_reading_is_noted(fake: FakeZ2M) -> None:
-    fake.add_device("kitchen", ieee=KITCHEN, exposes=[numeric("illuminance")])
-    fake.add_device("plug", exposes=[numeric("power")])  # Not configured as a sensor.
+    fake.add_device("kitchen", ieee=KITCHEN_PRESENCE, exposes=[numeric("illuminance")])
+    fake.add_device("unconfigured_plug", exposes=[numeric("power")])
     rooms = Rooms()
     async with connected(fake, rooms):
         await fake.report("kitchen", {"presence": True, "illuminance": 5})
     assert rooms.notes == [("sensor_without_capability", "kitchen")]
-    assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN, None, 5))]
+    assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN_PRESENCE, None, 5))]
 
 
 async def test_a_presence_sensor_that_only_declares_occupancy_reports_it(fake: FakeZ2M) -> None:
-    fake.add_device("kitchen", ieee=KITCHEN, exposes=[binary("occupancy"), numeric("illuminance")])
+    fake.add_device(
+        "kitchen", ieee=KITCHEN_PRESENCE, exposes=[binary("occupancy"), numeric("illuminance")]
+    )
     rooms = Rooms()
     async with connected(fake, rooms):
         await fake.report("kitchen", {"occupancy": True, "illuminance": 4})
     assert rooms.notes == []
-    assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN, True, 4))]
+    assert rooms.reports() == [("kitchen", SensorReportEvent(KITCHEN_PRESENCE, True, 4))]
+
+
+async def test_a_reading_brings_a_sensor_without_availability_online(fake: FakeZ2M) -> None:
+    fake.add_device("kitchen", ieee=KITCHEN_PRESENCE, exposes=[binary("presence")])
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        rooms.deliveries.clear()
+        await fake.report("kitchen", {"presence": True})
+    assert rooms.deliveries == [
+        ("kitchen", SensorAvailabilityEvent(KITCHEN_PRESENCE, True)),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, True)),
+    ]
 
 
 async def test_configured_keys_replace_the_devices_readings(fake: FakeZ2M) -> None:
@@ -287,7 +306,7 @@ async def test_configured_keys_replace_the_devices_readings(fake: FakeZ2M) -> No
         await fake.report("pir", {"occupancy": False, "moving": True, "lux": 3, "charge": 50})
         fake.publish("zigbee2mqtt/pir", b'{"occupancy":true,"illuminance":9,"battery":40}')
         await fake.settle()
-    assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True, 3, 50))]
+    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True, 3, 50))]
     assert rooms.notes == []
 
 
@@ -296,7 +315,7 @@ async def test_configured_field_selects_the_exposed_endpoint(fake: FakeZ2M) -> N
     fake.remove_device("pir")
     fake.add_device(
         "pir",
-        ieee=PIR,
+        ieee=HALLWAY_MOTION,
         exposes=[
             {**motion, "property": "near", "endpoint": "left"},
             {**motion, "property": "far", "endpoint": "right"},
@@ -308,7 +327,7 @@ async def test_configured_field_selects_the_exposed_endpoint(fake: FakeZ2M) -> N
         fake.publish("zigbee2mqtt/pir", b'{"near":"OFF","far":"ON"}')
         fake.publish("zigbee2mqtt/pir", b'{"far":"OFF"}')
         await z2m.sync()
-    assert rooms.reports() == [("hallway", SensorReportEvent(PIR, False))]
+    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, False))]
     assert rooms.notes == []
 
 
@@ -323,8 +342,8 @@ async def test_a_reconnect_forgets_sensors_and_skips_retained_readings(fake: Fak
     assert rooms.deliveries == [
         *bridge(online=False),
         *bridge(online=True),
-        ("study", SensorAvailabilityEvent(DESK, True)),
-        ("hallway", SensorAvailabilityEvent(PIR, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
     ]
     assert rooms.notes == [("zigbee_disconnected", ""), ("zigbee_reconnected", "")]
     assert rooms.errors == ["FakeZ2M dropped the connection"]
@@ -342,30 +361,30 @@ async def test_after_a_reconnect_the_sensors_count_once_the_broker_has_resynced(
         fake.online = True
         await rooms.until(lambda: len(rooms.deliveries) == 2 * len(ROOMS) + 2)
         await fake.settle()
-    # The pir was online before the outage; the replayed availability arrives first.
+    replayed_outage = ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, False))
     assert rooms.deliveries == [
         *bridge(online=False),
-        ("hallway", SensorAvailabilityEvent(PIR, False)),
+        replayed_outage,
         *bridge(online=True),
-        ("study", SensorAvailabilityEvent(DESK, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
     ]
 
 
 async def test_live_entry_during_replay_is_delivered_after_the_marker(
-    fake: FakeZ2M, markers: asyncio.Queue[bytes]
+    fake: FakeZ2M, held_markers: asyncio.Queue[bytes]
 ) -> None:
     rooms = Rooms()
     async with following(fake, rooms):
-        fake.publish(SYNC, await markers.get())
+        fake.publish(SYNC, await held_markers.get())
         await fake.settle()
         await fake.drop_connections()
-        marker = await markers.get()
+        marker = await held_markers.get()
         fake.publish("zigbee2mqtt/pir", b'{"occupancy":true,"battery":null}')
         await fake.settle()
         assert not rooms.reports()
         fake.publish(SYNC, marker)
         await rooms.until(lambda: bool(rooms.reports()))
-        assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True))]
+        assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True))]
         assert (
             rooms.deliveries.index(("hallway", ZigbeeBridgeAvailabilityEvent(True)))
             < len(rooms.deliveries) - 1
@@ -392,7 +411,7 @@ async def test_timed_out_replay_discards_activity_from_the_failed_session(
         await anext(resynced)
         await fake.report("pir", {"occupancy": False})
     assert rooms.notes.count(("zigbee_reconnected", "")) == 2
-    assert rooms.reports() == [("hallway", SensorReportEvent(PIR, False))]
+    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, False))]
 
 
 async def test_a_bridge_that_stopped_during_the_outage_stays_offline(fake: FakeZ2M) -> None:
@@ -418,8 +437,8 @@ async def test_the_sensors_return_with_the_bridge(fake: FakeZ2M) -> None:
     assert rooms.deliveries == [
         *bridge(online=False),
         *bridge(online=True),
-        ("study", SensorAvailabilityEvent(DESK, True)),
-        ("hallway", SensorAvailabilityEvent(PIR, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
     ]
 
 
@@ -433,35 +452,43 @@ async def test_a_renamed_sensor_reports_until_it_is_removed(fake: FakeZ2M) -> No
         fake.remove_device("hall/pir")
         await fake.settle()
     assert rooms.deliveries == [
-        ("hallway", SensorReportEvent(PIR, True)),
-        ("hallway", SensorAvailabilityEvent(PIR, False)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, False)),
     ]
 
 
 @pytest.mark.parametrize(
-    ("payload", "noted"),
+    "payload",
     [
-        (b'{"occupancy":"false"}', True),
-        (b'{"occupancy":null}', True),
-        (b'{"illuminance":-1}', True),
-        (b'{"occupancy":1}', True),
-        (b'{"battery":null}', True),
-        (b'{"battery":-0.1}', True),
-        (b'{"battery":100.1}', True),
-        (b'{"battery":101}', True),
-        # z2mify drops these before they reach Circadia.
-        (b'{"illuminance":NaN}', False),
-        (b"[]", False),
-        (b"not json", False),
+        b'{"occupancy":"false"}',
+        b'{"occupancy":null}',
+        b'{"illuminance":-1}',
+        b'{"occupancy":1}',
+        b'{"battery":null}',
+        b'{"battery":-0.1}',
+        b'{"battery":100.1}',
+        b'{"battery":101}',
     ],
 )
-async def test_invalid_readings_are_skipped(fake: FakeZ2M, payload: bytes, noted: bool) -> None:
+async def test_invalid_readings_are_noted_and_skipped(fake: FakeZ2M, payload: bytes) -> None:
     rooms = Rooms()
     async with connected(fake, rooms):
         fake.publish("zigbee2mqtt/pir", payload)
         await fake.settle()
     assert rooms.reports() == []
-    assert rooms.notes == ([("invalid_payload", "hallway")] if noted else [])
+    assert rooms.notes == [("invalid_payload", "hallway")]
+
+
+@pytest.mark.parametrize("payload", [b'{"illuminance":NaN}', b"[]", b"not json"])
+async def test_payloads_that_z2mify_drops_never_reach_the_rooms(
+    fake: FakeZ2M, payload: bytes
+) -> None:
+    rooms = Rooms()
+    async with connected(fake, rooms):
+        fake.publish("zigbee2mqtt/pir", payload)
+        await fake.settle()
+    assert rooms.reports() == []
+    assert rooms.notes == []
 
 
 async def test_live_decoder_failures_are_journaled_once_per_session(fake: FakeZ2M) -> None:
@@ -473,7 +500,7 @@ async def test_live_decoder_failures_are_journaled_once_per_session(fake: FakeZ2
             fake.publish("zigbee2mqtt/pir", b"not json")
             await fake.report("pir", {"occupancy": True})
             await rooms.until(lambda: bool(rooms.reports()))
-            assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True))]
+            assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True))]
     assert rooms.notes == [("invalid_payload", "")] * 2
     assert rooms.errors == ["Expecting value"] * 2
 
@@ -485,7 +512,7 @@ async def test_invalid_optional_field_preserves_movement(
     rooms = Rooms()
     async with connected(fake, rooms):
         await fake.report("pir", {"occupancy": True, **invalid})
-    assert rooms.reports() == [("hallway", SensorReportEvent(PIR, True))]
+    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True))]
     assert rooms.notes == [("invalid_payload", "hallway")]
 
 
@@ -501,13 +528,13 @@ async def test_unrelated_traffic_cannot_starve_deadlines(fake: FakeZ2M) -> None:
 
 
 async def test_a_deadline_check_waits_for_the_reports_before_its_echo(
-    fake: FakeZ2M, markers: asyncio.Queue[bytes]
+    fake: FakeZ2M, held_markers: asyncio.Queue[bytes]
 ) -> None:
     rooms = Rooms()
     async with following(fake, rooms):
-        startup = await markers.get()
+        startup = await held_markers.get()
         fake.publish(SYNC, startup)
-        marker = await markers.get()
+        marker = await held_markers.get()
         rooms.deliveries.clear()
         fake.publish(SYNC, startup)
         await fake.settle()
@@ -515,24 +542,24 @@ async def test_a_deadline_check_waits_for_the_reports_before_its_echo(
         fake.publish("zigbee2mqtt/pir", b'{"occupancy":true}')
         fake.publish(SYNC, marker)
         await rooms.until(lambda: rooms.ticks() == 1)
-    assert rooms.deliveries == [("hallway", SensorReportEvent(PIR, True)), TICK]
+    assert rooms.deliveries == [("hallway", SensorReportEvent(HALLWAY_MOTION, True)), TICK]
 
 
 async def test_a_lost_session_cannot_trigger_a_check_after_reconnect(
-    fake: FakeZ2M, markers: asyncio.Queue[bytes]
+    fake: FakeZ2M, held_markers: asyncio.Queue[bytes]
 ) -> None:
     rooms = Rooms()
     async with following(fake, rooms):
-        fake.publish(SYNC, await markers.get())
-        old = await markers.get()
+        fake.publish(SYNC, await held_markers.get())
+        old = await held_markers.get()
         rooms.deliveries.clear()
         await fake.drop_connections()
-        replay = await markers.get()
+        replay = await held_markers.get()
         fake.publish(SYNC, old)
         await fake.settle()
         assert rooms.deliveries == bridge(online=False)
         fake.publish(SYNC, replay)
-        marker = await markers.get()
+        marker = await held_markers.get()
         assert rooms.ticks() == 0
         fake.publish(SYNC, marker)
         await rooms.until(lambda: rooms.ticks() == 1)
@@ -562,7 +589,7 @@ async def test_follow_retries_until_the_first_connection_succeeds(fake: FakeZ2M)
     async with following(fake, rooms):
         await rooms.until(lambda: bool(rooms.notes))
         fake.online = True
-        online = ("hallway", SensorAvailabilityEvent(PIR, True))
+        online = ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True))
         await rooms.until(lambda: online in rooms.deliveries)
     assert rooms.notes == [("zigbee_disconnected", "")]
     assert rooms.deliveries[: 2 * len(ROOMS)] == [*bridge(online=False), *bridge(online=True)]
@@ -579,18 +606,18 @@ async def test_a_sensor_reports_to_its_new_room_without_a_reconnect(fake: FakeZ2
     )
     async with following(fake, rooms) as link:
         await rooms.until(
-            lambda: ("hallway", SensorAvailabilityEvent(PIR, True)) in rooms.deliveries
+            lambda: ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)) in rooms.deliveries
         )
         await fake.report("pir", {"occupancy": True})
         rooms.deliveries.clear()
         link.rebind(moved)
         assert rooms.deliveries == [
             *bridge(online=True),
-            ("study", SensorAvailabilityEvent(DESK, True)),
-            ("kitchen", SensorAvailabilityEvent(PIR, True)),
+            ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
+            ("kitchen", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
         ]
         await fake.report("pir", {"occupancy": True})
-    assert rooms.reports() == [("kitchen", SensorReportEvent(PIR, True))]
+    assert rooms.reports() == [("kitchen", SensorReportEvent(HALLWAY_MOTION, True))]
     assert rooms.notes == []
 
 
@@ -608,7 +635,7 @@ async def test_a_new_configuration_waits_for_the_end_of_an_outage(fake: FakeZ2M)
         await rooms.until(lambda: len(rooms.deliveries) >= 2)
     assert rooms.deliveries[:2] == [
         ("hallway", ZigbeeBridgeAvailabilityEvent(True)),
-        ("hallway", SensorAvailabilityEvent(PIR, True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
     ]
 
 

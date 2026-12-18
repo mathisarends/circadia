@@ -1,5 +1,3 @@
-"""Put the ID from the ids section in place of each device name, before the file is checked."""
-
 import re
 from collections.abc import Collection, Mapping
 from copy import deepcopy
@@ -17,7 +15,6 @@ from circadia.config.problems import Place, Problem, Source, suggest
 _ADDRESS = re.compile("0x[0-9a-f]{16}")
 
 
-# The file as the models check it: with IDs, and with the lines of the names.
 @dataclass(frozen=True, slots=True)
 class Named:
     source: Source
@@ -33,14 +30,14 @@ class Named:
 
 def look_up(source: Source) -> tuple[Named, list[Problem]]:
     lookup = _Lookup(source)
-    data = deepcopy(dict(source.data))
-    lookup.rooms(data)
-    return Named(source, data), lookup.problems
+    with_ids = deepcopy(dict(source.data))
+    lookup.swap_names(with_ids)
+    return Named(source, with_ids), lookup.problems
 
 
 def unused_ids(source: Source) -> list[tuple[str, ...]]:
     lookup = _Lookup(source)
-    lookup.rooms(deepcopy(dict(source.data)))
+    lookup.swap_names(deepcopy(dict(source.data)))
     places: list[tuple[str, ...]] = []
     for kind, table in lookup.ids:
         places.extend(_unused(("ids", kind), table, lookup.used))
@@ -50,13 +47,15 @@ def unused_ids(source: Source) -> list[tuple[str, ...]]:
 def _unused(
     place: tuple[str, ...], entry: object, used: Collection[Place]
 ) -> list[tuple[str, ...]]:
-    # The place itself if nothing in it is used, else the unused places inside it.
     if not isinstance(entry, Mapping):
         return [] if place in used else [place]
-    inside = [_unused((*place, name), item, used) for name, item in entry.items()]
-    if inside and all(gone == [(*place, name)] for gone, name in zip(inside, entry, strict=True)):
+    unused_inside = [_unused((*place, name), item, used) for name, item in entry.items()]
+    wholly_unused = all(
+        gone == [(*place, name)] for gone, name in zip(unused_inside, entry, strict=True)
+    )
+    if unused_inside and wholly_unused:
         return [place]
-    return list(chain.from_iterable(inside))
+    return list(chain.from_iterable(unused_inside))
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,14 +78,12 @@ class _Lookup:
         self.used: set[Place] = set()
         try:
             self.ids = Ids.model_validate(source.data.get("ids") or {})
-            self._checked = True
+            self._ids_valid = True
         except ValidationError:
-            # The check of the ids section explains what is wrong there.
             self.ids = Ids()
-            self._checked = False
+            self._ids_valid = False
 
-    def rooms(self, data: dict[str, Any]) -> None:
-        # Swap the names in all rooms for their IDs.
+    def swap_names(self, data: dict[str, Any]) -> None:
         rooms = data.get("rooms")
         if isinstance(rooms, dict):
             for name, room in rooms.items():
@@ -114,18 +111,18 @@ class _Lookup:
     ) -> None:
         name = entry.get(key)
         if not isinstance(name, str):
-            return  # The check of the layout explains it.
+            return
         known = self.ids.table(*table)
         found = known.get(name)
         if found is None:
             self._complain((*place, key), _unknown(name, known, kind))
-            found = _stand_in(kind, name)
+            found = _stand_in_id(kind, name)
         else:
             self.used.add(("ids", *table, name))
         entry[key] = str(found)
 
     def _complain(self, place: Place, message: str) -> None:
-        if self._checked and all(known.place != place for known in self.problems):
+        if self._ids_valid and all(known.place != place for known in self.problems):
             self.problems.append(
                 Problem(self._source.file, self._source.line(place), place, message)
             )
@@ -152,8 +149,7 @@ def _is_id(text: str) -> bool:
     return True
 
 
-def _stand_in(kind: _Kind, name: str) -> UUID | str:
-    # A made-up ID, so that the rest of the file can still be checked.
+def _stand_in_id(kind: _Kind, name: str) -> UUID | str:
     if kind is _SENSOR:
         return f"0x{sha256(name.encode()).hexdigest()[:16]}"
     return uuid5(NAMESPACE_URL, f"circadia:{kind.what}:{name}")

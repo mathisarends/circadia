@@ -1,5 +1,3 @@
-"""Schedules whose entries may start at sunrise or sunset."""
-
 from collections.abc import Callable, Mapping
 from datetime import date, time
 from functools import lru_cache
@@ -17,18 +15,18 @@ type Start = time | str
 def schedules(
     starts: Mapping[Start, str], home: Home
 ) -> tuple[Schedule, Callable[[date], Schedule] | None]:
-    # The fixed schedule, and the one of each day if an entry follows the sun.
     ordered = sorted((at, value) for at, value in starts.items() if isinstance(at, time))
     fixed = tuple(ordered)
     location = home.location
-    if len(fixed) == len(starts) or location is None:
+    follows_sun = len(fixed) < len(starts)
+    if not follows_sun or location is None:
         return fixed, None
 
     @lru_cache(maxsize=3)
-    def daily(day: date) -> Schedule:
+    def schedule_on(day: date) -> Schedule:
         return _solar_schedule(day, home.timezone, location, starts)
 
-    return fixed, daily
+    return fixed, schedule_on
 
 
 def _solar_schedule(
@@ -45,6 +43,5 @@ def _solar_schedule(
             at = event(observer, date=day, tzinfo=ZoneInfo(zone)).time()
             result[at.replace(microsecond=0)] = value
         except ValueError:
-            # At polar latitudes some days have no sunrise or sunset.
             continue
     return tuple(sorted(result.items()))

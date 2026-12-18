@@ -1,5 +1,3 @@
-"""The local event log. Every operation runs on the caller's worker thread."""
-
 import json
 import sqlite3
 import time
@@ -12,7 +10,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, TypedDict
 
 _VERSION = 1
-_APPLICATION = 0x43495243  # CIRC
+_APPLICATION = int.from_bytes(b"CIRC")
 _SCHEMA = """
 CREATE TABLE events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,7 +62,6 @@ class EventNotFound(ValueError):
     pass
 
 
-# One writer, independent readers. SQLite assigns event IDs.
 class EventStore:
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -73,13 +70,12 @@ class EventStore:
         self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._open(create=True) as db:
             db.execute("BEGIN IMMEDIATE")
-            # A separate CLI can erase a room while its last batch is still in memory.
-            barriers = dict(db.execute("SELECT scope, through_ns FROM forgotten"))
+            erasures = dict(db.execute("SELECT scope, through_ns FROM forgotten"))
             rows = (
                 (_stamp(e.at), e.room, e.kind, e.correlation_id, e.payload)
                 for e in entries
-                if not barriers
-                or e.received_ns > max(barriers.get("", 0), barriers.get(_scope(e.room), 0))
+                if not erasures
+                or e.received_ns > max(erasures.get("", 0), erasures.get(_scope(e.room), 0))
             )
             db.executemany(
                 "INSERT INTO events(at, room, kind, correlation_id, payload) VALUES(?,?,?,?,?)",
@@ -104,7 +100,6 @@ class EventStore:
             return count
 
     def replay_context(self, room: str | None) -> Iterator[ContextEntry]:
-        # Decoder setup at the retention boundary, without any earlier readings.
         with self._open(readonly=True) as db:
             for row in db.execute(
                 "SELECT room, kind, payload FROM replay_context WHERE ? IS NULL OR room IN ('', ?)",
@@ -144,9 +139,8 @@ class EventStore:
             clauses.append("at < ?")
             params.append(_stamp(end))
         if room is not None:
-            # Only projections asking for bridge state or gaps need shared events.
-            include_global = "bridge" in kinds or "gap" in kinds
-            clauses.append("room IN (?, '')" if include_global else "room = ?")
+            wants_shared_events = "bridge" in kinds or "gap" in kinds
+            clauses.append("room IN (?, '')" if wants_shared_events else "room = ?")
             params.append(room)
         if kinds:
             clauses.append("kind IN (" + ",".join("?" for _ in kinds) + ")")
@@ -187,8 +181,6 @@ class EventStore:
 
 
 def _expire(db: sqlite3.Connection, cutoff: str) -> None:
-    # Bridge discovery may happen just once in a long-running session. Keep the
-    # initial decoder setup for the remaining trace, without times or causes.
     db.execute(
         """INSERT OR REPLACE INTO replay_context
            SELECT room, kind, coalesce(json_extract(payload, '$.sensor'),

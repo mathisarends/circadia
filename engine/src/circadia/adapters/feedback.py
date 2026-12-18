@@ -1,5 +1,3 @@
-"""Identify Hue acknowledgements and progress reports for a single lamp."""
-
 from dataclasses import dataclass, field
 
 from hueify.clip.models import LightEvent, LightUpdate
@@ -16,8 +14,7 @@ class ExpectedUpdate:
     start: LightUpdate | None
     sent: float
     duration_seconds: float
-    # How long after the fade the bridge may still report the target.
-    echo_seconds: float = _ECHO_SECONDS
+    echo_after_fade_seconds: float = _ECHO_SECONDS
     cause: str | None = field(default_factory=correlation_id.get)
 
     def brightness_at(self, now: float) -> float | None:
@@ -34,12 +31,12 @@ class ExpectedUpdate:
 
     def matches(self, event: LightEvent, now: float) -> bool:
         elapsed = now - self.sent
-        if elapsed > self.duration_seconds + self.echo_seconds:
+        if elapsed > self.duration_seconds + self.echo_after_fade_seconds:
             return False
         if event.is_on is not None and event.is_on != self.desired.is_on:
             return False
-        if event.is_on is False:
-            # An off acknowledgement can include the brightness stored for next power-on.
+        off_acknowledged = event.is_on is False
+        if off_acknowledged:
             return True
         if any(
             value is not None and value != expected
@@ -58,15 +55,14 @@ class ExpectedUpdate:
                 return True
             if start is None or not self.duration_seconds or elapsed > self.duration_seconds:
                 return False
-            # A value between the endpoints alone is weak evidence on a long fade.
-            # Check progress against elapsed time, allowing for bridge rounding and delivery.
             fraction = elapsed / self.duration_seconds
-            margin = min(0.25, _ECHO_SECONDS / self.duration_seconds)
-            expected = start + (end - start) * fraction
-            return (
-                min(start, end) - tolerance <= value <= max(start, end) + tolerance
-                and abs(value - expected) <= tolerance + abs(end - start) * margin
+            delivery_margin = min(0.25, _ECHO_SECONDS / self.duration_seconds)
+            expected_by_now = start + (end - start) * fraction
+            between_endpoints = min(start, end) - tolerance <= value <= max(start, end) + tolerance
+            on_schedule = (
+                abs(value - expected_by_now) <= tolerance + abs(end - start) * delivery_margin
             )
+            return between_endpoints and on_schedule
 
         before = self.start
         initial = before.brightness if before else None

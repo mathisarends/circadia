@@ -1,5 +1,3 @@
-"""Connection settings from the environment."""
-
 from typing import Annotated
 
 from pydantic import Field, SecretStr

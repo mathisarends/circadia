@@ -1,5 +1,3 @@
-"""Observe the engine's own MQTT session, including retained and repeated reports."""
-
 import json
 from collections import deque
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator
@@ -49,12 +47,10 @@ class Packet:
         return Entry(self.at, room, kind, encode(fields), self.cause, self.received_ns)
 
 
-# Resolve topics on the writer thread. Never save a whole home's device inventory.
 class ZigbeeHistory:
     def __init__(self) -> None:
         self._addresses: dict[str, str] = {}
-        # The broker can deliver availability before the first list of devices.
-        self._pending: deque[Packet] = deque(maxlen=256)
+        self._awaiting_devices: deque[Packet] = deque(maxlen=256)
         self._loaded = False
 
     def receive(self, config: Config, packet: Packet) -> Iterator[Entry]:
@@ -67,7 +63,7 @@ class ZigbeeHistory:
             if self._loaded:
                 yield from self._reading(config, packet)
             else:
-                self._pending.append(packet)
+                self._awaiting_devices.append(packet)
 
     def _devices(self, config: Config, packet: Packet) -> Iterator[Entry]:
         devices = json.loads(packet.message.payload)
@@ -89,8 +85,8 @@ class ZigbeeHistory:
             if sensors:
                 devices = [known[key] for key in sensors if key in known]
                 yield packet.entry("devices", room, devices)
-        while self._pending:
-            yield from self._reading(config, self._pending.popleft())
+        while self._awaiting_devices:
+            yield from self._reading(config, self._awaiting_devices.popleft())
 
     def _reading(self, config: Config, packet: Packet) -> Iterator[Entry]:
         name = packet.message.topic.removeprefix(_PREFIX)
@@ -127,7 +123,6 @@ class _Session(Session):
             if not message.topic.startswith(_PREFIX):
                 yield message
                 continue
-            # z2mify handles a message synchronously before requesting the next one.
             with correlated(uuid4().hex):
                 self._history.record("packet", "", message=message)
                 yield message

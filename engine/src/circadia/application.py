@@ -40,7 +40,6 @@ _LIGHT_RETRY_DELAY_SECONDS = 5
 
 @contextmanager
 def correlated(identifier: str | None) -> Generator[None]:
-    # Keep the cause of a write across awaits, without sharing it with another room.
     token = correlation_id.set(identifier)
     try:
         yield
@@ -71,7 +70,6 @@ class Journal(Protocol):
         """Record an event by kind and room with any structured fields supplied."""
 
 
-# A write could not be confirmed.
 class LightUnavailable(Exception):
     pass
 
@@ -93,8 +91,7 @@ class Engine:
         self._journal = journal
         self._locks: dict[str, asyncio.Lock] = {}
         self._changed_scenes: dict[str, set[str]] = {}
-        # The policy that each state was last decided with.
-        self._applied_policies: dict[str, Policy] = {}
+        self._decided_with: dict[str, Policy] = {}
         self.update_policies(policies, changed_scenes={})
 
     @property
@@ -107,16 +104,14 @@ class Engine:
     def update_policies(
         self, policies: Mapping[str, Policy], *, changed_scenes: Mapping[str, Set[str]]
     ) -> None:
-        # Use the new plan on subsequent events, with the current room state.
         for room in self.states.keys() - policies.keys():
-            # A light command may still be running, so the lock outlives the room.
             del self.states[room]
         for room, candidate in policies.items():
             if room not in self.states:
                 self.states[room] = State()
                 self._locks.setdefault(room, asyncio.Lock())
                 self._changed_scenes[room] = set()
-                self._applied_policies[room] = candidate
+                self._decided_with[room] = candidate
         self._policies = policies
         for room, scenes in changed_scenes.items():
             self._changed_scenes[room].update(scenes)
@@ -144,7 +139,7 @@ class Engine:
                 state = replace(state, scene_override="manual")
             pending.clear()
             policy = self._policies[room]
-            state = _adopt(policy, self._applied_policies[room], state)
+            state = _adopt(policy, self._decided_with[room], state)
             state, command = decide(policy, state, event, now, local)
             if command is not None:
                 trigger = (
@@ -156,7 +151,7 @@ class Engine:
                 state = await self._write_light(room, policy, state, command, now=now)
                 if room not in self.states:
                     return
-            self._applied_policies[room] = policy
+            self._decided_with[room] = policy
             if state != old:
                 self.states[room] = state
                 self._journal.record(
@@ -182,17 +177,15 @@ class Engine:
             power = await self._lights.apply(room, command)
         except LightUnavailable as exc:
             self._journal.record("light_error", room, error=str(exc))
-            # A timed-out REST write may already have reached the Hue bridge.
             retry_at = now + _LIGHT_RETRY_DELAY_SECONDS
             if isinstance(command, Dim):
-                # The warning is a courtesy. Lights-out follows either way.
                 return state
             if isinstance(command, Undim):
                 recovery = Recovery(retry_at, frozenset(policy.lights))
                 return replace(
                     state.with_context(recovery=recovery), automatic_scene_retry_at=retry_at
                 )
-            state = replace(
+            maybe_written = replace(
                 state,
                 light_on=None,
                 applied_scene=None,
@@ -200,8 +193,8 @@ class Engine:
                 automatic_scene_retry_at=retry_at,
             )
             if isinstance(command, TurnOff):
-                return replace(state, turn_off_retry_at=retry_at)
-            return state
+                return replace(maybe_written, turn_off_retry_at=retry_at)
+            return maybe_written
         return self._written(policy, state, command, power, now=now)
 
     def _written(
@@ -220,10 +213,10 @@ class Engine:
                 lit = command.scene != OFF or bool(command.zones)
                 control = state.context.control
                 plan = policy.rules.adaptive
+                zone_only_write = bool(command.only) and command.levels == control.applied
                 if not command.levels or not plan:
                     control = replace(control, applied=None, next_at=0)
-                elif not command.only or command.levels != control.applied:
-                    # Zone-only writes leave the independent daylight cadence alone.
+                elif not zone_only_write:
                     pause_seconds = max(plan.interval_seconds, command.transition_seconds)
                     control = control.confirm(
                         plan, command.levels, now, next_at=self._clock.elapsed() + pause_seconds
@@ -278,15 +271,14 @@ def _adopt(policy: Policy, previous: Policy, state: State) -> State:
         state = state.with_context(inputs=Inputs(), mode=mode)
     if policy.ambient.sensor != previous.ambient.sensor:
         state = state.with_context(control=replace(state.context.control, at=None))
-    # New adaptive settings continue from the confirmed levels and the last reading.
-    if policy.rules.adaptive is None and previous.rules.adaptive is not None:
+    adaptive_turned_off = policy.rules.adaptive is None and previous.rules.adaptive is not None
+    if adaptive_turned_off:
         if state.context.control.applied:
             state = replace(state, schedule_scene_at_last_write=None)
         state = state.with_context(control=DaylightControl())
     return state
 
 
-# Queue events per room, so that a slow light write only delays its own room.
 class RoomInbox:
     def __init__(self, engine: Engine, *, trace: bool = False) -> None:
         self._engine = engine
@@ -302,29 +294,25 @@ class RoomInbox:
             self.put(room, event)
 
     def put(self, room: str, event: Event) -> None:
-        # A sensor can still report for a room that has just left the plan.
         if room in self._queues:
             self._queues[room].put_nowait((event, correlation_id.get()))
 
     def follow_rooms(self) -> None:
         for room in self._queues.keys() - self._engine.rooms:
-            # Wake the worker up, so it notices that nobody needs it anymore.
-            self._queues.pop(room).put_nowait((TickEvent(), None))
+            retired = self._queues.pop(room)
+            retired.put_nowait((TickEvent(), None))
         for room in self._engine.rooms - self._queues.keys():
             self._queues[room] = asyncio.Queue()
             if self._workers is not None:
                 self._workers.create_task(self._work(room, self._queues[room]))
 
     def tick(self) -> None:
-        # Let idle rooms check their deadlines.
-        # Behind a pending write, a tick could run before a movement that arrived after it and
-        # switch off the light. Busy rooms therefore skip it and check at the next tick.
         for room, queue in self._queues.items():
-            if queue.empty() and room not in self._busy:
+            idle = queue.empty() and room not in self._busy
+            if idle:
                 queue.put_nowait((TickEvent(), None))
 
     async def run(self) -> None:
-        # Handle events until cancelled, in order within each room.
         async with asyncio.TaskGroup() as workers:
             self._workers = workers
             for room, queue in self._queues.items():
@@ -333,7 +321,8 @@ class RoomInbox:
     async def _work(self, room: str, queue: asyncio.Queue[_Pending]) -> None:
         while True:
             event, identifier = await queue.get()
-            if self._queues.get(room) is not queue:
+            retired = self._queues.get(room) is not queue
+            if retired:
                 return
             self._busy.add(room)
             try:

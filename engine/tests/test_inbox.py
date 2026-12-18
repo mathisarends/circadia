@@ -23,7 +23,6 @@ from circadia.domain import (
 CONFIG = load(Path("config/circadia.yaml"))
 
 
-# Hold back every write to the rooms in `blocked` until `release` is set.
 class SlowLights(RecordingLights):
     def __init__(self, blocked: set[str]) -> None:
         super().__init__()
@@ -90,8 +89,8 @@ async def test_movement_during_a_slow_write_is_handled_before_the_deadline() -> 
         inbox.put("hallway", motion("hallway"))
         async with asyncio.timeout(2):
             await lights.waiting.wait()
-        # The vacancy deadline passes while the write is stuck, and then someone moves.
-        clock.seconds = 60
+        past_the_vacancy_deadline = 60
+        clock.seconds = past_the_vacancy_deadline
         inbox.tick()
         inbox.put("hallway", motion("hallway"))
         lights.release.set()
@@ -117,9 +116,9 @@ async def test_a_removed_room_finishes_its_write_and_can_come_back() -> None:
         lights.release.set()
         await settle()
         assert lights.commands == [("hallway", ApplyScene("bright"))]
-        # The write that was on its way still counts, and the new queue ends the visit.
         assert engine.states["hallway"].applied_scene == "bright"
-        clock.seconds = 30
+        vacancy_deadline = 30
+        clock.seconds = vacancy_deadline
         inbox.tick()
         await settle()
         assert lights.commands[-1] == ("hallway", TurnOff())

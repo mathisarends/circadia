@@ -1,5 +1,3 @@
-"""Queue observations without waiting for storage. Only the writer touches SQLite."""
-
 import asyncio
 import logging
 import time
@@ -59,7 +57,6 @@ class _Observation:
     cause: str | None
 
 
-# The loop only appends immutable observations and hands off a batch at a time.
 class Recorder:
     def __init__(self, config: Config, clock: Clock) -> None:
         self._clock = clock
@@ -101,11 +98,11 @@ class Recorder:
         writer = _Writer(Path(settings.path), timedelta(days=int(settings.keep[:-1])))
         while True:
             stopping = stop.is_set()
-            pending, self._pending = self._pending, deque(maxlen=_MAX_PENDING)
+            batch, self._pending = self._pending, deque(maxlen=_MAX_PENDING)
             lost, self._lost = self._lost, 0
             now = self._clock.local().astimezone(UTC)
-            if pending or lost or writer.due(now):
-                await asyncio.to_thread(writer.flush, pending, now, lost)
+            if batch or lost or writer.due(now):
+                await asyncio.to_thread(writer.flush, batch, now, lost)
             if stopping:
                 return
             try:
@@ -198,11 +195,10 @@ def _fields(item: _Observation) -> Mapping[str, object]:
 
 
 def _room_state(item: _Observation) -> Mapping[str, object]:
-    # Project the same values the live MQTT client consumes, with room-local names.
     fields = item.fields
     state = fields["state"]
     spec = item.config.rooms[item.room]
-    payload = state_payload(
+    mqtt_payload = state_payload(
         state,
         policy=spec.policy,
         zigbee_is_ready=zigbee_ready(spec.policy, state),
@@ -210,7 +206,7 @@ def _room_state(item: _Observation) -> Mapping[str, object]:
         elapsed=fields["elapsed"],
     )
     at = item.at.astimezone(ZoneInfo(item.config.timezone))
-    status = room_status(item.config, item.room, payload, at)
+    status = room_status(item.config, item.room, mqtt_payload, at)
     return {
         **asdict(status),
         "trigger": fields["event_type"],

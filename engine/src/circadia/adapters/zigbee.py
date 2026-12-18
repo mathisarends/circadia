@@ -1,5 +1,3 @@
-"""Follow the configured Zigbee sensors through z2mify and report to their rooms."""
-
 import asyncio
 import logging
 from collections import deque
@@ -49,14 +47,10 @@ _CLIENT_ID = "circadia-zigbee"
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _TICK_INTERVAL_SECONDS = 0.5
-_REPLAY_BUFFER_SIZE = 256
-_DIAGNOSTICS = ContextVar[logging.Handler | None]("zigbee_diagnostics", default=None)
+_MAX_HELD_REPORTS = 256
+_TASK_HANDLER = ContextVar[logging.Handler | None]("zigbee_diagnostics", default=None)
 
 
-# Turn z2mify's events about the configured sensors into room events.
-# `zigbee` is the `Z2M` client, or the `Decoder` of a replay, whose events go to `handle`.
-# z2mify follows each device by IEEE address through renames, availability changes and
-# reconnects. After a reconnect the sensors count again once z2mify has `Resynced`.
 class ZigbeeSensors:
     def __init__(
         self, config: Config, deliver: Deliver, journal: Journal, zigbee: Z2M | Decoder
@@ -67,7 +61,7 @@ class ZigbeeSensors:
         self._journal = journal
         self._zigbee = zigbee
         self.resyncing = False
-        self._pending: deque[StateReported] = deque(maxlen=_REPLAY_BUFFER_SIZE)
+        self._held_reports: deque[StateReported] = deque(maxlen=_MAX_HELD_REPORTS)
         self._activity_at: dict[str, datetime] = {}
 
     def rebind(self, config: Config) -> None:
@@ -78,7 +72,6 @@ class ZigbeeSensors:
             if self._sensors.get(device.ieee) != known.get(device.ieee):
                 self._activity_at.pop(device.ieee, None)
                 self._check_capabilities(device)
-        # During a resync z2mify announces the bridge and the sensors itself.
         if not self.resyncing:
             self._set_bridge(online=self._zigbee.bridge_online is True)
 
@@ -96,31 +89,26 @@ class ZigbeeSensors:
                 self._set_bridge(online=online)
             case ConnectionLost(reason=reason):
                 self._journal.record("zigbee_disconnected", "", error=reason)
-                # Without the broker no sensor can be trusted, as if the bridge were down.
-                self._pending.clear()
+                self._held_reports.clear()
                 self.resyncing = True
                 self._set_bridge(online=False)
             case ConnectionRestored():
                 self._journal.record("zigbee_reconnected", "")
             case Resynced():
-                # Until the broker has replayed the retained messages, the bridge state and
-                # availability may be those from before the outage.
                 self.resyncing = False
                 if self._zigbee.bridge_online:
                     self._set_bridge(online=True)
-                    for report in self._pending:
+                    for report in self._held_reports:
                         self._report(report)
-                self._pending.clear()
+                self._held_reports.clear()
 
     def _report(self, report: StateReported) -> None:
         found = self._sensors.get(report.device.ieee)
-        # The broker replays a retained reading on every connect; it may be hours old.
-        if found is None or report.retained:
+        stale = report.retained
+        if found is None or stale:
             return
-        # Live traffic can interleave with replay. Only release it once the
-        # bridge and device availability for this connection are known.
         if self.resyncing:
-            self._pending.append(report)
+            self._held_reports.append(report)
             return
         room, sensor = found
 
@@ -141,27 +129,16 @@ class ZigbeeSensors:
         if active is not None or lux is not None or battery is not None:
             age = 0.0
             if lux is not None:
-                # An explicit field can select a property without a declared capability.
-                at = (
-                    report.value_updated_at(Illuminance)
-                    if sensor.lux_field is None
-                    else report.device_state.updated_at.get(sensor.lux_field)
-                )
+                at = _value_updated_at(report, Illuminance, sensor.lux_field)
                 if at is not None:
                     age = max(0.0, (report.at - at).total_seconds())
-            # Availability is optional in Zigbee2MQTT. A live reading is evidence
-            # for this device only, and never overrides an explicit offline state.
-            if report.device.available is None and self._zigbee.bridge_online:
+            availability_unknown = report.device.available is None
+            if availability_unknown and self._zigbee.bridge_online:
                 self._set_availability(report.device, online=True)
             self._deliver(room, SensorReportEvent(report.device.ieee, active, lux, battery, age))
 
     def _accept_activity(self, report: StateReported, sensor: Sensor) -> bool:
-        # A partial lux or battery update must never advance the activity timestamp.
-        stamp = (
-            report.value_updated_at(_activity_kind(sensor, report.device))
-            if sensor.field is None
-            else report.device_state.updated_at.get(sensor.field)
-        )
+        stamp = _value_updated_at(report, _activity_kind(sensor, report.device), sensor.field)
         if stamp is None:
             return True
         address = report.device.ieee
@@ -191,8 +168,6 @@ class ZigbeeSensors:
             self._deliver(room, ZigbeeBridgeAvailabilityEvent(online))
         if not online:
             return
-        # A bridge-only reconnect need not republish availability (z2mify#25).
-        # Restore the last published status, never cached movement or presence.
         for device in self._zigbee.devices:
             if device.available is True:
                 self._set_availability(device, online=True)
@@ -220,7 +195,6 @@ class ZigbeeLink:
         self._config = config
         self._deliver = deliver
         self._journal = journal
-        # Names the broker echo that z2mify waits for, so each connection needs its own.
         self._client_id = client_id
         self._sensors: ZigbeeSensors | None = None
 
@@ -230,7 +204,6 @@ class ZigbeeLink:
             self._sensors.rebind(config)
 
     async def run(self, transport: Transport, tick: Callable[[], None]) -> None:
-        # Retry the first connection with exponential backoff; z2mify handles later ones.
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
             z2m = Z2M(client_id=self._client_id, transport=transport)
@@ -238,29 +211,27 @@ class ZigbeeLink:
             self._sensors = sensors
             z2m.on(None, sensors.handle)
             try:
-                with payload_diagnostics(self._journal):
+                with journal_rejected_payloads(self._journal):
                     async with z2m:
                         await _check_deadlines(z2m, sensors, tick, self._journal)
             except Z2MError as error:
                 self._journal.record("zigbee_disconnected", "", error=str(error))
-                # The bridge may have reported itself online before the attempt failed.
                 sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 
 
 @contextmanager
-def payload_diagnostics(journal: Journal) -> Generator[None]:
-    # Include messages rejected before z2mify emits a device event, also in replay.
+def journal_rejected_payloads(journal: Journal) -> Generator[None]:
     logger = logging.getLogger("z2mify")
     handler = _RejectedPayloads(journal)
-    token = _DIAGNOSTICS.set(handler)
+    token = _TASK_HANDLER.set(handler)
     logger.addHandler(handler)
     try:
         yield
     finally:
         logger.removeHandler(handler)
-        _DIAGNOSTICS.reset(token)
+        _TASK_HANDLER.reset(token)
         handler.close()
 
 
@@ -270,9 +241,7 @@ class _RejectedPayloads(logging.Handler):
         self._journal = journal
 
     def emit(self, record: logging.LogRecord) -> None:
-        # z2mify#26 exposes skipped messages through logging. Limit the process-wide
-        # handler to this decoder's task tree and keep raw device data out of JSON.
-        if _DIAGNOSTICS.get() is not self:
+        if _TASK_HANDLER.get() is not self:
             return
         match record.name, record.msg, record.args:
             case "z2mify.decoder", "Skipping malformed payload on %s: %s", (topic, error):
@@ -294,10 +263,8 @@ async def _check_deadlines(
         if sensors.resyncing:
             continue
         try:
-            # The synchronous handler queues all reports preceding this session's echo.
             await z2m.sync()
         except ConnectionFailed:
-            # z2mify reports the outage and reconnects in the background.
             continue
         except SyncTimeout as error:
             journal.record("zigbee_sync_timeout", "", error=str(error))
@@ -324,7 +291,6 @@ def _activity(report: StateReported, sensor: Sensor) -> bool | None:
         active = report.reading(kind)
     elif key in report.payload:
         active = report.payload[key]
-        # A configured key can select one of several exposed endpoints.
         for endpoint, capability in report.device.all(kind).items():
             if capability.key == key:
                 active = report.reading(kind, endpoint)
@@ -339,7 +305,6 @@ def _activity(report: StateReported, sensor: Sensor) -> bool | None:
 def _activity_kind(sensor: Sensor, device: Device) -> type[BinarySensor]:
     if sensor.detects == "motion":
         return Occupancy
-    # Many radar presence sensors, such as the SONOFF SNZB-06P, only declare occupancy.
     if not device.has(Presence) and device.has(Occupancy):
         return Occupancy
     return Presence
@@ -366,8 +331,15 @@ def _number(
     ):
         raise ValueError(f"Invalid numeric field {key}")
     if kind is Battery:
-        # Rounding by z2mify can hide an out-of-range percentage.
-        raw = report.payload[key]
-        if not isinstance(raw, (int, float)) or not 0 <= raw <= 100:
+        unrounded = report.payload[key]
+        if not isinstance(unrounded, (int, float)) or not 0 <= unrounded <= 100:
             raise ValueError(f"Invalid battery percentage {key}")
     return float(value)
+
+
+def _value_updated_at(
+    report: StateReported, kind: type[BinarySensor | Illuminance], field: str | None
+) -> datetime | None:
+    if field is None:
+        return report.value_updated_at(kind)
+    return report.device_state.updated_at.get(field)

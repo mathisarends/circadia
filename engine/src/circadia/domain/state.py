@@ -10,7 +10,6 @@ from circadia.domain.controls import DaylightControl, Inputs
 from circadia.domain.lighting import Waking, ZoneState
 
 
-# A manual choice of scene that the lights have not confirmed yet.
 @dataclass(frozen=True, slots=True)
 class SceneRequest:
     scene: str
@@ -39,8 +38,7 @@ class LampHold:
 
 
 @dataclass(frozen=True, slots=True)
-# One flat snapshot per room, so that a change never reaches into nested state.
-class Context:  # pylint: disable=too-many-instance-attributes
+class Context:  # pylint: disable=too-many-instance-attributes # one flat snapshot per room
     lux: float | None = None
     ambient: AmbientReading | None = None
     mode: str | None = None

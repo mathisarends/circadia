@@ -1,5 +1,3 @@
-"""Check a home as a whole and turn it into one policy per room."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
@@ -46,10 +44,12 @@ _WARMEST_MIRED = 1_000_000 / 2000
 
 @dataclass(frozen=True, slots=True)
 class Setting:
-    # A brightness of 0 is off.
     brightness: float
     kelvin: int | None = None
     color: str | None = None
+
+
+_LAMP_OFF = Setting(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +83,6 @@ class Config:
         return {name: room.policy for name, room in self.rooms.items()}
 
     def sensors_for(self, room: str) -> dict[str, Sensor]:
-        # The sensors of a room by IEEE address.
         return {sensor.zigbee: sensor for sensor in self.rooms[room].settings.sensors.values()}
 
     def lights_for(self, room: str) -> tuple[UUID, ...]:
@@ -93,11 +92,9 @@ class Config:
         return {str(lamp.hue): name for name, lamp in self.rooms[room].settings.lamps.items()}
 
     def phase_clock(self) -> PhaseClock:
-        # Resolve the phase that all rooms share, whatever scenes they choose for it.
         return _phase_clock(self.home)
 
     def same_as(self, other: Config) -> bool:
-        # Compare the content, not the comments or the layout.
         return self.home == other.home
 
 
@@ -106,7 +103,6 @@ def load(path: Path) -> Config:
 
 
 def read_text(path: Path) -> str:
-    # Read the file without changing its line endings, so that it can be written back.
     if path.is_dir():
         raise ValueError(f"{path} is a folder. Use the YAML file in it.")
     if not path.is_file():
@@ -125,14 +121,14 @@ def parse(text: str, file: str = "circadia.yaml") -> Config:
     return resolver.resolve()
 
 
-# A broken entry is only reported once.
 class _Mistakes:
     def __init__(self, document: Document, problems: list[Problem]) -> None:
         self.document = document
         self.problems = problems
 
     def add(self, place: Place, message: str) -> None:
-        if all(known.place != place for known in self.problems):
+        already_reported = any(known.place == place for known in self.problems)
+        if not already_reported:
             line = self.document.line(place)
             self.problems.append(Problem(self.document.file, line, place, message))
 
@@ -242,7 +238,7 @@ class _Resolver:
 
     def _scenes(self, place: Place, room: HomeRoom) -> dict[str, Recipe | HueScene]:
         scenes: dict[str, Recipe | HueScene] = {
-            OFF: {lamp.hue: Setting(0) for lamp in room.lamps.values()}
+            OFF: {lamp.hue: _LAMP_OFF for lamp in room.lamps.values()}
         }
         for name, light in self._home.scenes.items():
             scenes[name] = {
@@ -254,7 +250,7 @@ class _Resolver:
             self._check_scene_name(where)
             if name in self._home.scenes:
                 self._mistakes.add(where, f"{name} is already a scene for all rooms.")
-            recipe = {lamp.hue: Setting(0) for lamp in room.lamps.values()}
+            recipe = {lamp.hue: _LAMP_OFF for lamp in room.lamps.values()}
             for alias, light in lights.items():
                 lamp = room.lamps.get(alias)
                 if lamp is None:
@@ -304,7 +300,7 @@ class _Resolver:
         fixed, calendar = schedules(starts, self._home)
         sensors = room.sensors.values()
         contexts = sorted(room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0]))
-        source = _daylight_source(room)
+        source = _light_level_sensor(room)
         modes = tuple(ModeScene(mode, scene) for mode, scene in room.modes.items())
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
@@ -510,7 +506,7 @@ class _Resolver:
                 self._origin(place, "wake_up"),
                 "Adaptive light already sets the brightness. Use either wake_up or adaptive.",
             )
-        levels = {name: _levels(recipe) for name, recipe in scenes.items()}
+        levels = {name: _shared_white_light(recipe) for name, recipe in scenes.items()}
         scene = room.schedule.get(plan.after)
         if scene in levels and levels[scene] is None:
             self._hints.add(
@@ -525,23 +521,21 @@ class _Resolver:
         )
 
     def _origin(self, place: Place, *keys: str) -> Place:
-        # Where somebody wrote an entry: in the room itself or in the defaults.
-        own = (*place, *keys)
-        return own if own in self._mistakes.document.lines else ("defaults", *keys)
+        in_room = (*place, *keys)
+        return in_room if in_room in self._mistakes.document.lines else ("defaults", *keys)
 
     def _rule_lamps(self, where: Place, room: HomeRoom, rule: Rule) -> tuple[UUID, ...]:
-        # A scene of the room names its lamps. Any other one concerns the lamps at the spot.
-        own = room.scenes.get(rule.scene)
-        if own is not None:
-            return tuple(room.lamps[alias].hue for alias in own if alias in room.lamps)
-        lamps = tuple(lamp.hue for lamp in room.lamps.values() if lamp.spot == rule.at)
-        if not lamps:
+        room_scene = room.scenes.get(rule.scene)
+        if room_scene is not None:
+            return tuple(room.lamps[alias].hue for alias in room_scene if alias in room.lamps)
+        lamps_at_spot = tuple(lamp.hue for lamp in room.lamps.values() if lamp.spot == rule.at)
+        if not lamps_at_spot:
             self._mistakes.add(
                 (*where, "scene"),
                 f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or name the "
                 "lamps in a scene of this room.",
             )
-        return lamps
+        return lamps_at_spot
 
 
 def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
@@ -554,8 +548,7 @@ def _is_faint(recipe: Recipe | HueScene) -> bool:
     return all(setting.brightness <= _FAINT_BRIGHTNESS for setting in recipe.values())
 
 
-def _levels(recipe: Recipe | HueScene) -> Levels | None:
-    # The white light that every lit lamp of a scene shares, if there is one.
+def _shared_white_light(recipe: Recipe | HueScene) -> Levels | None:
     if isinstance(recipe, HueScene):
         return None
     lit = [setting for setting in recipe.values() if setting.brightness > 0]
@@ -566,8 +559,7 @@ def _levels(recipe: Recipe | HueScene) -> Levels | None:
     return None if kelvin is None or color is not None else Levels(brightness, kelvin)
 
 
-def _daylight_source(room: HomeRoom) -> str | None:
-    # The sensor whose light level counts, or None to accept every sensor of the room.
+def _light_level_sensor(room: HomeRoom) -> str | None:
     if room.daylight_from is not None:
         return room.sensors[room.daylight_from].zigbee
     return next((sensor.zigbee for sensor in _daylight_sensors(room).values()), None)
@@ -583,7 +575,7 @@ def _bounds(limits: AdaptiveRange) -> Bounds:
 
 def _setting(light: Light, *, fixed: bool) -> Setting:
     if light.brightness == 0:
-        return Setting(0)
+        return _LAMP_OFF
     if fixed:
         return Setting(light.brightness)
     kelvin = None if light.warmth is None else _kelvin(light.warmth)
@@ -591,8 +583,8 @@ def _setting(light: Light, *, fixed: bool) -> Setting:
 
 
 def _kelvin(warmth: float) -> int:
-    # Spread warmth evenly in mired, where equal steps look equally large.
-    return round(1_000_000 / (_COLDEST_MIRED + (_WARMEST_MIRED - _COLDEST_MIRED) * warmth / 100))
+    mired = _COLDEST_MIRED + (_WARMEST_MIRED - _COLDEST_MIRED) * warmth / 100
+    return round(1_000_000 / mired)
 
 
 def _phase_clock(home: Home) -> PhaseClock:

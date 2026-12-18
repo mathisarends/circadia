@@ -53,7 +53,7 @@ def _should_warn(policy: Policy, state: State) -> bool:
     if state.applied_scene is None or context.holds or context.control.applied:
         return True
     scenes = {state.applied_scene, *(choice.scene for choice in context.zones.applied)}
-    return not scenes <= policy.transitions.unwarned_scenes
+    return not scenes <= policy.transitions.faint_scenes
 
 
 def _reconcile(
@@ -65,7 +65,6 @@ def _reconcile(
         return state, TurnOff()
     if state.manual_override:
         if state.applied_scene is not None:
-            # Keep the choice through a failed write, which clears the confirmed scene.
             request = pending_scene(state.applied_scene, now)
             return replace(state, scene_override=request), ApplyScene(request.scene)
         return state, RestoreManual(recovery.lights)
@@ -83,7 +82,6 @@ def _reconcile(
 
 
 def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
-    # Restart the countdown after an outage or a manual choice in an empty room.
     if state.occupied or state.light_on is None or state.context.hands_off:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:
@@ -98,7 +96,6 @@ def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
 
 
 def _turn_off_vacant_room(state: State) -> Decision:
-    # A first negative report on startup says nothing about who chose the light.
     write = not state.context.hands_off and (
         state.light_on is True
         or state.turn_off_retry_at is not None

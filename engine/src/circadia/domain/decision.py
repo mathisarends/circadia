@@ -50,7 +50,6 @@ _CANCEL_WARNING_EVENTS = (
 def decide(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
-    # Return observations and an optional write. Commit light state only on success.
     if state.context.holds:
         state = _expire_holds(state, now)
     if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
@@ -171,8 +170,8 @@ def _select_mode(policy: Policy, state: State, event: Event, now: float) -> Stat
     if isinstance(event, ModeEvent):
         return state.with_context(mode=event.mode, inputs=Inputs())
     inputs = state.context.inputs
-    if state.context.mode and not inputs.winner:
-        # An explicit mode remains in control until cleared.
+    explicit_mode = state.context.mode and not inputs.winner
+    if explicit_mode:
         return state
     signal = event if isinstance(event, ContextEvent) else None
     if not signal and not inputs.leases:

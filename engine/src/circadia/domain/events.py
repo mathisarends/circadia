@@ -47,7 +47,6 @@ class SensorAvailabilityEvent:
     )
 
 
-# Room power after the change, plus its source when Hue identifies a lamp.
 @dataclass(frozen=True, slots=True)
 class ManualLightChangeEvent:
     on: bool | None = None
@@ -103,7 +102,6 @@ class ContextEvent(Signal):
     kind: Literal[EventKind.CONTEXT] = field(default=EventKind.CONTEXT, init=False)
 
 
-# Check scheduled scenes and elapsed deadlines.
 @dataclass(frozen=True, slots=True)
 class TickEvent:
     kind: Literal[EventKind.TICK] = field(default=EventKind.TICK, init=False)

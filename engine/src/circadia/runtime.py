@@ -1,5 +1,3 @@
-"""Wire the long-running service and own its resources."""
-
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
@@ -67,7 +65,6 @@ async def serve(
     *,
     path: Path | None = None,
 ) -> None:
-    # Run until cancelled. With the path of the YAML file, adopt every valid change.
     clock = SystemClock(ZoneInfo(config.timezone))
     async with (
         recording(config, clock) as history,
@@ -98,7 +95,6 @@ async def serve(
                 transport = RecordingTransport(transport, history)
 
             async def adopt(active: Config, candidate: Config) -> None:
-                # Without an await in between, no event sees parts of both configurations.
                 engine.update_policies(
                     candidate.policies(), changed_scenes=_changed_scenes(active, candidate)
                 )
@@ -123,7 +119,6 @@ async def _run_alongside(
     background: Iterable[Coroutine[object, object, None]],
     service: Coroutine[object, object, None],
 ) -> None:
-    # Run the background jobs until the service ends. A failure in any of them stops the rest.
     async with asyncio.TaskGroup() as group:
         tasks = [group.create_task(job) for job in background]
         await service
