@@ -52,6 +52,8 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
         },
         "scenes": {scene: _scene(config, name, scene) for scene in room.scenes if scene in used},
     }
+    if settings.profile:
+        report["profile"] = settings.profile
     if settings.adaptive is not None:
         report["bright_above_lux"] = settings.bright_above_lux
         report["adaptive"] = {

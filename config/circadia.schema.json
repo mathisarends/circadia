@@ -320,14 +320,25 @@
           "type": "object"
         },
         "sensors": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Sensor"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Name"
-          },
-          "title": "Sensors",
-          "type": "object"
+          "oneOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/Sensor"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/Name"
+              },
+              "title": "Sensors",
+              "type": "object"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Label"
+              },
+              "uniqueItems": true
+            }
+          ]
         },
         "hue_scenes": {
           "additionalProperties": {
@@ -421,6 +432,27 @@
             }
           ],
           "default": null
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "enum": [
+                "hallway",
+                "living",
+                "bedroom",
+                "bathroom",
+                "kitchen",
+                "office"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A room timeout between defaults and explicit room settings.",
+          "title": "Profile"
         },
         "rules": {
           "default": [],
@@ -720,10 +752,6 @@
     "Sensor": {
       "additionalProperties": false,
       "properties": {
-        "zigbee": {
-          "$ref": "#/$defs/ZigbeeId",
-          "description": "The name of the device in Zigbee2MQTT."
-        },
         "detects": {
           "description": "A daylight sensor must not see the lamps of its room.",
           "enum": [
@@ -787,11 +815,15 @@
           "default": null,
           "description": "Zigbee2MQTT property for the battery.",
           "title": "Battery Field"
+        },
+        "zigbee": {
+          "$ref": "#/$defs/ZigbeeId",
+          "description": "The name of the device in Zigbee2MQTT."
         }
       },
       "required": [
-        "zigbee",
-        "detects"
+        "detects",
+        "zigbee"
       ],
       "title": "Sensor",
       "type": "object"
@@ -847,6 +879,111 @@
         "path"
       ],
       "title": "_History",
+      "type": "object"
+    },
+    "HueEquipment": {
+      "additionalProperties": false,
+      "properties": {
+        "lamps": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Lamp"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Lamps",
+          "type": "object"
+        },
+        "hue_scenes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Label"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Hue Scenes",
+          "type": "object"
+        }
+      },
+      "title": "HueEquipment",
+      "type": "object"
+    },
+    "PinnedSensor": {
+      "additionalProperties": false,
+      "properties": {
+        "detects": {
+          "description": "A daylight sensor must not see the lamps of its room.",
+          "enum": [
+            "motion",
+            "presence",
+            "daylight"
+          ],
+          "title": "Detects",
+          "type": "string"
+        },
+        "spot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which part of the room it watches."
+        },
+        "field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zigbee2MQTT property to read instead.",
+          "title": "Field"
+        },
+        "lux_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zigbee2MQTT property for the light level.",
+          "title": "Lux Field"
+        },
+        "battery_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zigbee2MQTT property for the battery.",
+          "title": "Battery Field"
+        },
+        "alias": {
+          "$ref": "#/$defs/Name"
+        }
+      },
+      "required": [
+        "detects",
+        "alias"
+      ],
+      "title": "PinnedSensor",
       "type": "object"
     }
   },
@@ -929,6 +1066,37 @@
     "ids": {
       "$ref": "#/$defs/Ids",
       "description": "The ID of each name in this file."
+    },
+    "hardware": {
+      "additionalProperties": false,
+      "properties": {
+        "rooms": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HueEquipment"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Rooms",
+          "type": "object"
+        },
+        "sensors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PinnedSensor"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Sensors",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rooms",
+        "sensors"
+      ],
+      "title": "Hardware",
+      "type": "object"
     }
   },
   "required": [
@@ -936,5 +1104,41 @@
     "rooms"
   ],
   "title": "Circadia home",
-  "type": "object"
+  "type": "object",
+  "if": {
+    "required": [
+      "hardware"
+    ]
+  },
+  "then": {
+    "properties": {
+      "rooms": {
+        "additionalProperties": {
+          "required": [
+            "hue_room"
+          ],
+          "properties": {
+            "sensors": {
+              "type": "array"
+            },
+            "lamps": false,
+            "hue_scenes": false
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "rooms": {
+        "additionalProperties": {
+          "properties": {
+            "sensors": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  }
 }

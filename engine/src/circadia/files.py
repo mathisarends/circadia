@@ -5,6 +5,8 @@ from circadia.config import (
     Document,
     HomeRoom,
     Ids,
+    compact_rooms,
+    expanded,
     parse,
     read_document,
     read_text,
@@ -29,6 +31,8 @@ class HomeFile:
 
     def change(self, changes: Mapping[tuple[str, ...], object]) -> None:
         document = self._changed
+        if "hardware" in document.data and changes:
+            changes = _project(document, changes)
         for place, value in changes.items():
             if value is not None:
                 order = _IDS_ORDER if place[0] == "ids" else _ORDER
@@ -41,3 +45,39 @@ class HomeFile:
     def save(self) -> None:
         if self._changed.text != self._saved_text:
             save(self._path, self._saved_text.encode("utf-8"), self._changed.text)
+
+
+def _project(
+    document: Document, changes: Mapping[tuple[str, ...], object]
+) -> dict[tuple[str, ...], object]:
+    data = expanded(document)
+    result = {}
+    for place, value in changes.items():
+        if place[0] != "rooms":
+            result[place] = value
+            continue
+        parent = data
+        for key in place[:-1]:
+            parent = parent.setdefault(key, {})
+        if value is None:
+            parent.pop(place[-1], None)
+        else:
+            parent[place[-1]] = value
+    updated = compact_rooms(data["rooms"])
+    for section, entries in updated.items():
+        _diff((section,), document.data[section], entries, result)
+    return result
+
+
+def _diff(
+    place: tuple[str, ...], before: object, after: object, result: dict[tuple[str, ...], object]
+) -> None:
+    if before == after:
+        return
+    if isinstance(before, dict) and isinstance(after, dict) and after:
+        for key in before.keys() - after.keys():
+            result[(*place, key)] = None
+        for key, value in after.items():
+            _diff((*place, key), before.get(key), value, result)
+    else:
+        result[place] = after

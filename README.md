@@ -86,7 +86,25 @@ uv run circadia --config config/adaptive.yaml replay examples/daylight.jsonl --s
 
 ## Configure your rooms
 
-Your home is one YAML file. Each room says what is in it and how it behaves.
+Your home is one YAML file. `circadia init` puts the rooms first and keeps
+hardware details and stable IDs at the bottom. Here is the part you edit.
+
+```yaml
+rooms:
+  wohnzimmer:
+    hue_room: Wohnzimmer
+    profile: living
+    sensors: [Wohnzimmer/Eingang, Wohnzimmer/Sofa]
+  flur:
+    hue_room: Flur
+    profile: hallway
+    sensors: [Flur/PIR]
+```
+
+Use [room profiles and sensor commands](docs/configuration.md#manage-a-generated-home)
+to change the setup.
+
+The explicit layout also works. Here is a complete hand-written file.
 
 ```yaml
 timezone: Europe/Berlin

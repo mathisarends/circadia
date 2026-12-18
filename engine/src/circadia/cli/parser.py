@@ -3,6 +3,13 @@ from datetime import date, datetime, time
 from importlib.metadata import version
 from pathlib import Path
 
+_ACTIONS = {
+    "assign": "assign a Zigbee sensor to a room",
+    "move": "move an assigned sensor to another room",
+    "ignore": "remove a sensor from automation and future proposals",
+    "doctor": "inspect all rooms against the hardware without writing",
+}
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="circadia")
@@ -26,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     _setup_options(setup)
     update = commands.add_parser("sync", help="compare the rooms with Zigbee and Hue")
     _sync_options(update)
+    for action in ("assign", "move", "ignore", "doctor"):
+        _device_options(commands.add_parser(action, help=_ACTIONS[action]), action)
     calibration = commands.add_parser("calibrate", help="measure daylight at the switch-on point")
     _calibration_options(calibration)
     preview = commands.add_parser("show", help="show everything that applies to a room")
@@ -50,6 +59,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="log light commands instead of sending them to the Hue Bridge",
     )
     return parser
+
+
+def _device_options(parser: argparse.ArgumentParser, action: str) -> None:
+    parser.add_argument("--json", action="store_true", help="emit structured JSON")
+    parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
+    if action != "doctor":
+        parser.add_argument("sensor", help="Zigbee2MQTT name or IEEE address")
+        parser.add_argument("--dry-run", action="store_true", help="validate without saving")
+        if action != "ignore":
+            parser.add_argument("room", help="room key in the YAML file")
 
 
 def _history_options(parser: argparse.ArgumentParser) -> None:
@@ -107,9 +126,10 @@ def _hardware_options(parser: argparse.ArgumentParser) -> None:
         "--assign",
         action="append",
         default=[],
-        metavar="IEEE=ROOM",
+        metavar="NAME_OR_IEEE=ROOM",
         help="put a new sensor into this room (repeatable)",
     )
+    parser.add_argument("--dry-run", action="store_true", help="preview without saving")
     parser.add_argument("--interactive", action="store_true", help="ask about every device")
 
 

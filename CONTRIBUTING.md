@@ -46,9 +46,10 @@ It follows lights and their Zigbee connectivity through a single hueify watch, b
 ## Configuration format
 
 A room combines its equipment ([home.py](engine/src/circadia/config/home.py)) with its behavior
-([behavior.py](engine/src/circadia/config/behavior.py)). `defaults` only takes behavior. Keep one way
-to write each thing: no second name for a key, no shorthand next to a long form, no bare
-numbers for durations. Error messages say what to write instead.
+([behavior.py](engine/src/circadia/config/behavior.py)). `defaults` only takes behavior.
+A generated home has a `hardware` block and lists sensors by name. An explicit home keeps
+equipment maps inside each room. Keep one representation per file. Both layouts resolve
+to the same room model. Keep key names unique and require units for durations.
 
 After changing the models, refresh the checked-in editor schema in a UTF-8 shell. The
 tests compare it with the models.

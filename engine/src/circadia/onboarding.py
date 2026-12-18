@@ -2,7 +2,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from circadia.config import Equipment, Home, Ids, Location, parse, render
+from circadia.config import (
+    DEFAULT_SCENES,
+    Equipment,
+    Home,
+    Ids,
+    Location,
+    compact_rooms,
+    parse,
+    render,
+)
 from circadia.reconcile import Choose, Comparison, Inventory, reconcile
 
 _LOCATION = "location: {{latitude: {latitude}, longitude: {longitude}}}\n"
@@ -14,13 +23,7 @@ phases:
   evening: {evening}
   night: 23:00
 
-# One light for every lamp of a room. Both values run from 0 to 100.
-scenes:
-  bright: {{brightness: 85, warmth: 28}}
-  cosy: {{brightness: 40, warmth: 63}}
-  dim: {{brightness: 5, warmth: 87}}
-
-# Every room follows this unless it says otherwise.
+{scenes}# Every room follows this unless it says otherwise.
 defaults:
   schedule:
     day: bright
@@ -48,6 +51,7 @@ def draft(
     timezone: str,
     assignments: Sequence[str],
     *,
+    compact: bool = False,
     choose: Choose | None = None,
     location: Location | None = None,
 ) -> Draft:
@@ -56,7 +60,7 @@ def draft(
         Home(timezone=timezone, rooms={}),
         found,
         assignments=assignments,
-        taken_scenes=("bright", "cosy", "dim"),
+        taken_scenes=DEFAULT_SCENES,
         choose=choose,
     )
     rooms, ids = _sections(comparison)
@@ -65,11 +69,20 @@ def draft(
         details = " ".join(comparison.notes)
         raise ValueError(f"No usable rooms. {details} Try --interactive or --assign IEEE=ROOM.")
     shared = _SHARED.format(
+        scenes="" if compact else render({"scenes": DEFAULT_SCENES}) + "\n",
         timezone=timezone,
         location="" if location is None else _LOCATION.format(**location.model_dump()),
         evening="18:30" if location is None else "sunset",
     )
-    text = f"{shared}{render({'rooms': rooms})}\n{_IDS}{render({'ids': ids})}"
+    if compact:
+        sections = compact_rooms(rooms)
+        body = render({"rooms": sections["rooms"]})
+        body += "\n# Circadia maintains hardware and ids.\n" + render(
+            {"hardware": sections["hardware"]}
+        )
+    else:
+        body = render({"rooms": rooms}) + "\n" + _IDS
+    text = shared + body + render({"ids": ids})
     hints = [f"{hint.place[1]}: {hint.message}" for hint in parse(text).hints]
     return Draft(text, tuple(automated), (*comparison.notes, *hints))
 

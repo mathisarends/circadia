@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import UUID
 from zoneinfo import available_timezones
 
-from circadia.config.behavior import AdaptiveRange, Light, Rule
+from circadia.config.behavior import AdaptiveRange, Behavior, Light, Rule
 from circadia.config.documents import Document, read_document
 from circadia.config.home import Home, HomeRoom, Sensor
 from circadia.config.names import look_up
@@ -31,6 +31,14 @@ from circadia.domain import (
     scheduled_at,
 )
 
+_PROFILE_DELAYS = {
+    "hallway": "30s",
+    "living": "10m",
+    "bedroom": "5m",
+    "bathroom": "5m",
+    "kitchen": "3m",
+    "office": "15m",
+}
 _SKIP = "skip"
 _RESERVED = {
     OFF: "keeps the lamps off",
@@ -216,7 +224,12 @@ class _Resolver:
 
     def _room(self, name: str) -> Room | None:
         place = ("rooms", name)
-        room = self._home.rooms[name].inherit(self._home.defaults)
+        own = self._home.rooms[name]
+        defaults = self._home.defaults
+        if own.profile:
+            profile = Behavior.model_validate({"turn_off_after": _PROFILE_DELAYS[own.profile]})
+            defaults = profile.inherit(defaults)
+        room = own.inherit(defaults)
         scenes = self._scenes(place, room)
         missing = None
         if not room.lamps:
