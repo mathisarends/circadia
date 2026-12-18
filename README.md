@@ -102,8 +102,7 @@ rooms:
 ```
 
 Use [room profiles and sensor commands](docs/configuration.md#manage-a-generated-home)
-to change the setup. The [Circadia agent skill](.agents/skills/circadia/SKILL.md)
-walks an agent through discovery, assignments and verification.
+to change the setup.
 
 The explicit layout also works. Here is a complete hand-written file.
 
