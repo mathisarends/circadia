@@ -23,9 +23,8 @@ CONFIG = load(Path("config/circadia.yaml"))
 SETTINGS = MqttSettings(username="test", password=SecretStr("test"))
 
 
+# An incoming queue that stays empty while the connection lasts.
 class _Messages:
-    """An incoming queue that stays empty while the connection lasts."""
-
     def __len__(self) -> int:
         return 0
 
@@ -38,8 +37,6 @@ class _Messages:
 
 
 class Broker:
-    """Stand in for `aiomqtt.Client`, optionally refusing connections or publications."""
-
     def __init__(self) -> None:
         self.refuse = False
         self.reject_room_states = False

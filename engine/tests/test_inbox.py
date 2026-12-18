@@ -23,9 +23,8 @@ from circadia.domain import (
 CONFIG = load(Path("config/circadia.yaml"))
 
 
+# Hold back every write to the rooms in `blocked` until `release` is set.
 class SlowLights(RecordingLights):
-    """Hold back every write to the rooms in `blocked` until `release` is set."""
-
     def __init__(self, blocked: set[str]) -> None:
         super().__init__()
         self.blocked = blocked

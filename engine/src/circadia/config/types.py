@@ -88,7 +88,7 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     def inherit(self, base: Model) -> Self:
-        """Take over every setting of the base that this mapping leaves out, level by level."""
+        # Take over every setting of the base that this mapping leaves out, level by level.
         inherited = {}
         for name in base.model_fields_set:
             value = getattr(base, name)
@@ -103,12 +103,12 @@ def is_clock(value: str) -> bool:
 
 
 def advise(text: str) -> PydanticCustomError:
-    """Complain in our own words. Pydantic would read braces in the text as placeholders."""
+    # Complain in our own words. Pydantic would read braces in the text as placeholders.
     return PydanticCustomError("advice", "{advice}", {"advice": text})
 
 
 def duration(seconds: float) -> str:
-    """Write seconds the way the YAML file does, for example 5m or 200ms."""
+    # Write seconds the way the YAML file does, for example 5m or 200ms.
     unit = next((unit for unit in ("h", "m") if seconds % _UNIT_SECONDS[unit] == 0), "s")
     if seconds == 0:
         unit = "s"

@@ -117,7 +117,7 @@ class Ids(Model):
     zigbee: dict[Label, Address] = Field(default_factory=dict)
 
     def table(self, kind: str, *within: str) -> Mapping[str, UUID | str]:
-        """One list of names, such as table("hue_lamps") or table("hue_scenes", "Flur")."""
+        # One list of names, such as table("hue_lamps") or table("hue_scenes", "Flur").
         tables: dict[str, Any] = dict(self)
         found = tables[kind]
         for room in within:
@@ -125,7 +125,7 @@ class Ids(Model):
         return found
 
     def names(self) -> dict[str, str]:
-        """Each name by the ID it stands for."""
+        # Each name by the ID it stands for.
         found: dict[str, str] = {}
         for kind, table in self:
             for names in table.values() if kind == "hue_scenes" else [table]:

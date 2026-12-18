@@ -29,7 +29,7 @@ class HueTargets:
         self._scenes: dict[UUID, Scene] = {}
 
     async def prepare(self, config: Config, lights: list[Light]) -> None:
-        """Only use shortcuts for resources we could verify on this connection."""
+        # Only use shortcuts for resources we could verify on this connection.
         await asyncio.gather(self._rooms(config, lights), self._prepare_scenes(config))
 
     def changed(self, event: HueEvent) -> None:

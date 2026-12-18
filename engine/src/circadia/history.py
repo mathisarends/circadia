@@ -36,8 +36,6 @@ class Snapshot(TypedDict):
 
 
 class History:
-    """Read and manage the history of the configured home."""
-
     def __init__(self, config: Config) -> None:
         settings = config.home.history
         if settings is None:
@@ -55,11 +53,11 @@ class History:
         return self._store.read(start, end, room)
 
     def explain(self, event_id: int) -> list[RecordedEvent]:
-        """Return the input, decision and feedback sharing a cause in the same room."""
+        # Return the input, decision and feedback sharing a cause in the same room.
         return self._store.related(event_id)
 
     def snapshot(self, at: datetime, room: str | None = None) -> Snapshot:
-        """Last known values as observed, leaving missing readings unknown."""
+        # Last known values as observed, leaving missing readings unknown.
         snapshot = Snapshot(rooms={}, last_gap=None)
         kinds = ("state", "hue", "sensor", "connectivity", "gap", "bridge")
         end = _utc(at) + timedelta(microseconds=1)
@@ -75,7 +73,7 @@ class History:
         *,
         within_seconds: int = 20,
     ) -> list[WeeklyReport]:
-        """Attribute a quick return to the local ISO week of the automatic switch-off."""
+        # Attribute a quick return to the local ISO week of the automatic switch-off.
         _check_interval(start, end)
         if within_seconds <= 0:
             raise ValueError("The return window must be positive")

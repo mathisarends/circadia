@@ -56,7 +56,6 @@ class Reachability:
         return light not in self._offline
 
     def forget(self, light: UUID) -> None:
-        """Drop what is known about a lamp that left its room."""
         self._last.pop(light, None)
         self._settling.pop(light, None)
         self._offline.discard(light)
@@ -64,7 +63,6 @@ class Reachability:
             lights.discard(light)
 
     def limit_levels(self, light: UUID, update: LightUpdate) -> None:
-        """Constrain a lamp's adaptive target to its most recent Hue capabilities."""
         device = self._inventory.get(light)
         if device is None:
             return
@@ -121,7 +119,7 @@ class Reachability:
         *,
         history: Journal | None = None,
     ) -> list[Light]:
-        """Catch up with the bridge, which may not replay the events of an outage."""
+        # Catch up with the bridge, which may not replay the events of an outage.
         try:
             return await self._refresh(report, expected, history)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
@@ -182,7 +180,7 @@ class Reachability:
 
 
 def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:
-    """Compare only known steady state, allowing for Hue rounding and inactive color modes."""
+    # Compare only known steady state, allowing for Hue rounding and inactive color modes.
     data: dict[str, object] = {"id": light.id}
     if previous.is_on is not None and previous.is_on != light.is_on:
         data["on"] = light.on

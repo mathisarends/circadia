@@ -147,7 +147,7 @@ class DaylightControl:
     def confirm(
         self, plan: AdaptivePlan, levels: Levels, now: float, *, next_at: float
     ) -> DaylightControl:
-        """Record written levels and the smoothed daylight they were chosen for."""
+        # Record written levels and the smoothed daylight they were chosen for.
         reference = self._smoothed(plan, now).reference
         return replace(self, applied=levels, reference=reference, next_at=next_at)
 

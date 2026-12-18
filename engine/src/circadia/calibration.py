@@ -125,7 +125,6 @@ def _sample(state: dict[str, Any], max_age_seconds: float) -> tuple[datetime, fl
 def _daylight(
     file: HomeFile, room: str, below: int, buffer: int
 ) -> Mapping[tuple[str, ...], object]:
-    """The entries that have to change."""
     settings = file.config.rooms[room].settings
     changes: dict[tuple[str, ...], object] = {}
     if settings.dark_below_lux != below:

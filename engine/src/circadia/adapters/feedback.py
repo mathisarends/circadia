@@ -21,7 +21,6 @@ class ExpectedUpdate:
     cause: str | None = field(default_factory=correlation_id.get)
 
     def brightness_at(self, now: float) -> float | None:
-        """Estimate how far the fade has come. Return None if it has no known brightness."""
         start, end = self.start, self.desired.brightness
         if end is None or self.desired.is_on is False:
             return None

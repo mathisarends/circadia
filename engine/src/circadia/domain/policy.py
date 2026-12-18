@@ -15,7 +15,7 @@ type Schedule = tuple[tuple[time, str], ...]
 def scheduled_at(
     local: time | datetime, fixed: Schedule, calendar: Callable[[date], Schedule] | None
 ) -> str | None:
-    """Resolve a phase or scene, carrying yesterday's last solar event across midnight."""
+    # Resolve a phase or scene, carrying yesterday's last solar event across midnight.
     schedule = fixed
     if isinstance(local, datetime):
         if calendar:
@@ -84,7 +84,7 @@ class Policy:
         return scene
 
     def next_change(self, local: datetime) -> ScheduledChange | None:
-        """The next start, today or tomorrow, that brings another scene than the current one."""
+        # The next start, today or tomorrow, that brings another scene than the current one.
         current = self.scene_at(local)
         for day in (local.date(), local.date() + timedelta(days=1)):
             for start, scene in self.schedule_on(day):

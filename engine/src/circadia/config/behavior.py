@@ -33,7 +33,7 @@ class Light(Model):
         return self
 
     def inherit(self, base: Model) -> Self:
-        """A light is one value. Mixing the parts of two lights would invent a third."""
+        # A light is one value. Mixing the parts of two lights would invent a third.
         return self
 
 

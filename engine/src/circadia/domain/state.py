@@ -10,10 +10,9 @@ from circadia.domain.controls import DaylightControl, Inputs
 from circadia.domain.lighting import Waking, ZoneState
 
 
+# A manual choice of scene that the lights have not confirmed yet.
 @dataclass(frozen=True, slots=True)
 class SceneRequest:
-    """A manual choice of scene that the lights have not confirmed yet."""
-
     scene: str
     expires_at: float
 

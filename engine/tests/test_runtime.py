@@ -29,9 +29,8 @@ ROOM = "study"
 CHAIR = "0x0000000000000002"
 
 
+# Run the service on virtual time, without a broker. The test sends the events itself.
 class Service:
-    """Run the service on virtual time, without a broker. The test sends the events itself."""
-
     def __init__(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.path = path
         self.reloads: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
@@ -66,7 +65,6 @@ class Service:
         await asyncio.wait_for(service, 14)
 
     async def reload(self, entries: Mapping[str, object]) -> tuple[str, object]:
-        """Rewrite the file and return what the service made of it."""
         write_example(self.path.parent, "circadia", entries)
         return await asyncio.wait_for(self.reloads.get(), 4)
 

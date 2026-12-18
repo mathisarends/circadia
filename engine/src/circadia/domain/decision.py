@@ -50,7 +50,7 @@ _CANCEL_WARNING_EVENTS = (
 def decide(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
-    """Return observations and an optional write. Commit light state only on success."""
+    # Return observations and an optional write. Commit light state only on success.
     if state.context.holds:
         state = _expire_holds(state, now)
     if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
@@ -82,7 +82,6 @@ def decide(
 
 
 def reason(policy: Policy, state: State, now: float) -> str:
-    """Explain the constraint controlling the room after this decision."""
     if not state.zigbee_bridge_online:
         return "bridge_offline"
     if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:

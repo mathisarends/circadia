@@ -40,7 +40,7 @@ _LIGHT_RETRY_DELAY_SECONDS = 5
 
 @contextmanager
 def correlated(identifier: str | None) -> Generator[None]:
-    """Keep the cause of a write across awaits, without sharing it with another room."""
+    # Keep the cause of a write across awaits, without sharing it with another room.
     token = correlation_id.set(identifier)
     try:
         yield
@@ -71,8 +71,9 @@ class Journal(Protocol):
         """Record an event by kind and room with any structured fields supplied."""
 
 
+# A write could not be confirmed.
 class LightUnavailable(Exception):
-    """A write could not be confirmed."""
+    pass
 
 
 class Engine:
@@ -106,7 +107,7 @@ class Engine:
     def update_policies(
         self, policies: Mapping[str, Policy], *, changed_scenes: Mapping[str, Set[str]]
     ) -> None:
-        """Use the new plan on subsequent events, with the current room state."""
+        # Use the new plan on subsequent events, with the current room state.
         for room in self.states.keys() - policies.keys():
             # A light command may still be running, so the lock outlives the room.
             del self.states[room]
@@ -121,7 +122,6 @@ class Engine:
             self._changed_scenes[room].update(scenes)
 
     async def broadcast(self, event: Event) -> None:
-        """Handle an event that concerns every room, such as a tick or a bridge outage."""
         for room in tuple(self.states):
             await self.handle(room, event)
 
@@ -263,7 +263,6 @@ class Engine:
 
 
 def _adopt(policy: Policy, previous: Policy, state: State) -> State:
-    """Carry the state of a room over to a changed plan."""
     if policy is previous:
         return state
     if (policy.lights, policy.sensors, policy.presence) != (
@@ -287,9 +286,8 @@ def _adopt(policy: Policy, previous: Policy, state: State) -> State:
     return state
 
 
+# Queue events per room, so that a slow light write only delays its own room.
 class RoomInbox:
-    """Queue events per room, so that a slow light write only delays its own room."""
-
     def __init__(self, engine: Engine, *, trace: bool = False) -> None:
         self._engine = engine
         self._trace = trace
@@ -309,7 +307,6 @@ class RoomInbox:
             self._queues[room].put_nowait((event, correlation_id.get()))
 
     def follow_rooms(self) -> None:
-        """Start a queue for every new room of the engine and stop those of removed rooms."""
         for room in self._queues.keys() - self._engine.rooms:
             # Wake the worker up, so it notices that nobody needs it anymore.
             self._queues.pop(room).put_nowait((TickEvent(), None))
@@ -319,17 +316,15 @@ class RoomInbox:
                 self._workers.create_task(self._work(room, self._queues[room]))
 
     def tick(self) -> None:
-        """Let idle rooms check their deadlines.
-
-        Behind a pending write, a tick could run before a movement that arrived after it and
-        switch off the light. Busy rooms therefore skip it and check at the next tick.
-        """
+        # Let idle rooms check their deadlines.
+        # Behind a pending write, a tick could run before a movement that arrived after it and
+        # switch off the light. Busy rooms therefore skip it and check at the next tick.
         for room, queue in self._queues.items():
             if queue.empty() and room not in self._busy:
                 queue.put_nowait((TickEvent(), None))
 
     async def run(self) -> None:
-        """Handle events until cancelled, in order within each room."""
+        # Handle events until cancelled, in order within each room.
         async with asyncio.TaskGroup() as workers:
             self._workers = workers
             for room, queue in self._queues.items():

@@ -77,7 +77,6 @@ def draft(
 
 
 def _sections(comparison: Comparison) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """The rooms, and the ID of each name in them."""
     rooms: dict[str, dict[str, Any]] = {}
     ids: dict[str, Any] = {}
     for proposal in comparison.proposals:
@@ -91,7 +90,7 @@ def _sections(comparison: Comparison) -> tuple[dict[str, dict[str, Any]], dict[s
 
 
 def _ordered(room: dict[str, Any]) -> dict[str, Any]:
-    """Put the light level first and the behavior last, whatever was proposed first."""
+    # Put the light level first and the behavior last, whatever was proposed first.
     equipment = [key for key in Equipment.__annotations__ if key in room]
     behavior = [key for key in room if key not in equipment]
     return {key: room[key] for key in (*equipment, *behavior)}

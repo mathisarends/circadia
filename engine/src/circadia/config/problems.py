@@ -41,8 +41,6 @@ class Problem:
 
 
 class ConfigError(ValueError):
-    """Everything that is wrong with the YAML file."""
-
     def __init__(self, problems: Iterable[Problem]) -> None:
         self.problems = tuple(sorted(set(problems), key=lambda item: item.line))
         super().__init__("\n".join(map(str, self.problems)))
@@ -71,7 +69,7 @@ def dotted(place: Place) -> str:
 
 
 def suggest(message: str, name: object, choices: Iterable[str]) -> str:
-    """Add the closest name, or all of them if the list stays short."""
+    # Add the closest name, or all of them if the list stays short.
     known = sorted(choices)
     if close := _closest(name, known):
         return f'{message} Did you mean "{close[0]}"?'
@@ -81,7 +79,7 @@ def suggest(message: str, name: object, choices: Iterable[str]) -> str:
 
 
 def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[Problem]]:
-    """Replace broken entries temporarily so one pass can report independent mistakes."""
+    # Replace broken entries temporarily so one pass can report independent mistakes.
     schema = model.model_json_schema()
     content = deepcopy(dict(source.data))
     problems: list[Problem] = []
@@ -212,7 +210,6 @@ def _repair(content: dict[str, object], schema: _Schema, place: Place, number: i
 
 
 def _descend(schema: _Schema, place: Iterable[str | int]) -> list[tuple[str, _Schema]]:
-    """The name and JSON Schema of each level on the way to an entry."""
     levels: list[tuple[str, _Schema]] = [("", schema)]
     for part in place:
         _, node = levels[-1]

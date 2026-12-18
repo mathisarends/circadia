@@ -55,9 +55,8 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
     print(encode({"elapsed": clock.seconds, "commands": lights.commands}))
 
 
+# Decode recorded MQTT traffic with the same decoders as the live service.
 class _TraceWorld:
-    """Decode recorded MQTT traffic with the same decoders as the live service."""
-
     def __init__(self, config: Config, clock: VirtualClock, journal: Journal) -> None:
         self._config = config
         self._clock = clock

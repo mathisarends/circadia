@@ -46,8 +46,7 @@ _WARMEST_MIRED = 1_000_000 / 2000
 
 @dataclass(frozen=True, slots=True)
 class Setting:
-    """The light of one lamp. A brightness of 0 is off."""
-
+    # A brightness of 0 is off.
     brightness: float
     kelvin: int | None = None
     color: str | None = None
@@ -64,8 +63,6 @@ type PhaseClock = Callable[[time | datetime], str | None]
 
 @dataclass(frozen=True, slots=True)
 class Room:
-    """One room that Circadia automates, with everything it inherits from the defaults."""
-
     label: str
     settings: HomeRoom
     scenes: Mapping[str, Recipe | HueScene]
@@ -86,7 +83,7 @@ class Config:
         return {name: room.policy for name, room in self.rooms.items()}
 
     def sensors_for(self, room: str) -> dict[str, Sensor]:
-        """The sensors of a room by IEEE address."""
+        # The sensors of a room by IEEE address.
         return {sensor.zigbee: sensor for sensor in self.rooms[room].settings.sensors.values()}
 
     def lights_for(self, room: str) -> tuple[UUID, ...]:
@@ -96,11 +93,11 @@ class Config:
         return {str(lamp.hue): name for name, lamp in self.rooms[room].settings.lamps.items()}
 
     def phase_clock(self) -> PhaseClock:
-        """Resolve the phase that all rooms share, whatever scenes they choose for it."""
+        # Resolve the phase that all rooms share, whatever scenes they choose for it.
         return _phase_clock(self.home)
 
     def same_as(self, other: Config) -> bool:
-        """Compare the content, not the comments or the layout."""
+        # Compare the content, not the comments or the layout.
         return self.home == other.home
 
 
@@ -109,7 +106,7 @@ def load(path: Path) -> Config:
 
 
 def read_text(path: Path) -> str:
-    """Read the file without changing its line endings, so that it can be written back."""
+    # Read the file without changing its line endings, so that it can be written back.
     if path.is_dir():
         raise ValueError(f"{path} is a folder. Use the YAML file in it.")
     if not path.is_file():
@@ -128,9 +125,8 @@ def parse(text: str, file: str = "circadia.yaml") -> Config:
     return resolver.resolve()
 
 
+# A broken entry is only reported once.
 class _Mistakes:
-    """Collect problems. A broken entry is only reported once."""
-
     def __init__(self, document: Document, problems: list[Problem]) -> None:
         self.document = document
         self.problems = problems
@@ -359,7 +355,6 @@ class _Resolver:
     def _starts(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, object]
     ) -> dict[Start, str]:
-        """Check the schedule of a room and look up when each entry starts."""
         phases = self._home.phases
         starts: dict[Start, str] = {}
         clear = True
@@ -530,12 +525,12 @@ class _Resolver:
         )
 
     def _origin(self, place: Place, *keys: str) -> Place:
-        """Where somebody wrote an entry: in the room itself or in the defaults."""
+        # Where somebody wrote an entry: in the room itself or in the defaults.
         own = (*place, *keys)
         return own if own in self._mistakes.document.lines else ("defaults", *keys)
 
     def _rule_lamps(self, where: Place, room: HomeRoom, rule: Rule) -> tuple[UUID, ...]:
-        """A scene of the room names its lamps. Any other one concerns the lamps at the spot."""
+        # A scene of the room names its lamps. Any other one concerns the lamps at the spot.
         own = room.scenes.get(rule.scene)
         if own is not None:
             return tuple(room.lamps[alias].hue for alias in own if alias in room.lamps)
@@ -560,7 +555,7 @@ def _is_faint(recipe: Recipe | HueScene) -> bool:
 
 
 def _levels(recipe: Recipe | HueScene) -> Levels | None:
-    """The white light that every lit lamp of a scene shares, if there is one."""
+    # The white light that every lit lamp of a scene shares, if there is one.
     if isinstance(recipe, HueScene):
         return None
     lit = [setting for setting in recipe.values() if setting.brightness > 0]
@@ -572,7 +567,7 @@ def _levels(recipe: Recipe | HueScene) -> Levels | None:
 
 
 def _daylight_source(room: HomeRoom) -> str | None:
-    """The sensor whose light level counts, or None to accept every sensor of the room."""
+    # The sensor whose light level counts, or None to accept every sensor of the room.
     if room.daylight_from is not None:
         return room.sensors[room.daylight_from].zigbee
     return next((sensor.zigbee for sensor in _daylight_sensors(room).values()), None)
@@ -596,7 +591,7 @@ def _setting(light: Light, *, fixed: bool) -> Setting:
 
 
 def _kelvin(warmth: float) -> int:
-    """Spread warmth evenly in mired, where equal steps look equally large."""
+    # Spread warmth evenly in mired, where equal steps look equally large.
     return round(1_000_000 / (_COLDEST_MIRED + (_WARMEST_MIRED - _COLDEST_MIRED) * warmth / 100))
 
 

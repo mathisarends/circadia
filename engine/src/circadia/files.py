@@ -27,11 +27,10 @@ class HomeFile:
         self.config = parse(saved.text, path.name)
 
     def drop_unused_ids(self) -> None:
-        """Remove the entries under ids that no room names any more."""
         self.change(dict.fromkeys(unused_ids(self._changed)))
 
     def change(self, changes: Mapping[tuple[str, ...], object]) -> None:
-        """Set entries by their place. None removes an entry."""
+        # Set entries by their place. None removes an entry.
         document = self._changed
         for place, value in changes.items():
             if value is not None:

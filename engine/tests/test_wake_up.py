@@ -45,8 +45,6 @@ REST_OF_RAMP = ApplyScene("hell", 599, only=frozenset({LAMP}))
 
 
 class Hallway:
-    """Mornings in the hallway. Every command is recorded."""
-
     def __init__(self, entries: Entries | None = None, *, hour: int = 5) -> None:
         self.clock = VirtualClock(
             datetime(2026, 12, 12, hour, tzinfo=UTC), ZoneInfo("Europe/Berlin")
@@ -63,7 +61,6 @@ class Hallway:
         await self.handle(TickEvent())
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
-        """Return the commands that this event caused."""
         if at is not None:
             self.clock.seconds = at
         before = len(self.lamps.commands)
@@ -71,7 +68,7 @@ class Hallway:
         return [command for _, command in self.lamps.commands[before:]]
 
     async def visit(self, at: int) -> list[LightCommand]:
-        """Walk through, and return what happened until the light is out again."""
+        # Walk through, and return what happened until the light is out again.
         commands = await self.handle(SensorReportEvent(DOOR, True), at)
         commands += await self.handle(TickEvent(), at + 1)
         commands += await self.handle(TickEvent(), at + 30)

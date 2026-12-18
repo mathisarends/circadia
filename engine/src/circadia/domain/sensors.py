@@ -76,7 +76,7 @@ def can_clear(policy: Policy, state: State) -> bool:
 
 
 def vacancy_delay_seconds(policy: Policy, state: State) -> float:
-    """A light chosen for a room without a visit lasts at least as long as a pause."""
+    # A light chosen for a room without a visit lasts at least as long as a pause.
     if (
         state.occupied
         or state.scene_override == "manual_off"

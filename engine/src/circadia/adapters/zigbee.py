@@ -53,14 +53,11 @@ _REPLAY_BUFFER_SIZE = 256
 _DIAGNOSTICS = ContextVar[logging.Handler | None]("zigbee_diagnostics", default=None)
 
 
+# Turn z2mify's events about the configured sensors into room events.
+# `zigbee` is the `Z2M` client, or the `Decoder` of a replay, whose events go to `handle`.
+# z2mify follows each device by IEEE address through renames, availability changes and
+# reconnects. After a reconnect the sensors count again once z2mify has `Resynced`.
 class ZigbeeSensors:
-    """Turn z2mify's events about the configured sensors into room events.
-
-    `zigbee` is the `Z2M` client, or the `Decoder` of a replay, whose events go to `handle`.
-    z2mify follows each device by IEEE address through renames, availability changes and
-    reconnects. After a reconnect the sensors count again once z2mify has `Resynced`.
-    """
-
     def __init__(
         self, config: Config, deliver: Deliver, journal: Journal, zigbee: Z2M | Decoder
     ) -> None:
@@ -74,7 +71,6 @@ class ZigbeeSensors:
         self._activity_at: dict[str, datetime] = {}
 
     def rebind(self, config: Config) -> None:
-        """Follow the sensors of another configuration from now on."""
         known = self._sensors
         self._rooms = tuple(config.rooms)
         self._sensors = _rooms_by_sensor(config)
@@ -218,8 +214,6 @@ def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Tr
 
 
 class ZigbeeLink:
-    """Keep the configured sensors connected, across broker outages and new configurations."""
-
     def __init__(
         self, config: Config, deliver: Deliver, journal: Journal, *, client_id: str = _CLIENT_ID
     ) -> None:
@@ -236,10 +230,7 @@ class ZigbeeLink:
             self._sensors.rebind(config)
 
     async def run(self, transport: Transport, tick: Callable[[], None]) -> None:
-        """Report sensor events until cancelled.
-
-        Retry the first connection with exponential backoff; z2mify handles later ones.
-        """
+        # Retry the first connection with exponential backoff; z2mify handles later ones.
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
             z2m = Z2M(client_id=self._client_id, transport=transport)
@@ -260,7 +251,7 @@ class ZigbeeLink:
 
 @contextmanager
 def payload_diagnostics(journal: Journal) -> Generator[None]:
-    """Include messages rejected before z2mify emits a device event, also in replay."""
+    # Include messages rejected before z2mify emits a device event, also in replay.
     logger = logging.getLogger("z2mify")
     handler = _RejectedPayloads(journal)
     token = _DIAGNOSTICS.set(handler)

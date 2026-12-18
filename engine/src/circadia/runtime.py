@@ -67,7 +67,7 @@ async def serve(
     *,
     path: Path | None = None,
 ) -> None:
-    """Run until cancelled. With the path of the YAML file, adopt every valid change."""
+    # Run until cancelled. With the path of the YAML file, adopt every valid change.
     clock = SystemClock(ZoneInfo(config.timezone))
     async with (
         recording(config, clock) as history,
@@ -123,7 +123,7 @@ async def _run_alongside(
     background: Iterable[Coroutine[object, object, None]],
     service: Coroutine[object, object, None],
 ) -> None:
-    """Run the background jobs until the service ends. A failure in any of them stops the rest."""
+    # Run the background jobs until the service ends. A failure in any of them stops the rest.
     async with asyncio.TaskGroup() as group:
         tasks = [group.create_task(job) for job in background]
         await service

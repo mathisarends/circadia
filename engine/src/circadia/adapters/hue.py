@@ -65,7 +65,6 @@ class HueLights:
         self._session: asyncio.Timeout | None = None
 
     def rebind(self, config: Config) -> None:
-        """Follow the lamps and scenes of another configuration from now on."""
         previous = self._config
         self._config = config
         before = dict(self._rooms_by_light)
@@ -84,7 +83,6 @@ class HueLights:
             self._session.reschedule(asyncio.get_running_loop().time())
 
     async def follow(self, report: _Report) -> None:
-        """Report external adjustments and light connectivity until cancelled."""
         await _follow_bridge(self._hue, lambda: self._watch(report))
 
     async def apply(self, room: str, command: LightCommand) -> bool | None:
@@ -114,8 +112,7 @@ class HueLights:
         return self._reachability.room_is_on(room)
 
     async def _watch(self, report: _Report) -> bool:
-        """Report changes until the stream ends. Return whether to start over after a rebind."""
-
+        # Return whether to start over after a rebind.
         def missed(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
             if isinstance(event, ManualLightChangeEvent) and event.light is not None:
                 self._expected_updates.pop(UUID(event.light), None)
@@ -225,7 +222,7 @@ class HueLights:
         return targets
 
     async def _dim(self, available: tuple[UUID, ...], command: Dim) -> None:
-        """Lower the lit lamps for a while and remember how bright they should be."""
+        # Lower the lit lamps for a while and remember how bright they should be.
         seconds = command.transition_seconds
         sent = self._clock.elapsed()
         writes = []
@@ -257,7 +254,7 @@ class HueLights:
         await _finish(writes)
 
     def _present(self, light: UUID) -> LightUpdate | None:
-        """Return the last setting of a lamp with the brightness it has reached by now."""
+        # Return the last setting of a lamp with the brightness it has reached by now.
         known = self._reachability.restore(light, 0)
         echo = self._expected_updates.get(light)
         if known is None or not known.is_on or echo is None:
@@ -326,7 +323,6 @@ class HueLights:
                 self._reachability.remember(light, expected.desired)
 
     async def _expect(self, updates: Mapping[UUID, ExpectedUpdate], write: Awaitable[None]) -> None:
-        """Recognize the feedback of a write, unless the write fails."""
         self._expected_updates.update(updates)
         try:
             await write
@@ -344,7 +340,6 @@ async def connect_hue(config: Config, clock: Clock) -> AsyncGenerator[HueLights]
 
 
 def _open_bridge() -> Hue:
-    """Connect to the bridge that HUE_BRIDGE_IP and HUE_APP_KEY name."""
     try:
         settings = HueSettings()
         # Writes share the HTTP/2 connection of the event stream, which never goes idle.
@@ -361,12 +356,10 @@ def _open_bridge() -> Hue:
 
 
 async def _follow_bridge(hue: Hue, watch: Callable[[], Awaitable[bool]]) -> None:
-    """Run `watch` for every connection of the event stream, until cancelled.
-
-    `watch` subscribes, then reads the current state and handles the events. It returns
-    whether to start over at once, or False once the stream has ended. After falling
-    behind it starts over too, and after a rejected key it waits before trying again.
-    """
+    # Run `watch` for every connection of the event stream, until cancelled.
+    # `watch` subscribes, then reads the current state and handles the events. It returns whether to
+    # start over at once, or False once the stream has ended. After falling behind it starts over
+    # too, and after a rejected key it waits before trying again.
     async with asyncio.TaskGroup() as tasks:
         observer: asyncio.Task[None] | None = None
         async for status in hue.events.watch_connection():

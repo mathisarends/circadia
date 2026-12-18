@@ -14,7 +14,7 @@ def home_schema() -> dict[str, Any]:
 
 
 def _readable(schema: dict[str, Any]) -> dict[str, Any]:
-    """Show default durations the way people write them."""
+    # Show default durations the way people write them.
     for definition in schema["$defs"].values():
         for entry in definition.get("properties", {}).values():
             if entry.get("$ref") in _DURATION_TYPES and "default" in entry:

@@ -13,12 +13,12 @@ LIGHT_RECOVERY_SECONDS = 1
 
 
 def zigbee_ready(policy: Policy, state: State) -> bool:
-    """The Zigbee bridge and all activity sensors are known online."""
+    # The Zigbee bridge and all activity sensors are known online.
     return state.zigbee_bridge_online and policy.sensors <= state.online_sensors
 
 
 def rebind(policy: Policy, state: State) -> State:
-    """Forget what came from lamps and sensors that no longer belong to the room."""
+    # Forget what came from lamps and sensors that no longer belong to the room.
     context = state.context
     sensors = policy.sensors | {policy.ambient.sensor}
     readings = {key: value for key, value in state.readings.items() if key in policy.sensors}

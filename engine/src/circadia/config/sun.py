@@ -17,7 +17,7 @@ type Start = time | str
 def schedules(
     starts: Mapping[Start, str], home: Home
 ) -> tuple[Schedule, Callable[[date], Schedule] | None]:
-    """The fixed schedule, and the one of each day if an entry follows the sun."""
+    # The fixed schedule, and the one of each day if an entry follows the sun.
     ordered = sorted((at, value) for at, value in starts.items() if isinstance(at, time))
     fixed = tuple(ordered)
     location = home.location

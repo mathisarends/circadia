@@ -49,9 +49,8 @@ class Packet:
         return Entry(self.at, room, kind, encode(fields), self.cause, self.received_ns)
 
 
+# Resolve topics on the writer thread. Never save a whole home's device inventory.
 class ZigbeeHistory:
-    """Resolve topics on the writer thread. Never save a whole home's device inventory."""
-
     def __init__(self) -> None:
         self._addresses: dict[str, str] = {}
         # The broker can deliver availability before the first list of devices.

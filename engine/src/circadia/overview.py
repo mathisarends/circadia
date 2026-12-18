@@ -9,7 +9,7 @@ from circadia.config import AdaptiveRange, Config, Context, Light, duration
 
 
 def overview(config: Config, name: str, day: date) -> dict[str, object]:
-    """Include what the room inherits, and write the schedule of one day as clock times."""
+    # Include what the room inherits, and write the schedule of one day as clock times.
     room = config.rooms[name]
     settings, policy = room.settings, room.policy
     schedule = {start.isoformat("minutes"): scene for start, scene in policy.schedule_on(day)}
@@ -87,7 +87,7 @@ def _scene(config: Config, room: str, scene: str) -> Mapping[str, object]:
 
 
 def _named(config: Config, device: BaseModel, key: str) -> dict[str, object]:
-    """A lamp or sensor as the file writes it, with its name instead of its ID."""
+    # A lamp or sensor as the file writes it, with its name instead of its ID.
     entry = device.model_dump(mode="json", exclude_none=True)
     return {**entry, key: _name(config, entry[key])}
 

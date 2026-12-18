@@ -24,17 +24,13 @@ _ONLINE = "online"
 _OFFLINE = "offline"
 
 
+# Own Circadia's broker connection, in both directions.
+# Room requests become events in the room inbox; the engine publishes room state back through
+# `publish`. While disconnected, state is dropped: every new session starts by republishing all
+# rooms. A failed publish ends the session for the same reason.
+# Zigbee2MQTT traffic arrives through z2mify on a connection of its own, so an outage here
+# leaves the sensors trusted and the lights automated.
 class MqttGateway:
-    """Own Circadia's broker connection, in both directions.
-
-    Room requests become events in the room inbox; the engine publishes room state back
-    through `publish`. While disconnected, state is dropped: every new session starts by
-    republishing all rooms. A failed publish ends the session for the same reason.
-
-    Zigbee2MQTT traffic arrives through z2mify on a connection of its own, so an outage
-    here leaves the sensors trusted and the lights automated.
-    """
-
     def __init__(
         self, config: Config, clock: Clock, log: Journal, *, history: Journal | None = None
     ) -> None:
@@ -48,7 +44,6 @@ class MqttGateway:
         self._publish_error: aiomqtt.MqttError | None = None
 
     async def rebind(self, config: Config) -> None:
-        """Serve the rooms of another configuration from now on."""
         removed = self._rooms.difference(config.rooms)
         added = config.rooms.keys() - self._rooms
         self._rooms = frozenset(config.rooms)
@@ -75,7 +70,6 @@ class MqttGateway:
         await self._retain_state(room, encode(payload))
 
     async def run(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
-        """Serve the engine until cancelled, reconnecting with exponential backoff."""
         self._engine = engine
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
@@ -168,7 +162,7 @@ class MqttGateway:
 def broker_client(
     settings: MqttSettings, *, identifier: str | None = None, will: aiomqtt.Will | None = None
 ) -> aiomqtt.Client:
-    """Connect with the configured credentials. Without an identifier the broker picks one."""
+    # Without an identifier the broker picks one.
     return aiomqtt.Client(
         settings.host,
         settings.port,
@@ -187,10 +181,8 @@ def _engine_client(settings: MqttSettings) -> aiomqtt.Client:
 async def _messages_with_idle_checks(
     client: aiomqtt.Client, *, idle_seconds: float
 ) -> AsyncGenerator[aiomqtt.Message | None]:
-    """Deliver MQTT messages, and `None` every `idle_seconds` while none arrive.
-
-    A failed publish of room state can then end the session without waiting for a request.
-    """
+    # Deliver MQTT messages, and `None` every `idle_seconds` while none arrive.
+    # A failed publish of room state can then end the session without waiting for a request.
     messages = client.messages
     # One read stays pending across idle timeouts: cancelling a read could drop a message
     # it had already taken off the queue.

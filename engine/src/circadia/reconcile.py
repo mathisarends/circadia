@@ -64,10 +64,9 @@ class Inventory(BaseModel):
     scenes: list[FoundScene] = []
 
 
+# One difference, with the entries that would settle it. None removes one.
 @dataclass(frozen=True, slots=True)
 class Proposal:
-    """One difference, with the entries that would settle it. None removes one."""
-
     key: str
     message: str
     changes: Changes
@@ -75,7 +74,7 @@ class Proposal:
 
     @property
     def ignoring(self) -> Changes:
-        """The entry that keeps this hardware out of future proposals."""
+        # The entry that keeps this hardware out of future proposals.
         if self.device is None:
             raise ValueError(f"{self.key} cannot be ignored. Your file already has it.")
         return {("ignored", self.key.replace(".", "_")): dict(self.device)}
@@ -95,7 +94,7 @@ def reconcile(
     taken_scenes: Collection[str] = (),
     choose: Choose | None = None,
 ) -> Comparison:
-    """Propose changes to the equipment of the rooms. Their behavior stays as it is."""
+    # Propose changes to the equipment of the rooms. Their behavior stays as it is.
     comparison = _Comparison(home, inventory, taken_scenes)
     return comparison.run(assignments, choose)
 
@@ -105,10 +104,9 @@ class _Owner(NamedTuple):
     alias: str
 
 
+# A room as it would look with every proposal accepted.
 @dataclass(slots=True)
 class _Target:
-    """A room as it would look with every proposal accepted."""
-
     found: FoundRoom | None
     home: HomeRoom
     is_new: bool = False
@@ -148,7 +146,7 @@ class _Comparison:
         return Comparison(tuple(_combine(self._proposals, self._targets)), tuple(self._notes))
 
     def _link_rooms(self) -> None:
-        """Find the Hue room of every room, also after Hue has replaced it."""
+        # Find the Hue room of every room, also after Hue has replaced it.
         free = {
             room.id: room for room in self._inventory.rooms if str(room.id) not in self._ignored
         }
@@ -301,7 +299,7 @@ class _Comparison:
             )
 
     def _rename_hue_room(self, name: str, found: FoundRoom) -> None:
-        """Follow a new name of the Hue room. Its scenes move along under ids."""
+        # Follow a new name of the Hue room. Its scenes move along under ids.
         old = self._names.get(str(found.id))
         if old is None or old == found.name:
             return
@@ -317,7 +315,7 @@ class _Comparison:
         self._propose(f"{name}.hue_room", message, changes)
 
     def _find_renames(self) -> None:
-        """Follow names that changed in Hue or Zigbee2MQTT. The IDs stay the same."""
+        # Follow names that changed in Hue or Zigbee2MQTT. The IDs stay the same.
         sensors = {device.ieee: device.name for device in self._inventory.devices}
         scenes = {scene.hue_scene_id: scene.name for scene in self._inventory.scenes}
         for name, room in self._home.rooms.items():
@@ -400,7 +398,7 @@ class _Comparison:
         return changes
 
     def _lamp_name(self, light: FoundLight, room: str) -> str:
-        """The name of a lamp under ids. Lamps that share a name in Hue add their room."""
+        # The name of a lamp under ids. Lamps that share a name in Hue add their room.
         pinned = self._names.get(str(light.id))
         if pinned is not None:
             return pinned
@@ -458,7 +456,7 @@ class _Comparison:
         return grouped
 
     def _match(self, sensor: FoundSensor) -> str | None:
-        """Guess the room from names such as flur/tuer or Flur Tür."""
+        # Guess the room from names such as flur/tuer or Flur Tür.
         head, separator, _ = sensor.name.partition("/")
         key = _slug(head, "")
         matches = []
@@ -471,10 +469,8 @@ class _Comparison:
     def _naming(
         self, place: tuple[str, ...], kind: str, name: str, identifier: object, *within: str
     ) -> dict[tuple[str, ...], object]:
-        """Write a name into the room, and its ID under ids unless it is there already.
-
-        circadia sync then drops the names that no room uses any more.
-        """
+        # Write a name into the room, and its ID under ids unless it is there already.
+        # circadia sync then drops the names that no room uses any more.
         changes: dict[tuple[str, ...], object] = {place: name}
         if str(self._home.ids.table(kind, *within).get(name)) != str(identifier):
             changes["ids", kind, *within, name] = str(identifier)
@@ -486,7 +482,7 @@ def _ignored_devices(home: Home) -> set[str]:
 
 
 def _twins(names: Iterable[str]) -> set[str]:
-    """Names that several devices share, so that a name alone cannot tell them apart."""
+    # Names that several devices share, so that a name alone cannot tell them apart.
     seen: set[str] = set()
     twins = set()
     for name in names:
@@ -497,7 +493,7 @@ def _twins(names: Iterable[str]) -> set[str]:
 
 
 def _combine(proposals: Iterable[Proposal], targets: Mapping[str, _Target]) -> Iterable[Proposal]:
-    """Present a new room as one proposal with everything in it."""
+    # Present a new room as one proposal with everything in it.
     rooms: dict[str, Proposal] = {}
     others = []
     for proposal in proposals:
@@ -514,7 +510,7 @@ def _combine(proposals: Iterable[Proposal], targets: Mapping[str, _Target]) -> I
 
 
 def _local_slug(value: str, room: str, fallback: str) -> str:
-    """Leave the name of the room out of the names inside it."""
+    # Leave the name of the room out of the names inside it.
     key = _slug(value, fallback)
     short = key.removeprefix(_slug(room, "") + "_")
     return short if short[:1].isalpha() else key

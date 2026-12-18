@@ -47,7 +47,6 @@ class TraceFrame(BaseModel):
 
 
 def read_trace(path: Path, text: str) -> Iterator[tuple[str, TraceFrame]]:
-    """Yield each frame with its `path:line` location, so callers can point at it in errors."""
     previous_at = 0
     for lineno, line in enumerate(text.splitlines(), 1):
         if not line.strip():

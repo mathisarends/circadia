@@ -30,8 +30,6 @@ TICK = ("", TickEvent())
 
 
 class Rooms:
-    """Collect the room events and journal records of the adapter."""
-
     def __init__(self) -> None:
         self.deliveries: list[tuple[str, Event]] = []
         self.notes: list[tuple[str, str]] = []
@@ -99,7 +97,7 @@ async def following(fake: FakeZ2M, rooms: Rooms) -> AsyncGenerator[ZigbeeLink]:
 
 @pytest.fixture
 def markers(fake: FakeZ2M, monkeypatch: pytest.MonkeyPatch) -> asyncio.Queue[bytes]:
-    """Let the test choose when the broker echoes each marker."""
+    # Let the test choose when the broker echoes each marker.
     pending: asyncio.Queue[bytes] = asyncio.Queue()
 
     def hold(topic: str, payload: bytes, *, retain: bool) -> None:

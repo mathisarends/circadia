@@ -40,6 +40,10 @@ style:
   private_modules: forbid
   reexports: all
   str_enum_values: explicit
+  # Docstrings are contracts of Protocols and abstract classes, and the help text
+  # of the YAML file: pydantic writes them into the JSON Schema for editors.
+  docstrings: interfaces
+  docstring_readers: [pydantic.BaseModel]
   navigation:
     # Their attributes are endpoints, so hue.clip.lights.get() is one call.
     namespace_types: [hueify.Hue, hueify.clip.ClipClient]
@@ -47,8 +51,8 @@ style:
     constants_exempt: true
 
 # Not enabled on purpose:
-# - layout/forbidden-comment and layout/forbidden-docstring: the comments record why the
-#   bridge and the broker behave as they do, which no name or type can say.
+# - layout/forbidden-comment: the comments record why the bridge and the broker behave
+#   as they do, which no name or type can say.
 # - tests/misplaced-test with a mirror layout: most tests drive the engine, the adapters
 #   and the configuration together and belong to a behavior, not to one module.
 # - frameworks/prefer-pydantic-model: the TypedDicts describe JSON that Circadia writes.

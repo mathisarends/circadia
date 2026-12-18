@@ -173,7 +173,7 @@ def wake_up(
 
 
 def _settled(state: State, scene: str) -> bool:
-    """The lit lamps show the scene, and no visit end, outage or retry is pending."""
+    # The lit lamps show the scene, and no visit end, outage or retry is pending.
     return (
         state.light_on is True
         and state.applied_scene == scene

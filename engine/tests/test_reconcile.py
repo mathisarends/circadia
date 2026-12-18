@@ -126,8 +126,6 @@ def path(tmp_path: Path) -> Path:
 def sync(
     path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> Inspect:
-    """Run circadia sync in a drafted home against a changed inventory."""
-
     def run(data: dict[str, Any], *args: str, answers: str = "") -> dict[str, Any]:
         saved = path.with_name("inventory.json")
         saved.write_text(json.dumps(data), encoding="utf-8")

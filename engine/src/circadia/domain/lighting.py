@@ -9,17 +9,16 @@ from circadia.domain.controls import AdaptivePlan, Levels, Source
 _MIRED = 1_000_000
 
 
+# Begin the first visit of a phase with the light of the night and brighten it slowly.
 @dataclass(frozen=True, slots=True)
 class WakeUp:
-    """Begin the first visit of a phase with the light of the night and brighten it slowly."""
-
     phase: str
     ramp_seconds: float
     # The scenes that give every lit lamp the same white light. Only they can blend.
     levels: tuple[tuple[str, Levels], ...] = ()
 
     def blend(self, night: str, scene: str, elapsed_seconds: float) -> Levels | None:
-        """The light on the way from the night's scene to the scheduled one, if it brightens."""
+        # The light on the way from the night's scene to the scheduled one, if it brightens.
         known = dict(self.levels)
         start, end = known.get(night), known.get(scene)
         if start is None or end is None or start.brightness >= end.brightness:
@@ -31,11 +30,10 @@ class WakeUp:
         return Levels(round(brightness, 1), round(_MIRED / mired))
 
 
+# How far a room is between the night and the end of its wake-up ramp.
+# The scene before the phase began, until the ramp of the first visit is over.
 @dataclass(frozen=True, slots=True)
 class Waking:
-    """How far a room is between the night and the end of its wake-up ramp."""
-
-    # The scene before the phase began, until the ramp of the first visit is over.
     night: str | None = None
     since: float | None = None
     fading: bool = False
@@ -51,7 +49,7 @@ class Waking:
         return replace(self, since=now)
 
     def levels(self, plan: WakeUp, scene: str, now: float) -> Levels | None:
-        """The light that the ramp has reached, or None once it is over."""
+        # The light that the ramp has reached, or None once it is over.
         if self.night is None or self.since is None or now - self.since >= plan.ramp_seconds:
             return None
         return plan.blend(self.night, scene, now - self.since)
@@ -70,7 +68,7 @@ class ZoneRule:
     phases: frozenset[str]
 
     def covers(self, other: ZoneRule) -> bool:
-        """Whether this rule also applies to every lamp whenever the other one does."""
+        # Whether this rule also applies to every lamp whenever the other one does.
         return (
             self.sensors == other.sensors
             and self.dwell_seconds <= other.dwell_seconds
@@ -126,7 +124,7 @@ class ZoneState:
         return replace(self, since=tuple(occupied.items()), motion_until=tuple(deadlines.items()))
 
     def select(self, plan: RoomRules, now: float, local: time | datetime) -> tuple[ZoneChoice, ...]:
-        """The first matching rule of the plan wins for each lamp."""
+        # The first matching rule of the plan wins for each lamp.
         since = dict(self.since)
         phase = plan.phase_at(local) if plan.phase_at else None
         winners = {}

@@ -57,24 +57,20 @@ for _tag, _pattern, _first in (
 
 @dataclass(frozen=True, slots=True)
 class Document:
-    """The text of a YAML file with its content and the line of each entry."""
-
     file: str
     text: str
     data: Mapping[str, object]
     lines: Mapping[Place, int]
 
     def line(self, place: Place) -> int:
-        """The line of an entry, or of the closest one that contains it."""
+        # The line of an entry, or of the closest one that contains it.
         while place not in self.lines and place:
             place = place[:-1]
         return self.lines.get(place, 1)
 
     def with_value(self, place: Place, value: object, order: Sequence[str] = ()) -> Document:
-        """Set one entry, keeping comments, quotes, line endings and all other entries.
-
-        A new entry follows the closest one that comes before it in the given order of keys.
-        """
+        # Set one entry, keeping comments, quotes, line endings and all other entries.
+        # A new entry follows the closest one that comes before it in the given order of keys.
         expected = deepcopy(dict(self.data))
         parent: dict[Any, Any] = expected
         for key in place[:-1]:
@@ -85,7 +81,6 @@ class Document:
         return self._checked(_set(self.text, place, value, order), expected, place)
 
     def without(self, place: Place) -> Document:
-        """Remove one entry."""
         expected = deepcopy(dict(self.data))
         parent: Any = expected
         for key in place[:-1]:
@@ -146,14 +141,13 @@ def read_document(file: str, text: str) -> Document:
 
 
 def render(entries: Mapping[str, object]) -> str:
-    """Write a new file."""
     return "".join(
         f"{_entry(key, value, _block_levels(key), 0, '\n')}\n" for key, value in entries.items()
     )
 
 
 def save(path: Path, original: bytes, updated: str) -> None:
-    """Replace the file at once, unless somebody changed it in the meantime."""
+    # Replace the file at once, unless somebody changed it in the meantime.
     if path.is_symlink():
         raise ValueError(f"{path} is a link. Use the real file.")
     with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
@@ -215,7 +209,7 @@ def _block_levels(key: str | int) -> int:
 
 
 def _entry(key: str, value: object, levels: int, indent: int, newline: str) -> str:
-    """One entry without its first indentation, as it follows existing text on that line."""
+    # One entry without its first indentation, as it follows existing text on that line.
     inner = newline + " " * (indent + _INDENT)
     if isinstance(value, dict) and value:
         if levels > 0 or any(isinstance(item, dict) for item in value.values()):
@@ -270,7 +264,7 @@ def _insert(
 
 
 def _predecessor(parent: yaml.MappingNode, key: str, order: Sequence[str]) -> yaml.Node | None:
-    """The entry that a new one goes behind, or None to put it first."""
+    # The entry that a new one goes behind, or None to put it first.
     if key not in order:
         return parent.value[-1][1]
     existing = {name.value: value for name, value in parent.value}
@@ -289,7 +283,7 @@ def _find(text: str, place: Place) -> yaml.MappingNode | None:
 
 
 def _end(node: yaml.Node) -> int:
-    """Where the text of a node ends. PyYAML counts the blank lines after a block as part of it."""
+    # Where the text of a node ends. PyYAML counts the blank lines after a block as part of it.
     if isinstance(node, yaml.MappingNode) and node.value and not node.flow_style:
         return _end(node.value[-1][1])
     if isinstance(node, yaml.SequenceNode) and node.value and not node.flow_style:

@@ -83,7 +83,7 @@ def _reconcile(
 
 
 def _start_missing_countdown(policy: Policy, state: State, now: float) -> State:
-    """Restart the countdown after an outage or a manual choice in an empty room."""
+    # Restart the countdown after an outage or a manual choice in an empty room.
     if state.occupied or state.light_on is None or state.context.hands_off:
         return state
     if state.vacancy_deadline is not None or state.turn_off_retry_at is not None:

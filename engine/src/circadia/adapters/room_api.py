@@ -121,7 +121,7 @@ class RequestDecoder:
 def state_payload(
     state: State, *, policy: Policy, zigbee_is_ready: bool, observed: datetime, elapsed: float
 ) -> StatePayload:
-    """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
+    # Monotonic deadlines become wall-clock timestamps for observers.
 
     def wall_time(deadline: float | None) -> str | None:
         if deadline is None:

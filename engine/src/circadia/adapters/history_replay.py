@@ -26,7 +26,7 @@ class _Message(TypedDict):
 def export_trace(
     store: EventStore, start: datetime, end: datetime, room: str | None
 ) -> Iterator[Mapping[str, object]]:
-    """Seed the decoder even when its retained inventory predates the requested range."""
+    # Seed the decoder even when its retained inventory predates the requested range.
     inventory: dict[str, list[dict[str, Any]]] = {}
     latest: dict[_Source, dict[str, Any]] = {}
     for name, kind, payload in _context(store, start, room):

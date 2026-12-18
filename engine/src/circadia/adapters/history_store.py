@@ -61,12 +61,11 @@ class RecordedEvent(TypedDict):
 
 
 class EventNotFound(ValueError):
-    """The event is outside the retained history."""
+    pass
 
 
+# One writer, independent readers. SQLite assigns event IDs.
 class EventStore:
-    """One writer, independent readers. SQLite assigns event IDs."""
-
     def __init__(self, path: Path) -> None:
         self._path = path
 
@@ -105,7 +104,7 @@ class EventStore:
             return count
 
     def replay_context(self, room: str | None) -> Iterator[ContextEntry]:
-        """Decoder setup at the retention boundary, without any earlier readings."""
+        # Decoder setup at the retention boundary, without any earlier readings.
         with self._open(readonly=True) as db:
             for row in db.execute(
                 "SELECT room, kind, payload FROM replay_context WHERE ? IS NULL OR room IN ('', ?)",

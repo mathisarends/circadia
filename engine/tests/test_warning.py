@@ -50,8 +50,6 @@ def virtual_clock(hour: int = 12) -> VirtualClock:
 
 
 class Visit:
-    """A visit to the living room. Every command is recorded."""
-
     def __init__(
         self, entries: Entries | None = None, hour: int = 12, *, warn: str | None = "15s"
     ) -> None:
@@ -72,7 +70,6 @@ class Visit:
         await self.handle(SensorReportEvent(DOOR, True))
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
-        """Return the commands that this event caused."""
         if at is not None:
             self.clock.seconds = at
         before = len(self.lamps.commands)

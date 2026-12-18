@@ -17,10 +17,9 @@ from circadia.config.problems import Place, Problem, Source, suggest
 _ADDRESS = re.compile("0x[0-9a-f]{16}")
 
 
+# The file as the models check it: with IDs, and with the lines of the names.
 @dataclass(frozen=True, slots=True)
 class Named:
-    """The file as the models check it: with IDs, and with the lines of the names."""
-
     source: Source
     data: Mapping[str, object]
 
@@ -33,7 +32,6 @@ class Named:
 
 
 def look_up(source: Source) -> tuple[Named, list[Problem]]:
-    """Find the ID of every lamp, sensor, Hue room and Hue scene that a room names."""
     lookup = _Lookup(source)
     data = deepcopy(dict(source.data))
     lookup.rooms(data)
@@ -41,7 +39,6 @@ def look_up(source: Source) -> tuple[Named, list[Problem]]:
 
 
 def unused_ids(source: Source) -> list[tuple[str, ...]]:
-    """The entries under ids that no room names any more."""
     lookup = _Lookup(source)
     lookup.rooms(deepcopy(dict(source.data)))
     places: list[tuple[str, ...]] = []
@@ -53,7 +50,7 @@ def unused_ids(source: Source) -> list[tuple[str, ...]]:
 def _unused(
     place: tuple[str, ...], entry: object, used: Collection[Place]
 ) -> list[tuple[str, ...]]:
-    """The place itself if nothing in it is used, else the unused places inside it."""
+    # The place itself if nothing in it is used, else the unused places inside it.
     if not isinstance(entry, Mapping):
         return [] if place in used else [place]
     inside = [_unused((*place, name), item, used) for name, item in entry.items()]
@@ -89,7 +86,7 @@ class _Lookup:
             self._checked = False
 
     def rooms(self, data: dict[str, Any]) -> None:
-        """Swap the names in all rooms for their IDs."""
+        # Swap the names in all rooms for their IDs.
         rooms = data.get("rooms")
         if isinstance(rooms, dict):
             for name, room in rooms.items():
@@ -156,7 +153,7 @@ def _is_id(text: str) -> bool:
 
 
 def _stand_in(kind: _Kind, name: str) -> UUID | str:
-    """A made-up ID, so that the rest of the file can still be checked."""
+    # A made-up ID, so that the rest of the file can still be checked.
     if kind is _SENSOR:
         return f"0x{sha256(name.encode()).hexdigest()[:16]}"
     return uuid5(NAMESPACE_URL, f"circadia:{kind.what}:{name}")

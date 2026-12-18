@@ -59,9 +59,8 @@ class _Observation:
     cause: str | None
 
 
+# The loop only appends immutable observations and hands off a batch at a time.
 class Recorder:
-    """The loop only appends immutable observations and hands off a batch at a time."""
-
     def __init__(self, config: Config, clock: Clock) -> None:
         self._clock = clock
         self._config = config
@@ -199,7 +198,7 @@ def _fields(item: _Observation) -> Mapping[str, object]:
 
 
 def _room_state(item: _Observation) -> Mapping[str, object]:
-    """Project the same values the live MQTT client consumes, with room-local names."""
+    # Project the same values the live MQTT client consumes, with room-local names.
     fields = item.fields
     state = fields["state"]
     spec = item.config.rooms[item.room]
