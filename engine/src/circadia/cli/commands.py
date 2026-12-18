@@ -7,10 +7,11 @@ from zoneinfo import ZoneInfo
 
 from circadia.calibration import calibrate
 from circadia.cli.event_loop import run
-from circadia.cli.hardware import init, sync
+from circadia.cli.hardware import devices, init, sync
 from circadia.cli.parser import build_parser
 from circadia.cli.report import print_calibration, print_report, records
 from circadia.config import Config, ConfigError, home_schema, load, render
+from circadia.devices import AmbiguousSensorError
 from circadia.history import History
 from circadia.overview import overview
 from circadia.preview import Visit, simulate
@@ -31,6 +32,11 @@ def main() -> None:
             parser.exit(2)
         count = len(exc.problems)
         parser.exit(2, f"{exc}\n{count} problem{'s' if count > 1 else ''} to fix.\n")
+    except AmbiguousSensorError as exc:
+        if as_json:
+            print_report({"error": str(exc), "candidates": exc.candidates}, True)
+            parser.exit(2)
+        parser.exit(2, f"circadia: {exc}\n")
     except (ValueError, OSError, KeyError) as exc:
         if as_json:
             print_report({"error": str(exc)}, True)
@@ -50,6 +56,8 @@ def _run_command(args: argparse.Namespace) -> None:
             init(args)
         case "sync":
             sync(args)
+        case "assign" | "move" | "ignore" | "doctor":
+            devices(args)
         case "calibrate":
             report = run(
                 calibrate(

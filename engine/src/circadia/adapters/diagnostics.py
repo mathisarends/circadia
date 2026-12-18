@@ -97,6 +97,7 @@ async def _hue_inventory(bridge: Hue) -> _HueInventory:
     rooms = await bridge.clip.rooms.list()
     if lights.errors or scenes.errors or rooms.errors:
         raise ValueError("Incomplete Hue inventory. Check the bridge and application key.")
+    availability = await _availability(bridge)
     members: list[dict[str, Any]] = []
     for room in rooms.data:
         children = {child.rid for child in room.children}
@@ -112,6 +113,7 @@ async def _hue_inventory(bridge: Hue) -> _HueInventory:
             {
                 "name": light.name,
                 "id": str(light.id),
+                "available": availability.get(str(light.owner.rid)),
                 "dimmable": light.dimming is not None,
                 "temperature": light.color_temperature is not None,
             }
@@ -128,4 +130,18 @@ async def _hue_inventory(bridge: Hue) -> _HueInventory:
             }
             for scene in scenes.data
         ],
+    }
+
+
+async def _availability(bridge: Hue) -> dict[str, bool]:
+    try:
+        links = await bridge.clip.zigbee_connectivity.list()
+        links.raise_for_errors()
+    except (HueifyError, httpx2.HTTPError, ValueError, OSError):
+        return {}
+    return {
+        str(link.owner.rid): link.status == "connected"
+        for link in links.data
+        if link.owner is not None
+        and link.status in ("connected", "connectivity_issue", "disconnected")
     }

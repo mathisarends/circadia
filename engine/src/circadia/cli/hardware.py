@@ -6,10 +6,13 @@ from dataclasses import replace
 from typing import NamedTuple
 
 from circadia.cli.event_loop import run
+from circadia.cli.report import print_report, records
 from circadia.config import Location
+from circadia.devices import assignment
+from circadia.doctor import diagnose
 from circadia.files import HomeFile
 from circadia.onboarding import draft
-from circadia.reconcile import Comparison, Inventory, Proposal, reconcile
+from circadia.reconcile import Comparison, Inventory, Proposal, SensorInventory, reconcile
 from circadia.runtime import discover
 
 
@@ -18,7 +21,34 @@ class _Answers(NamedTuple):
     ignored: list[str]
 
 
+def devices(args: argparse.Namespace) -> None:
+    file = HomeFile(args.config)
+    if args.command == "doctor":
+        inventory = Inventory.model_validate(_inventory(args))
+        print_report(diagnose(file.config, inventory), args.json)
+        return
+    room = getattr(args, "room", None)
+    sensors = SensorInventory.model_validate(_inventory(args, include_hue=False))
+    plan = assignment(file.config.home, sensors, args.command, args.sensor, room)
+    if plan.changes:
+        file.change(plan.changes)
+        if not args.dry_run:
+            file.save()
+    report = {
+        "action": args.command,
+        "ieee": plan.ieee,
+        "previous": plan.previous,
+        "room": room,
+        "changed": bool(plan.changes),
+        "saved": bool(plan.changes) and not args.dry_run,
+        "hints": records(file.config.hints),
+    }
+    print_report(report, args.json)
+
+
 def init(args: argparse.Namespace) -> None:
+    if args.dry_run:
+        args.output = None
     if args.output and args.output.exists():
         raise ValueError(f"{args.output} already exists. Use circadia sync or another --output.")
     inventory = _inventory(args)
@@ -29,6 +59,7 @@ def init(args: argparse.Namespace) -> None:
         inventory,
         args.timezone,
         args.assign,
+        compact=True,
         location=location,
         choose=_choose_room if args.interactive else None,
     )
@@ -77,7 +108,8 @@ def sync(args: argparse.Namespace) -> None:
     known_hints = {(hint.place, hint.message) for hint in file.config.hints}
     file.change(changes)
     file.drop_unused_ids()
-    file.save()
+    if not args.dry_run and changes:
+        file.save()
     consequences = [
         f"{hint.path}: {hint.message}"
         for hint in file.config.hints
@@ -87,10 +119,10 @@ def sync(args: argparse.Namespace) -> None:
     _print_sync(args, comparison, settled={*accepted, *ignored})
 
 
-def _inventory(args: argparse.Namespace) -> object:
+def _inventory(args: argparse.Namespace, *, include_hue: bool = True) -> object:
     if args.inventory:
         return json.loads(args.inventory.read_text(encoding="utf-8-sig"))
-    return run(discover(include_hue=True))
+    return run(discover(include_hue=include_hue))
 
 
 def _choose_room(label: str, rooms: tuple[str, ...], default: str | None) -> str | None:
@@ -125,10 +157,12 @@ def _review(proposals: Iterable[Proposal]) -> _Answers:
 
 
 def _print_sync(args: argparse.Namespace, comparison: Comparison, *, settled: set[str]) -> None:
+    if args.dry_run:
+        settled = set()
     open_ones = [item for item in comparison.proposals if item.key not in settled]
     if args.json:
-        records = [{"key": item.key, "message": item.message} for item in open_ones]
-        report = {"saved": sorted(settled), "proposals": records, "notes": comparison.notes}
+        proposals = [{"key": item.key, "message": item.message} for item in open_ones]
+        report = {"saved": sorted(settled), "proposals": proposals, "notes": comparison.notes}
         print(json.dumps(report, ensure_ascii=False))
         return
     for item in open_ones:

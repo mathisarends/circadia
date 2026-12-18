@@ -342,6 +342,11 @@ def test_hue_inventory_to_plan_and_live_calibration(
             "metadata": {"name": "Flur", "archetype": "hallway"},
             "children": [owner],
         },
+        "zigbee_connectivity": {
+            "id": "00000000-0000-4000-8000-000000000014",
+            "owner": owner,
+            "status": "connected",
+        },
         "light": {
             "id": light,
             "owner": owner,
@@ -375,7 +380,17 @@ def test_hue_inventory_to_plan_and_live_calibration(
             data = [{"friendly_name": "Flur/PIR", "ieee_address": address, **PIR_DEFINITION}]
             await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
             await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
-            drafted = draft(await discover(include_hue=True), "UTC", [])
+            observed = await discover(include_hue=True)
+            assert observed["lights"] == [
+                {
+                    "id": light,
+                    "name": "Decke",
+                    "available": True,
+                    "dimmable": True,
+                    "temperature": False,
+                }
+            ]
+            drafted = draft(observed, "UTC", [], compact=True)
             await asyncio.to_thread(path.write_text, drafted.text, encoding="utf-8")
             config = load(path)
             assert tuple(map(str, config.lights_for("flur"))) == (light,)

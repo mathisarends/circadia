@@ -19,6 +19,11 @@ class FoundSensor(BaseModel):
     name: str
     ieee: Address
     capabilities: tuple[str, ...]
+    available: bool | None = None
+
+    def alias(self, room: str, taken: Iterable[str]) -> str:
+        local = self.name.partition("/")[2] or self.name
+        return _unique(_slug_without_room(local, room, "sensor"), taken)
 
     @property
     def detects(self) -> str | None:
@@ -42,6 +47,7 @@ class FoundRoom(BaseModel):
 class FoundLight(BaseModel):
     name: str
     id: UUID
+    available: bool | None = None
     dimmable: bool = True
     temperature: bool = True
 
@@ -53,12 +59,15 @@ class FoundScene(BaseModel):
     lights: tuple[UUID, ...]
 
 
-class Inventory(BaseModel):
+class SensorInventory(BaseModel):
+    devices: list[FoundSensor]
+
+
+class Inventory(SensorInventory):
     """The output of circadia discover --hue."""
 
     rooms: list[FoundRoom]
     lights: list[FoundLight]
-    devices: list[FoundSensor]
     scenes: list[FoundScene] = []
 
 
@@ -258,8 +267,7 @@ class _Comparison:
         label = target.found.name if target.found is not None else home.name or name
         added: dict[str, FoundSensor] = {}
         for sensor in sensors:
-            local = sensor.name.partition("/")[2] or sensor.name
-            alias = _unique(_slug_without_room(local, label, "sensor"), target.sensors)
+            alias = sensor.alias(label, target.sensors)
             target.sensors.add(alias)
             added[alias] = sensor
             place = ("rooms", name, "sensors", alias)
@@ -424,7 +432,16 @@ class _Comparison:
     ) -> dict[str, list[FoundSensor]]:
         wanted: dict[str, str] = {}
         for item in assignments:
-            address, _, room = item.partition("=")
+            address, _, room = item.rpartition("=")
+            matches = [
+                device.ieee
+                for device in self._inventory.devices
+                if address in (device.ieee, device.name)
+            ]
+            if len(matches) > 1:
+                raise ValueError(f"Ambiguous {address}. Choose from {', '.join(matches)}.")
+            if matches:
+                address = matches[0]
             if room not in self._targets or address in wanted:
                 names = ", ".join(self._targets)
                 raise ValueError(f"Expected unique IEEE=ROOM. Available rooms: {names}")
