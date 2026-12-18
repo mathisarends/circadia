@@ -1,10 +1,14 @@
 from dataclasses import replace
 from datetime import datetime, time
 
-from .availability import update_light_availability, update_zigbee_availability, zigbee_ready
-from .commands import ApplyScene, TurnOff, Undim
-from .controls import Inputs
-from .events import (
+from circadia.domain.availability import (
+    update_light_availability,
+    update_zigbee_availability,
+    zigbee_ready,
+)
+from circadia.domain.commands import ApplyScene, TurnOff, Undim
+from circadia.domain.controls import Inputs
+from circadia.domain.events import (
     ContextEvent,
     Event,
     LightAvailabilityEvent,
@@ -19,13 +23,19 @@ from .events import (
     TickEvent,
     ZigbeeBridgeAvailabilityEvent,
 )
-from .lighting import ZoneState
-from .manual import adjust_light, manual_change, request_scene, resume
-from .policy import HANDS_OFF, Policy
-from .scenes import active_scene, adapt_to_daylight, observe_zones, wake_up, zone_command
-from .sensors import needs_light, sensor_report
-from .state import Decision, State
-from .timers import tick
+from circadia.domain.lighting import ZoneState
+from circadia.domain.manual import adjust_light, manual_change, request_scene, resume
+from circadia.domain.policy import HANDS_OFF, Policy
+from circadia.domain.scenes import (
+    active_scene,
+    adapt_to_daylight,
+    observe_zones,
+    wake_up,
+    zone_command,
+)
+from circadia.domain.sensors import needs_light, sensor_report
+from circadia.domain.state import Decision, State
+from circadia.domain.timers import tick
 
 _CANCEL_WARNING_EVENTS = (
     ManualLightChangeEvent,
@@ -40,7 +50,6 @@ _CANCEL_WARNING_EVENTS = (
 def decide(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
-    """Return observations and an optional write. Commit light state only on success."""
     if state.context.holds:
         state = _expire_holds(state, now)
     if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
@@ -72,7 +81,6 @@ def decide(
 
 
 def reason(policy: Policy, state: State, now: float) -> str:
-    """Explain the constraint controlling the room after this decision."""
     if not state.zigbee_bridge_online:
         return "bridge_offline"
     if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:
@@ -162,8 +170,8 @@ def _select_mode(policy: Policy, state: State, event: Event, now: float) -> Stat
     if isinstance(event, ModeEvent):
         return state.with_context(mode=event.mode, inputs=Inputs())
     inputs = state.context.inputs
-    if state.context.mode and not inputs.winner:
-        # An explicit mode remains in control until cleared.
+    explicit_mode = state.context.mode and not inputs.winner
+    if explicit_mode:
         return state
     signal = event if isinstance(event, ContextEvent) else None
     if not signal and not inputs.leases:

@@ -1,1 +1,0 @@
-"""Device and transport adapters."""

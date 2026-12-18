@@ -1,8 +1,4 @@
-"""Read YAML with line numbers, and change single entries without touching the rest.
-
-Only null, true, false and decimal numbers are special. Times, `off` and addresses stay text,
-so `18:30` and `06:30` need no quotes. Aliases are not supported.
-"""
+from __future__ import annotations
 
 import json
 import os
@@ -21,16 +17,20 @@ from yaml.composer import ComposerError
 from circadia.config.problems import ConfigError, Place, Problem
 
 _INDENT = 2
-# So deep do entries get lines of their own. A lamp, a sensor or a light fits on a single line.
-_BLOCK_LEVELS = {"rooms": 3, "defaults": 2, "ids": 3}
+_BLOCK_LEVELS_BY_SECTION = {"rooms": 3, "defaults": 2, "ids": 3}
 _PLAIN = re.compile(r"[^\W\d_][\w ()/.-]*(?<! )")
 _PLAIN_NUMBERLIKE = re.compile(
     r"\d[\d.]*(ms|s|m|h)|\d\d:\d\d|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 )
+_NON_TEXT_SCALARS = (
+    ("null", "~|null|", ["~", "n", ""]),
+    ("bool", "true|false", ["t", "f"]),
+    ("int", "-?(0|[1-9][0-9]*)", list("-0123456789")),
+    ("float", r"-?(0|[1-9][0-9]*)\.[0-9]+", list("-0123456789")),
+)
 
 
-# SafeLoader supplies PyYAML's safe constructors through its inherited mixins.
-class _Loader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
+class _TextByDefaultLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors # PyYAML builds loaders from mixins
     yaml_implicit_resolvers: dict[str, list[tuple[str, re.Pattern[str]]]] = {}
 
     def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
@@ -42,37 +42,25 @@ class _Loader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
         return super().compose_node(parent, index)
 
 
-for _tag, _pattern, _first in (
-    ("null", "~|null|", ["~", "n", ""]),
-    ("bool", "true|false", ["t", "f"]),
-    ("int", "-?(0|[1-9][0-9]*)", list("-0123456789")),
-    ("float", r"-?(0|[1-9][0-9]*)\.[0-9]+", list("-0123456789")),
-):
-    _Loader.add_implicit_resolver(
-        f"tag:yaml.org,2002:{_tag}", re.compile(f"^({_pattern})$"), _first
+for _tag, _pattern, _first_characters in _NON_TEXT_SCALARS:
+    _TextByDefaultLoader.add_implicit_resolver(
+        f"tag:yaml.org,2002:{_tag}", re.compile(f"^({_pattern})$"), _first_characters
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Document:
-    """The text of a YAML file with its content and the line of each entry."""
-
     file: str
     text: str
     data: Mapping[str, object]
     lines: Mapping[Place, int]
 
     def line(self, place: Place) -> int:
-        """The line of an entry, or of the closest one that contains it."""
         while place not in self.lines and place:
             place = place[:-1]
         return self.lines.get(place, 1)
 
-    def with_value(self, place: Place, value: object, order: Sequence[str] = ()) -> "Document":
-        """Set one entry, keeping comments, quotes, line endings and all other entries.
-
-        A new entry follows the closest one that comes before it in the given order of keys.
-        """
+    def with_value(self, place: Place, value: object, key_order: Sequence[str] = ()) -> Document:
         expected = deepcopy(dict(self.data))
         parent: dict[Any, Any] = expected
         for key in place[:-1]:
@@ -80,10 +68,9 @@ class Document:
                 parent[key] = {}
             parent = parent[key]
         parent[place[-1]] = value
-        return self._checked(_set(self.text, place, value, order), expected, place)
+        return self._checked(_set(self.text, place, value, key_order), expected, place)
 
-    def without(self, place: Place) -> "Document":
-        """Remove one entry."""
+    def without(self, place: Place) -> Document:
         expected = deepcopy(dict(self.data))
         parent: Any = expected
         for key in place[:-1]:
@@ -91,7 +78,7 @@ class Document:
         del parent[place[-1]]
         return self._checked(_remove(self.text, place), expected, place)
 
-    def _checked(self, text: str, expected: object, place: Place) -> "Document":
+    def _checked(self, text: str, expected: object, place: Place) -> Document:
         updated = read_document(self.file, text)
         if updated.data != expected:
             where = ".".join(map(str, place))
@@ -106,7 +93,7 @@ def read_document(file: str, text: str) -> Document:
     def complain(node: yaml.Node, place: Place, message: str) -> None:
         problems.append(Problem(file, node.start_mark.line + 1, place, message))
 
-    def walk(loader: _Loader, node: yaml.Node, place: Place) -> object:
+    def walk(loader: _TextByDefaultLoader, node: yaml.Node, place: Place) -> object:
         lines.setdefault(place, node.start_mark.line + 1)
         if isinstance(node, yaml.SequenceNode):
             return [walk(loader, item, (*place, i)) for i, item in enumerate(node.value)]
@@ -127,7 +114,7 @@ def read_document(file: str, text: str) -> Document:
 
     data = None
     try:
-        loader = _Loader(text)
+        loader = _TextByDefaultLoader(text)
         root = loader.get_single_node()
         data = walk(loader, root, ()) if root is not None else {}
     except yaml.MarkedYAMLError as exc:
@@ -144,14 +131,12 @@ def read_document(file: str, text: str) -> Document:
 
 
 def render(entries: Mapping[str, object]) -> str:
-    """Write a new file."""
     return "".join(
         f"{_entry(key, value, _block_levels(key), 0, '\n')}\n" for key, value in entries.items()
     )
 
 
 def save(path: Path, original: bytes, updated: str) -> None:
-    """Replace the file at once, unless somebody changed it in the meantime."""
     if path.is_symlink():
         raise ValueError(f"{path} is a link. Use the real file.")
     with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
@@ -166,17 +151,56 @@ def save(path: Path, original: bytes, updated: str) -> None:
         temp.unlink(missing_ok=True)
 
 
-def _block_levels(key: str | int) -> int:
-    return _BLOCK_LEVELS.get(str(key), 1)
+def _remove(text: str, place: Place) -> str:
+    parent = _find(text, place[:-1])
+    if parent is None:
+        raise ValueError(f"Cannot find {'.'.join(map(str, place))}")
+    position = next(i for i, (key, _) in enumerate(parent.value) if key.value == place[-1])
+    key, value = parent.value[position]
+    if len(parent.value) == 1:
+        if len(place) == 1:
+            return ""
+        return _set(text, place[:-1], {})
+    if parent.flow_style:
+        if position + 1 < len(parent.value):
+            following = parent.value[position + 1][0]
+            return text[: key.start_mark.index] + text[following.start_mark.index :]
+        return text[: _content_end(parent.value[position - 1][1])] + text[_content_end(value) :]
+    start = text.rfind("\n", 0, key.start_mark.index) + 1
+    end = text.find("\n", _content_end(value))
+    return text[:start] + (text[end + 1 :] if end >= 0 else "")
 
 
-def _entry(key: str, value: object, levels: int, indent: int, newline: str) -> str:
-    """One entry without its first indentation, as it follows existing text on that line."""
-    inner = newline + " " * (indent + _INDENT)
+def _set(text: str, place: Place, value: object, key_order: Sequence[str] = ()) -> str:
+    newline = "\r\n" if "\r\n" in text else "\n"
+    parent = _find(text, place[:-1])
+    key = str(place[-1])
+    if parent is None or not parent.value:
+        if len(place) > 1:
+            return _set(text, place[:-1], {key: value}, key_order)
+        separator = newline if text and not text.endswith(newline) else ""
+        return f"{text}{separator}{_entry(key, value, _block_levels(key), 0, newline)}{newline}"
+    key_column = parent.value[0][0].start_mark.column
+    entry = f"{_scalar(key)}: {_inline(value)}"
+    if not parent.flow_style:
+        entry = _entry(key, value, _block_levels(place[0]) + 1 - len(place), key_column, newline)
+    for written_key, old_value in parent.value:
+        if written_key.value == key:
+            new_value = entry.removeprefix(_scalar(key))
+            return text[: written_key.end_mark.index] + new_value + text[_content_end(old_value) :]
+    return _insert(text, parent, entry, _predecessor(parent, key, key_order), newline)
+
+
+def _block_levels(section: str | int) -> int:
+    return _BLOCK_LEVELS_BY_SECTION.get(str(section), 1)
+
+
+def _entry(key: str, value: object, levels: int, key_column: int, newline: str) -> str:
+    inner = newline + " " * (key_column + _INDENT)
     if isinstance(value, dict) and value:
         if levels > 0 or any(isinstance(item, dict) for item in value.values()):
             entries = [
-                _entry(name, item, levels - 1, indent + _INDENT, newline)
+                _entry(name, item, levels - 1, key_column + _INDENT, newline)
                 for name, item in value.items()
             ]
             return f"{_scalar(key)}:{inner}{inner.join(entries)}"
@@ -194,41 +218,20 @@ def _inline(value: object) -> str:
 
 
 def _scalar(value: object) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    if isinstance(value, (int, float)):
-        return str(value)
+    match value:
+        case None:
+            return "null"
+        case bool():
+            return str(value).lower()
+        case float() if value.is_integer():
+            return str(int(value))
+        case int() | float():
+            return str(value)
     text = str(value)
     plain = _PLAIN.fullmatch(text) or _PLAIN_NUMBERLIKE.fullmatch(text)
     if plain and text not in ("null", "true", "false"):
         return text
     return json.dumps(text, ensure_ascii=False)
-
-
-def _set(text: str, place: Place, value: object, order: Sequence[str] = ()) -> str:
-    newline = "\r\n" if "\r\n" in text else "\n"
-    parent = _find(text, place[:-1])
-    key = str(place[-1])
-    if parent is None or not parent.value:
-        if len(place) > 1:
-            # There is no entry yet to take the layout from, so write the parent as a whole.
-            return _set(text, place[:-1], {key: value}, order)
-        separator = newline if text and not text.endswith(newline) else ""
-        return f"{text}{separator}{_entry(key, value, _block_levels(key), 0, newline)}{newline}"
-    indent = parent.value[0][0].start_mark.column
-    entry = f"{_scalar(key)}: {_inline(value)}"
-    if not parent.flow_style:
-        entry = _entry(key, value, _block_levels(place[0]) + 1 - len(place), indent, newline)
-    for existing, old in parent.value:
-        if existing.value == key:
-            # Keep the key as it is, for example in quotes.
-            start = existing.end_mark.index
-            return text[:start] + entry.removeprefix(_scalar(key)) + text[_end(old) :]
-    return _insert(text, parent, entry, _predecessor(parent, key, order), newline)
 
 
 def _insert(
@@ -238,7 +241,7 @@ def _insert(
     if previous is None:
         separator = ", " if parent.flow_style else newline + " " * first.column
         return f"{text[: first.index]}{entry}{separator}{text[first.index :]}"
-    last = _end(previous)
+    last = _content_end(previous)
     if parent.flow_style:
         return f"{text[:last]}, {entry}{text[last:]}"
     end = text.find(newline, last)
@@ -246,37 +249,16 @@ def _insert(
     return f"{text[:at]}{newline}{' ' * first.column}{entry}{text[at:]}"
 
 
-def _predecessor(parent: yaml.MappingNode, key: str, order: Sequence[str]) -> yaml.Node | None:
-    """The entry that a new one goes behind, or None to put it first."""
-    if key not in order:
+def _predecessor(parent: yaml.MappingNode, key: str, key_order: Sequence[str]) -> yaml.Node | None:
+    if key not in key_order:
         return parent.value[-1][1]
     existing = {name.value: value for name, value in parent.value}
-    earlier = reversed(order[: order.index(key)])
+    earlier = reversed(key_order[: key_order.index(key)])
     return next((existing[name] for name in earlier if name in existing), None)
 
 
-def _remove(text: str, place: Place) -> str:
-    parent = _find(text, place[:-1])
-    if parent is None:
-        raise ValueError(f"Cannot find {'.'.join(map(str, place))}")
-    position = next(i for i, (key, _) in enumerate(parent.value) if key.value == place[-1])
-    key, value = parent.value[position]
-    if len(parent.value) == 1:
-        if len(place) == 1:
-            return ""
-        return _set(text, place[:-1], {})
-    if parent.flow_style:
-        if position + 1 < len(parent.value):
-            following = parent.value[position + 1][0]
-            return text[: key.start_mark.index] + text[following.start_mark.index :]
-        return text[: _end(parent.value[position - 1][1])] + text[_end(value) :]
-    start = text.rfind("\n", 0, key.start_mark.index) + 1
-    end = text.find("\n", _end(value))
-    return text[:start] + (text[end + 1 :] if end >= 0 else "")
-
-
 def _find(text: str, place: Place) -> yaml.MappingNode | None:
-    loader = _Loader(text)
+    loader = _TextByDefaultLoader(text)
     node = loader.get_single_node()
     for key in place:
         if not isinstance(node, yaml.MappingNode):
@@ -285,10 +267,9 @@ def _find(text: str, place: Place) -> yaml.MappingNode | None:
     return node if isinstance(node, yaml.MappingNode) else None
 
 
-def _end(node: yaml.Node) -> int:
-    """Where the text of a node ends. PyYAML counts the blank lines after a block as part of it."""
+def _content_end(node: yaml.Node) -> int:
     if isinstance(node, yaml.MappingNode) and node.value and not node.flow_style:
-        return _end(node.value[-1][1])
+        return _content_end(node.value[-1][1])
     if isinstance(node, yaml.SequenceNode) and node.value and not node.flow_style:
-        return _end(node.value[-1])
+        return _content_end(node.value[-1])
     return node.end_mark.index

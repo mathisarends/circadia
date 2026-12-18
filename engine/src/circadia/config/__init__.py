@@ -1,11 +1,9 @@
-"""The YAML file of a home, checked and turned into one policy per room."""
-
-from .behavior import AdaptiveRange, Context, Light
-from .documents import Document, read_document, render, save
-from .home import Equipment, Home, HomeRoom, Ids, Ignored, Lamp, Location, Sensor
-from .names import unused_ids
-from .problems import ConfigError, Problem
-from .resolve import (
+from circadia.config.behavior import AdaptiveRange, Context, Light
+from circadia.config.documents import Document, read_document, render, save
+from circadia.config.home import Equipment, Home, HomeRoom, Ids, Ignored, Lamp, Location, Sensor
+from circadia.config.names import unused_ids
+from circadia.config.problems import ConfigError, Problem
+from circadia.config.resolve import (
     Config,
     HueScene,
     Recipe,
@@ -15,9 +13,9 @@ from .resolve import (
     parse,
     read_text,
 )
-from .schema import home_schema
-from .settings import HueSettings, MqttSettings
-from .types import Address, duration
+from circadia.config.schema import home_schema
+from circadia.config.settings import HueSettings, MqttSettings
+from circadia.config.types import Address, duration
 
 __all__ = [
     "AdaptiveRange",

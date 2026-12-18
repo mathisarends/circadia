@@ -36,12 +36,11 @@ DOOR = "0x0000000000000001"
 FLOOR = "00000000-0000-4000-8000-000000000001"
 TV = "00000000-0000-4000-8000-000000000002"
 CEILING = "00000000-0000-4000-8000-000000000003"
-# The living room with nothing but its motion detector, which nobody notices sitting still.
-# Lights-out is due after 300 seconds.
-MOTION_ONLY: Entries = {
+WITHOUT_PRESENCE_SENSORS: Entries = {
     f"rooms/{ROOM}/sensors/sofa": None,
     f"rooms/{ROOM}/sensors/esstisch": None,
 }
+LIGHTS_OUT = 300
 WARNING = Dim(0.4, 3)
 
 
@@ -50,14 +49,12 @@ def virtual_clock(hour: int = 12) -> VirtualClock:
 
 
 class Visit:
-    """A visit to the living room. Every command is recorded."""
-
     def __init__(
         self, entries: Entries | None = None, hour: int = 12, *, warn: str | None = "15s"
     ) -> None:
         self.clock = virtual_clock(hour)
         self.lamps = RecordingLights()
-        room = {**MOTION_ONLY, **(entries or {})}
+        room = {**WITHOUT_PRESENCE_SENSORS, **(entries or {})}
         if warn is not None:
             room[f"rooms/{ROOM}/transitions/warn"] = warn
         self.config = example("ambient", room)
@@ -72,7 +69,6 @@ class Visit:
         await self.handle(SensorReportEvent(DOOR, True))
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
-        """Return the commands that this event caused."""
         if at is not None:
             self.clock.seconds = at
         before = len(self.lamps.commands)
@@ -88,7 +84,7 @@ class Visit:
 async def warned(entries: Entries | None = None, hour: int = 12) -> Visit:
     visit = Visit(entries, hour)
     await visit.begin()
-    assert await visit.handle(TickEvent(), 300) == [WARNING]
+    assert await visit.handle(TickEvent(), LIGHTS_OUT) == [WARNING]
     return visit
 
 
@@ -106,7 +102,7 @@ async def test_motion_returns_the_light_and_keeps_an_adjusted_lamp() -> None:
     visit = Visit()
     await visit.begin()
     await visit.handle(ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})), 100)
-    assert await visit.handle(TickEvent(), 300) == [WARNING]
+    assert await visit.handle(TickEvent(), LIGHTS_OUT) == [WARNING]
     assert await visit.handle(SensorReportEvent(DOOR, True), 310) == [Undim(0.5)]
     assert [hold.light for hold in visit.engine.states[ROOM].context.holds] == [FLOOR]
     assert visit.reason == "manual_lights"
@@ -139,18 +135,18 @@ async def test_a_mode_brightens_lamps_that_keep_a_manual_setting() -> None:
     visit = Visit()
     await visit.begin()
     await visit.handle(ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})), 100)
-    await visit.handle(TickEvent(), 300)
+    await visit.handle(TickEvent(), LIGHTS_OUT)
     floor = frozenset({FLOOR})
     expected = ApplyScene("kino", 0.2, protected=floor, restore=floor)
     assert await visit.handle(ModeEvent("movie"), 305) == [expected]
 
 
 async def test_a_phase_waits_until_somebody_is_back() -> None:
-    # The visit starts at 13:00, and the warning at the same moment as the next scene.
-    visit = Visit({f"rooms/{ROOM}/schedule": {"13:05": "warm"}})
+    warm_at_lights_out = {f"rooms/{ROOM}/schedule": {"13:05": "warm"}}
+    visit = Visit(warm_at_lights_out)
     await visit.begin()
     assert await visit.handle(TickEvent(), 299) == []
-    assert await visit.handle(TickEvent(), 300) == [WARNING]
+    assert await visit.handle(TickEvent(), LIGHTS_OUT) == [WARNING]
     assert await visit.handle(TickEvent(), 301) == []
     assert await visit.handle(SensorReportEvent(DOOR, True), 302) == [Undim(0.5)]
     assert await visit.handle(TickEvent(), 303) == [ApplyScene("warm", 900)]
@@ -167,7 +163,7 @@ async def test_a_failed_warning_is_skipped() -> None:
     visit = Visit()
     await visit.begin()
     visit.lamps.available = False
-    assert await visit.handle(TickEvent(), 300) == []
+    assert await visit.handle(TickEvent(), LIGHTS_OUT) == []
     visit.lamps.available = True
     assert await visit.handle(TickEvent(), 315) == [TurnOff(8)]
 
@@ -176,7 +172,7 @@ async def test_a_return_is_retried_until_the_lamps_answer() -> None:
     visit = Visit()
     await visit.begin()
     await visit.handle(ManualLightChangeEvent(True, None, frozenset({"brightness"})), 100)
-    await visit.handle(TickEvent(), 300)
+    await visit.handle(TickEvent(), LIGHTS_OUT)
     visit.lamps.available = False
     assert await visit.handle(SensorReportEvent(DOOR, True), 305) == []
     visit.lamps.available = True
@@ -188,13 +184,13 @@ async def test_a_return_is_retried_until_the_lamps_answer() -> None:
 async def test_a_faint_scene_only_fades_out() -> None:
     visit = Visit(hour=23)
     await visit.begin()
-    assert await visit.handle(TickEvent(), 300) == [TurnOff(8)]
+    assert await visit.handle(TickEvent(), LIGHTS_OUT) == [TurnOff(8)]
 
 
 async def test_without_warn_the_lamps_fade_out_at_once() -> None:
     visit = Visit(warn=None)
     await visit.begin()
-    assert await visit.handle(TickEvent(), 300) == [TurnOff(8)]
+    assert await visit.handle(TickEvent(), LIGHTS_OUT) == [TurnOff(8)]
 
 
 @pytest.mark.parametrize(
@@ -216,7 +212,6 @@ async def test_hue_dims_lit_lamps_by_share_and_returns_their_brightness() -> Non
     bridge = FakeBridge()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
     async with bridge.follow(config, clock, lambda _room, event: reports.append(event)) as lights:
-        # Floor lamp at 35%, TV light at 20%, ceiling off.
         await lights.apply(ROOM, ApplyScene("abendrot"))
         clock.seconds = 100
         bridge.report("light", FLOOR, dimming={"brightness": 50})
@@ -229,8 +224,8 @@ async def test_hue_dims_lit_lamps_by_share_and_returns_their_brightness() -> Non
             (FLOOR, {"dimming": {"brightness": 20}, "dynamics": slow}),
             (TV, {"dimming": {"brightness": 8}, "dynamics": slow}),
         ]
-        # The bridge may confirm the dimmed light late and more than once.
-        for clock.seconds in (103, 112):
+        late_confirmations = (103, 112)
+        for clock.seconds in late_confirmations:
             bridge.report("light", FLOOR, on={"on": True}, dimming={"brightness": 20.2})
             bridge.report("light", TV, dimming={"brightness": 7.9})
             await bridge.settle()
@@ -301,17 +296,17 @@ async def test_hue_never_brightens_a_lamp_in_the_middle_of_a_slow_fade() -> None
     async with bridge.follow(config, clock, lambda _room, event: reports.append(event)) as lights:
         await lights.apply(ROOM, ApplyScene("orientierung"))
         clock.seconds = 100
-        # From 5% to 85% in 15 minutes. After one tenth the lamps are at 13%.
-        await lights.apply(ROOM, ApplyScene("hell", 900))
-        clock.seconds = 190
+        fade_seconds = 900
+        await lights.apply(ROOM, ApplyScene("hell", fade_seconds))
+        clock.seconds += fade_seconds // 10
         bridge.writes.clear()
         await lights.apply(ROOM, WARNING)
         assert [write["dimming"] for _, write in bridge.writes] == [{"brightness": 5.2}] * 3
-        # Halfway through lights-out, the bridge reports a lamp on its way down.
         clock.seconds = 205
         await lights.apply(ROOM, TurnOff(8))
         clock.seconds = 209
-        bridge.report("light", FLOOR, dimming={"brightness": 2.6})
+        halfway_down = {"brightness": 2.6}
+        bridge.report("light", FLOOR, dimming=halfway_down)
         await bridge.settle()
         bridge.report("light", FLOOR, on={"on": False})
         await bridge.settle()

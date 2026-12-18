@@ -19,8 +19,6 @@ class VirtualClock:
 
 
 class RecordingLights:
-    """Only for finite visits and traces. The command history grows with every write."""
-
     def __init__(self) -> None:
         self.commands: list[tuple[str, LightCommand]] = []
         self.available = True
@@ -33,8 +31,6 @@ class RecordingLights:
 
 
 class DryRunLights:
-    """The live service journals commands without transmitting or retaining them."""
-
     async def apply(self, room: str, command: LightCommand) -> None:
         pass
 

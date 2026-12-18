@@ -1,1 +1,0 @@
-"""Local ambient lighting engine."""

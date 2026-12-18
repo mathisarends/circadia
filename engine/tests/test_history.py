@@ -19,6 +19,7 @@ from circadia.adapters.history_store import Entry, EventStore
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.recording import Recorder, recording
+from circadia.adapters.zigbee_history import Packet, ZigbeeHistory
 from circadia.application import Engine
 from circadia.cli import main
 from circadia.config import Config, load
@@ -97,14 +98,13 @@ async def test_restart_expiry_room_erasure_and_pending_batch(tmp_path: Path) -> 
     rows = list(history.events())
     assert [row["payload"]["error"] for row in rows] == ["keep", "also keep", "new"]
     assert [row["id"] for row in rows] == [2, 3, 4]
-    # Keep both observations in one pending batch until the deletion has committed.
-    pending = Recorder(config, now)
-    pending.record("manual", ROOM, event=ManualLightChangeEvent(True))
+    pending_batch = Recorder(config, now)
+    pending_batch.record("manual", ROOM, event=ManualLightChangeEvent(True))
     assert await asyncio.to_thread(history.forget, ROOM) == 1
-    pending.record("light_error", ROOM, error="after erasure")
+    pending_batch.record("light_error", ROOM, error="after erasure")
     stop = asyncio.Event()
     stop.set()
-    await asyncio.wait_for(pending.run(stop), 10)
+    await asyncio.wait_for(pending_batch.run(stop), 10)
     assert [row["id"] for row in history.events(room=ROOM)] == [5]
     assert history.forget() == 3
     assert list(history.events()) == []
@@ -283,6 +283,21 @@ def test_retention_preserves_decoder_setup_until_room_erasure(tmp_path: Path) ->
     assert "hall_pir" not in json.dumps(list(history.export(cutoff, end)))
 
 
+def test_availability_that_arrives_before_the_device_list_is_kept(tmp_path: Path) -> None:
+    config = home(tmp_path)
+    lines = Path("examples/hallway.jsonl").read_text().splitlines()
+    devices, _, availability = [json.loads(line) for line in lines[:3]]
+    zigbee = ZigbeeHistory()
+
+    def kinds(frame: dict[str, object]) -> list[str]:
+        message = Message(str(frame["topic"]), json.dumps(frame["payload"]).encode(), True)
+        entries = zigbee.receive(config, Packet(START, 0, message, None))
+        return [entry.kind for entry in entries if entry.room == ROOM]
+
+    assert kinds(availability) == []
+    assert kinds(devices) == ["devices", "availability"]
+
+
 def test_history_rejects_an_unknown_schema_and_invalid_range(tmp_path: Path) -> None:
     config = home(tmp_path)
     history = History(config)
@@ -296,3 +311,18 @@ def test_history_rejects_an_unknown_schema_and_invalid_range(tmp_path: Path) -> 
         history.snapshot(datetime(2026, 1, 1))
     with pytest.raises(ValueError, match="later"):
         history.export(START, START)
+
+
+def test_a_lamp_keeps_unreported_values_and_swaps_white_for_color(tmp_path: Path) -> None:
+    history = History(home(tmp_path))
+    white = {"lamp": "ceiling", "on": True, "brightness": 40.0, "kelvin": 2700}
+    red = {"lamp": "ceiling", "on": None, "brightness": None, "color": "#ff0000"}
+    later = START + timedelta(seconds=1)
+    entries = [
+        Entry(START, ROOM, "hue", json.dumps(white)),
+        Entry(later, ROOM, "hue", json.dumps(red)),
+    ]
+    EventStore(tmp_path / "test.db").append(entries, purge_before=None)
+    lamp = history.snapshot(later)["rooms"][ROOM]["lamps"]["ceiling"]
+    observed_at = later.isoformat(timespec="microseconds")
+    assert lamp == {"on": True, "brightness": 40.0, "color": "#ff0000", "observed_at": observed_at}

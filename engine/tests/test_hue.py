@@ -52,9 +52,9 @@ async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
         assert not reports
         bridge.report("light", lamp, **manual)
         await bridge.settle()
-        # The TV light is still on when only the floor lamp is switched off.
         prop = "brightness" if "dimming" in manual else "power"
-        assert reports == [ManualLightChangeEvent(True, lamp, frozenset({prop}))]
+        tv_light_still_on = True
+        assert reports == [ManualLightChangeEvent(tv_light_still_on, lamp, frozenset({prop}))]
         bridge.writes.clear()
         await lights.apply("wohnzimmer", ApplyScene("hell", protected=frozenset({lamp})))
         assert set(dict(bridge.writes)) == {ceiling, lamp_id(config, "wohnzimmer", "tv_licht")}
@@ -589,3 +589,65 @@ async def test_a_changed_plan_keeps_the_current_watch() -> None:
         assert not reports
         await lights.apply("hallway", ApplyScene("bright"))
         assert bridge.writes[-1][1]["dimming"] == {"brightness": 60}
+
+
+async def test_a_failed_lamp_write_waits_for_the_rest_of_the_room() -> None:
+    config = load(Path("config/ambient.yaml"))
+    failing = lamp_id(config, "wohnzimmer", "stehlampe")
+    requested: list[str] = []
+    release = asyncio.Event()
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        light = request.url.path.split("/")[-1]
+        requested.append(light)
+        if light == failing:
+            return httpx2.Response(200, json={"data": [], "errors": [{"description": "gone"}]})
+        await asyncio.wait_for(release.wait(), 5)
+        return httpx2.Response(200, json={"data": [{"rid": light, "rtype": "light"}]})
+
+    bridge = FakeBridge(respond)
+    async with bridge.follow(config, virtual_clock(), lambda *_: None) as lights:
+        turning_off = asyncio.create_task(lights.apply("wohnzimmer", TurnOff()))
+        await until(lambda: len(requested) == 3)
+        finished, _ = await asyncio.wait({turning_off}, timeout=0.1)
+        assert not finished
+        release.set()
+        with pytest.raises(LightUnavailable, match="gone"):
+            await asyncio.wait_for(turning_off, 5)
+
+
+async def test_a_scene_edited_during_its_read_is_read_again() -> None:
+    scene = "00000000-0000-4000-8000-000000000070"
+    config = example(
+        "ambient",
+        {"rooms/flur/hue_scenes": {"red": "Red"}, "ids/hue_scenes/Flur/Red": scene},
+    )
+    lamp = lamp_id(config, "flur", "flurlicht")
+    room = {"rid": str(config.rooms["flur"].settings.hue_room), "rtype": "room"}
+    action = {"target": {"rid": lamp, "rtype": "light"}, "action": {"on": {"on": True}}}
+    reads: list[str] = []
+    release = asyncio.Event()
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET":
+            reads.append(request.url.path)
+            await asyncio.wait_for(release.wait(), 5)
+            resource = {
+                "id": scene,
+                "metadata": {"name": "Red"},
+                "group": room,
+                "actions": [action],
+            }
+            return httpx2.Response(200, json={"data": [resource], "errors": []})
+        return httpx2.Response(200, json={"data": [{"rid": scene, "rtype": "scene"}]})
+
+    bridge = FakeBridge(respond)
+    async with bridge.follow(config, virtual_clock(), lambda *_: None) as lights:
+        recalling = asyncio.create_task(lights.apply("flur", ApplyScene("red")))
+        await until(lambda: len(reads) == 1)
+        bridge.report("scene", scene, actions=[action])
+        await bridge.settle()
+        release.set()
+        await asyncio.wait_for(recalling, 5)
+        await lights.apply("flur", ApplyScene("red"))
+        assert len(reads) == 2

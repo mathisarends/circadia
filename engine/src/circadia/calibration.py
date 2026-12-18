@@ -1,9 +1,7 @@
-"""Estimate the daylight gate at a resident's chosen switch-on point."""
-
 import asyncio
 from collections.abc import Mapping
 from contextlib import aclosing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import median
@@ -14,8 +12,7 @@ from circadia.config import MqttSettings
 from circadia.domain import Policy
 from circadia.files import HomeFile
 
-# Converting monotonic time to UTC on each publication can move the same sample slightly.
-_SAME_SAMPLE_SECONDS = 0.1
+_REPUBLISH_JITTER = timedelta(seconds=0.1)
 
 
 class Calibration(TypedDict):
@@ -51,10 +48,10 @@ async def calibrate(
     level = median(readings)
     if level <= 0 or not isfinite(level):
         raise ValueError("No useful daylight. Repeat at dusk before the room is fully dark.")
-    deviation = median([abs(lux - level) for lux in readings])
+    deviations = [abs(lux - level) for lux in readings]
+    deviation = median(deviations)
     if deviation > level / 4:
         raise ValueError("Daylight changed too much. Repeat under steady light.")
-    # The engine uses strict '<'. The observed switch-on point must be included.
     threshold = int(level) + 1
     buffer = ceil(max(1, level * 0.10, 3 * deviation))
     if apply:
@@ -91,7 +88,7 @@ async def _measure(room: str, policy: Policy, count: int, timeout_seconds: float
                         "Several sensors report daylight. Choose one with daylight_from."
                     )
                 at, reading = _sample(state, policy.ambient.max_age_seconds)
-                if previous is not None and (at - previous).total_seconds() <= _SAME_SAMPLE_SECONDS:
+                if previous is not None and at - previous <= _REPUBLISH_JITTER:
                     continue
                 source = sensor
                 previous = at
@@ -124,7 +121,6 @@ def _sample(state: dict[str, Any], max_age_seconds: float) -> tuple[datetime, fl
 def _daylight(
     file: HomeFile, room: str, below: int, buffer: int
 ) -> Mapping[tuple[str, ...], object]:
-    """The entries that have to change."""
     settings = file.config.rooms[room].settings
     changes: dict[tuple[str, ...], object] = {}
     if settings.dark_below_lux != below:

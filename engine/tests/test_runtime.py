@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from homes import write_example
 
+from circadia import runtime
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import VirtualClock
@@ -28,9 +29,7 @@ ROOM = "study"
 CHAIR = "0x0000000000000002"
 
 
-class Service:
-    """Run the service on virtual time, without a broker. The test sends the events itself."""
-
+class OfflineService:
     def __init__(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.path = path
         self.reloads: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
@@ -49,7 +48,7 @@ class Service:
 
         monkeypatch.setenv("MQTT_USERNAME", "test")
         monkeypatch.setenv("MQTT_PASSWORD", "test")
-        monkeypatch.setattr("circadia.runtime.SystemClock", lambda _zone: self.clock)
+        monkeypatch.setattr(runtime, "SystemClock", lambda _zone: self.clock)
         monkeypatch.setattr(JsonLog, "record", record)
         monkeypatch.setattr(ZigbeeLink, "run", idle)
         self._monkeypatch = monkeypatch
@@ -65,7 +64,6 @@ class Service:
         await asyncio.wait_for(service, 14)
 
     async def reload(self, entries: Mapping[str, object]) -> tuple[str, object]:
-        """Rewrite the file and return what the service made of it."""
         write_example(self.path.parent, "circadia", entries)
         return await asyncio.wait_for(self.reloads.get(), 4)
 
@@ -81,7 +79,7 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     short = {"rooms/study/turn_off_after": "30s"}
-    service = Service(write_example(tmp_path, "circadia", short), monkeypatch)
+    service = OfflineService(write_example(tmp_path, "circadia", short), monkeypatch)
     commands = service.commands
 
     async def drive(engine: Engine) -> None:
@@ -126,7 +124,7 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
 async def test_rooms_lamps_and_sensors_change_without_a_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = Service(write_example(tmp_path, "circadia"), monkeypatch)
+    service = OfflineService(write_example(tmp_path, "circadia"), monkeypatch)
     radar = "0x0000000000000009"
     bath = {
         "rooms/bath": {
@@ -152,7 +150,7 @@ async def test_rooms_lamps_and_sensors_change_without_a_restart(
 async def test_another_timezone_needs_a_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = Service(write_example(tmp_path, "circadia"), monkeypatch)
+    service = OfflineService(write_example(tmp_path, "circadia"), monkeypatch)
     outcomes: list[tuple[str, object]] = []
 
     async def drive(_engine: Engine) -> None:

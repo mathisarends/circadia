@@ -1,4 +1,4 @@
-"""The values that people write, and how mappings inherit from each other."""
+from __future__ import annotations
 
 import re
 from collections.abc import Callable
@@ -17,6 +17,7 @@ _SCHEDULE_KEY = f"{_NAME}|{_CLOCK}"
 _PHASE_START = f"^sunrise$|^sunset$|{_CLOCK}"
 _UNIT_SECONDS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 _DURATION_ADVICE = "Write a duration with its unit, for example 30s, 5m or 200ms."
+_LABEL_SCHEMA = {"type": "string", "minLength": 1}
 
 type Name = Annotated[
     str,
@@ -33,11 +34,10 @@ type Address = Annotated[
 type Label = Annotated[
     str,
     BeforeValidator(_text(r"\S(.*\S)?", "Write the name as Hue or Zigbee2MQTT shows it.")),
-    WithJsonSchema({"type": "string", "minLength": 1}),
+    WithJsonSchema(_LABEL_SCHEMA),
 ]
-# The file names a device. Before the check, its ID from the ids section takes its place.
-type HueId = Annotated[UUID, WithJsonSchema({"type": "string", "minLength": 1})]
-type ZigbeeId = Annotated[Address, WithJsonSchema({"type": "string", "minLength": 1})]
+type HueId = Annotated[UUID, WithJsonSchema(_LABEL_SCHEMA)]
+type ZigbeeId = Annotated[Address, WithJsonSchema(_LABEL_SCHEMA)]
 type Color = Annotated[
     str,
     BeforeValidator(_text(_COLOR, 'Write the color in quotes, for example "#FF914D".')),
@@ -85,8 +85,7 @@ class Model(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    def inherit(self, base: "Model") -> Self:
-        """Take over every setting of the base that this mapping leaves out, level by level."""
+    def inherit(self, base: Model) -> Self:
         inherited = {}
         for name in base.model_fields_set:
             value = getattr(base, name)
@@ -101,12 +100,10 @@ def is_clock(value: str) -> bool:
 
 
 def advise(text: str) -> PydanticCustomError:
-    """Complain in our own words. Pydantic would read braces in the text as placeholders."""
     return PydanticCustomError("advice", "{advice}", {"advice": text})
 
 
 def duration(seconds: float) -> str:
-    """Write seconds the way the YAML file does, for example 5m or 200ms."""
     unit = next((unit for unit in ("h", "m") if seconds % _UNIT_SECONDS[unit] == 0), "s")
     if seconds == 0:
         unit = "s"
@@ -145,10 +142,13 @@ def _number(advice: str, highest: float = float("inf")) -> Callable[[object], ob
     return check
 
 
-def _seconds(value: object) -> float:
-    if isinstance(value, str) and (match := re.fullmatch(_DURATION, value)):
-        return float(match[1]) * _UNIT_SECONDS[match[2]]
-    raise advise(_DURATION_ADVICE)
+def _release(value: object) -> object:
+    if value == "until_empty":
+        return value
+    try:
+        return _positive_seconds(value)
+    except PydanticCustomError:
+        raise advise("Use until_empty or a duration such as 2h.") from None
 
 
 def _positive_seconds(value: object) -> float:
@@ -158,10 +158,7 @@ def _positive_seconds(value: object) -> float:
     raise advise("Use a duration longer than 0s.")
 
 
-def _release(value: object) -> object:
-    if value == "until_empty":
-        return value
-    try:
-        return _positive_seconds(value)
-    except PydanticCustomError:
-        raise advise("Use until_empty or a duration such as 2h.") from None
+def _seconds(value: object) -> float:
+    if isinstance(value, str) and (match := re.fullmatch(_DURATION, value)):
+        return float(match[1]) * _UNIT_SECONDS[match[2]]
+    raise advise(_DURATION_ADVICE)

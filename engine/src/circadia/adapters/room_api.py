@@ -1,5 +1,3 @@
-"""Circadia's own MQTT interface: room requests in, room state out."""
-
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -121,8 +119,6 @@ class RequestDecoder:
 def state_payload(
     state: State, *, policy: Policy, zigbee_is_ready: bool, observed: datetime, elapsed: float
 ) -> StatePayload:
-    """Describe a room to observers, with monotonic deadlines as wall-clock timestamps."""
-
     def wall_time(deadline: float | None) -> str | None:
         if deadline is None:
             return None
@@ -131,6 +127,7 @@ def state_payload(
     vacancy_deadline = wall_time(state.vacancy_deadline)
     turn_off_retry_at = wall_time(state.turn_off_retry_at)
     paused_until = wall_time(state.automatic_scenes_paused_until)
+    combined_off_at = vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at
     ambient = state.context.ambient
     winner = state.context.inputs.winner
     levels = None if state.manual_override else state.context.control.applied
@@ -179,9 +176,8 @@ def state_payload(
         "turn_off_retry_at": turn_off_retry_at,
         "automatic_scenes_paused_until": paused_until,
         "manual_override": state.manual_override,
-        # Existing subscribers use these field names and the combined deadline.
         "ready": zigbee_is_ready,
-        "off_at": vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at,
+        "off_at": combined_off_at,
         "override_until": paused_until,
     }
 

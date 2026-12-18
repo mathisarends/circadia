@@ -12,7 +12,7 @@ from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.room_api import RequestDecoder
 from circadia.adapters.topics import MqttTopic
 from circadia.adapters.trace import TraceFrame, read_trace
-from circadia.adapters.zigbee import ZigbeeSensors, payload_diagnostics
+from circadia.adapters.zigbee import ZigbeeSensors, journal_rejected_payloads
 from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
 from circadia.domain import Event, LightAvailabilityEvent, ManualLightChangeEvent, TickEvent
@@ -30,7 +30,7 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
         assemble(
             config=config, clock=clock, lights=lights, publisher=NoPublisher(), journal=log
         ) as container,
-        payload_diagnostics(log),
+        journal_rejected_payloads(log),
     ):
         engine = container.get(Engine)
         trace = await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
@@ -56,8 +56,6 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
 
 
 class _TraceWorld:
-    """Decode recorded MQTT traffic with the same decoders as the live service."""
-
     def __init__(self, config: Config, clock: VirtualClock, journal: Journal) -> None:
         self._config = config
         self._clock = clock

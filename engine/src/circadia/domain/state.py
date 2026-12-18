@@ -1,22 +1,22 @@
+from __future__ import annotations
+
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Literal
 
-from .commands import LightCommand
-from .controls import DaylightControl, Inputs
-from .lighting import Waking, ZoneState
+from circadia.domain.commands import LightCommand
+from circadia.domain.controls import DaylightControl, Inputs
+from circadia.domain.lighting import Waking, ZoneState
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class SceneRequest:
-    """A manual choice of scene that the lights have not confirmed yet."""
-
     scene: str
     expires_at: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AmbientReading:
     sensor: str
     lux: float
@@ -24,22 +24,21 @@ class AmbientReading:
     dark: bool
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Recovery:
     at: float
     lights: frozenset[str]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class LampHold:
     light: str
     properties: frozenset[str]
     until: float | None
 
 
-@dataclass(frozen=True)
-# One flat snapshot per room, so that a change never reaches into nested state.
-class Context:  # pylint: disable=too-many-instance-attributes
+@dataclass(frozen=True, slots=True)
+class Context:  # pylint: disable=too-many-instance-attributes # one flat snapshot per room
     lux: float | None = None
     ambient: AmbientReading | None = None
     mode: str | None = None
@@ -57,7 +56,7 @@ class Context:  # pylint: disable=too-many-instance-attributes
     waking: Waking = Waking()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class State:
     context: Context = Context()
     zigbee_bridge_online: bool = False
@@ -77,7 +76,7 @@ class State:
         object.__setattr__(self, "readings", MappingProxyType(dict(self.readings)))
         object.__setattr__(self, "battery", MappingProxyType(dict(self.battery)))
 
-    def with_context(self, **changes: object) -> "State":
+    def with_context(self, **changes: object) -> State:
         return replace(self, context=replace(self.context, **changes))
 
     @property

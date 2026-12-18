@@ -1,5 +1,3 @@
-"""Queue observations without waiting for storage. Only the writer touches SQLite."""
-
 import asyncio
 import logging
 import time
@@ -48,7 +46,7 @@ class _Manual(TypedDict):
     properties: frozenset[str]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class _Observation:
     at: datetime
     received_ns: int
@@ -60,8 +58,6 @@ class _Observation:
 
 
 class Recorder:
-    """The loop only appends immutable observations and hands off a batch at a time."""
-
     def __init__(self, config: Config, clock: Clock) -> None:
         self._clock = clock
         self._config = config
@@ -70,6 +66,15 @@ class Recorder:
 
     def rebind(self, config: Config) -> None:
         self._config = config
+
+    def observe(self, room: str, event: Event) -> None:
+        match event:
+            case SensorReportEvent() | SensorAvailabilityEvent():
+                self.record("sensor", room, event=event)
+            case ManualLightChangeEvent():
+                self.record("manual", room, event=event)
+            case LightAvailabilityEvent():
+                self.record("connectivity", room, event=event)
 
     def record(self, kind: str, room: str, **fields: object) -> None:
         if len(self._pending) == _MAX_PENDING:
@@ -86,14 +91,6 @@ class Recorder:
             )
         )
 
-    def observe(self, room: str, event: Event) -> None:
-        if isinstance(event, SensorReportEvent | SensorAvailabilityEvent):
-            self.record("sensor", room, event=event)
-        elif isinstance(event, ManualLightChangeEvent):
-            self.record("manual", room, event=event)
-        elif isinstance(event, LightAvailabilityEvent):
-            self.record("connectivity", room, event=event)
-
     async def run(self, stop: asyncio.Event) -> None:
         settings = self._config.home.history
         if settings is None:
@@ -101,11 +98,11 @@ class Recorder:
         writer = _Writer(Path(settings.path), timedelta(days=int(settings.keep[:-1])))
         while True:
             stopping = stop.is_set()
-            pending, self._pending = self._pending, deque(maxlen=_MAX_PENDING)
+            batch, self._pending = self._pending, deque(maxlen=_MAX_PENDING)
             lost, self._lost = self._lost, 0
             now = self._clock.local().astimezone(UTC)
-            if pending or lost or writer.due(now):
-                await asyncio.to_thread(writer.flush, pending, now, lost)
+            if batch or lost or writer.due(now):
+                await asyncio.to_thread(writer.flush, batch, now, lost)
             if stopping:
                 return
             try:
@@ -137,9 +134,6 @@ class _Writer:
         self._zigbee = ZigbeeHistory()
         self._lost = 0
 
-    def due(self, now: datetime) -> bool:
-        return self._purged != now.date()
-
     def flush(self, batch: deque[_Observation], now: datetime, lost: int) -> None:
         if lost:
             _LOG.warning("History queue overflow, dropped %d events", lost)
@@ -162,6 +156,9 @@ class _Writer:
         else:
             self._purged = now.date()
             self._lost = 0
+
+    def due(self, now: datetime) -> bool:
+        return self._purged != now.date()
 
     def _entries(self, item: _Observation) -> Iterator[Entry]:
         if item.kind == "packet":
@@ -198,11 +195,10 @@ def _fields(item: _Observation) -> Mapping[str, object]:
 
 
 def _room_state(item: _Observation) -> Mapping[str, object]:
-    """Project the same values the live MQTT client consumes, with room-local names."""
     fields = item.fields
     state = fields["state"]
     spec = item.config.rooms[item.room]
-    payload = state_payload(
+    mqtt_payload = state_payload(
         state,
         policy=spec.policy,
         zigbee_is_ready=zigbee_ready(spec.policy, state),
@@ -210,7 +206,7 @@ def _room_state(item: _Observation) -> Mapping[str, object]:
         elapsed=fields["elapsed"],
     )
     at = item.at.astimezone(ZoneInfo(item.config.timezone))
-    status = room_status(item.config, item.room, payload, at)
+    status = room_status(item.config, item.room, mqtt_payload, at)
     return {
         **asdict(status),
         "trigger": fields["event_type"],

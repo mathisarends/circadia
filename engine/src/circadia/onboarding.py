@@ -1,5 +1,3 @@
-"""Turn a read-only hardware inventory into the first YAML file."""
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -38,7 +36,7 @@ _IDS = "# circadia init and sync keep this list. It ties each name above to its 
 _IDS_ORDER = tuple(Ids.model_fields)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Draft:
     text: str
     rooms: tuple[str, ...]
@@ -77,7 +75,6 @@ def draft(
 
 
 def _sections(comparison: Comparison) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """The rooms, and the ID of each name in them."""
     rooms: dict[str, dict[str, Any]] = {}
     ids: dict[str, Any] = {}
     for proposal in comparison.proposals:
@@ -86,12 +83,11 @@ def _sections(comparison: Comparison) -> tuple[dict[str, dict[str, Any]], dict[s
             for key in place[:-1]:
                 entry = entry.setdefault(key, {})
             entry[place[-1]] = value
-    ordered = {name: _ordered(rooms[name]) for name in sorted(rooms)}
+    ordered = {name: _equipment_first(rooms[name]) for name in sorted(rooms)}
     return ordered, {kind: ids[kind] for kind in _IDS_ORDER if kind in ids}
 
 
-def _ordered(room: dict[str, Any]) -> dict[str, Any]:
-    """Put the light level first and the behavior last, whatever was proposed first."""
+def _equipment_first(room: dict[str, Any]) -> dict[str, Any]:
     equipment = [key for key in Equipment.__annotations__ if key in room]
     behavior = [key for key in room if key not in equipment]
     return {key: room[key] for key in (*equipment, *behavior)}

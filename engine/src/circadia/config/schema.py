@@ -1,5 +1,3 @@
-"""JSON Schema for editors and agents that write the YAML file."""
-
 from typing import Any
 
 from circadia.config.home import Home
@@ -14,13 +12,12 @@ def home_schema() -> dict[str, Any]:
 
 
 def _readable(schema: dict[str, Any]) -> dict[str, Any]:
-    """Show default durations the way people write them."""
     for definition in schema["$defs"].values():
         for entry in definition.get("properties", {}).values():
+            repeats_inner_defaults = isinstance(entry.get("default"), dict)
             if entry.get("$ref") in _DURATION_TYPES and "default" in entry:
                 entry["default"] = duration(entry["default"])
-            elif isinstance(entry.get("default"), dict):
-                # The entries of a nested default already carry their own one.
+            elif repeats_inner_defaults:
                 del entry["default"]
     del schema["properties"]["defaults"]["default"]
     return {"$schema": _DRAFT, **schema, "title": "Circadia home"}

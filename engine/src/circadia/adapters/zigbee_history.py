@@ -1,5 +1,3 @@
-"""Observe the engine's own MQTT session, including retained and repeated reports."""
-
 import json
 from collections import deque
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator
@@ -35,7 +33,7 @@ class RecordingTransport(Transport):
             yield _Session(session, self._history)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Packet:
     at: datetime
     received_ns: int
@@ -50,12 +48,9 @@ class Packet:
 
 
 class ZigbeeHistory:
-    """Resolve topics on the writer thread. Never save a whole home's device inventory."""
-
     def __init__(self) -> None:
         self._addresses: dict[str, str] = {}
-        # The broker can deliver availability before the first list of devices.
-        self._pending: deque[Packet] = deque(maxlen=256)
+        self._awaiting_devices: deque[Packet] = deque(maxlen=256)
         self._loaded = False
 
     def receive(self, config: Config, packet: Packet) -> Iterator[Entry]:
@@ -68,7 +63,7 @@ class ZigbeeHistory:
             if self._loaded:
                 yield from self._reading(config, packet)
             else:
-                self._pending.append(packet)
+                self._awaiting_devices.append(packet)
 
     def _devices(self, config: Config, packet: Packet) -> Iterator[Entry]:
         devices = json.loads(packet.message.payload)
@@ -88,9 +83,10 @@ class ZigbeeHistory:
         for room in config.rooms:
             sensors = config.sensors_for(room)
             if sensors:
-                yield packet.entry("devices", room, [known[key] for key in sensors if key in known])
-        while self._pending:
-            yield from self._reading(config, self._pending.popleft())
+                devices = [known[key] for key in sensors if key in known]
+                yield packet.entry("devices", room, devices)
+        while self._awaiting_devices:
+            yield from self._reading(config, self._awaiting_devices.popleft())
 
     def _reading(self, config: Config, packet: Packet) -> Iterator[Entry]:
         name = packet.message.topic.removeprefix(_PREFIX)
@@ -127,7 +123,6 @@ class _Session(Session):
             if not message.topic.startswith(_PREFIX):
                 yield message
                 continue
-            # z2mify handles a message synchronously before requesting the next one.
             with correlated(uuid4().hex):
                 self._history.record("packet", "", message=message)
                 yield message

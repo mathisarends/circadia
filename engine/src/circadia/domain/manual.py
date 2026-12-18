@@ -1,9 +1,9 @@
 from dataclasses import replace
 
-from .commands import ApplyScene
-from .events import ManualLightChangeEvent
-from .policy import Policy
-from .state import Decision, LampHold, SceneRequest, State
+from circadia.domain.commands import ApplyScene
+from circadia.domain.events import ManualLightChangeEvent
+from circadia.domain.policy import Policy
+from circadia.domain.state import Decision, LampHold, SceneRequest, State
 
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 
@@ -26,10 +26,9 @@ def pending_scene(scene: str, now: float) -> SceneRequest:
 def adjust_light(
     policy: Policy, state: State, event: ManualLightChangeEvent, now: float, scene: str
 ) -> State:
-    # A confirmed whole-room off, a one-lamp room and unscoped reports retain
-    # room semantics. Editing a deliberate room choice does not release it.
     light = event.light
-    if event.on is False or light is None or len(policy.lights) < 2 or state.manual_override:
+    whole_room = event.on is False or len(policy.lights) < 2 or state.manual_override
+    if light is None or whole_room:
         return manual_change(policy, state, event.on, now)
     if light not in policy.lights:
         return state
@@ -38,9 +37,9 @@ def adjust_light(
     if light in holds:
         properties |= holds[light].properties
     holds[light] = LampHold(light, properties, _manual_until(policy, now))
-    # One lamp switched on in daylight should not turn its neighbours on too.
     last = state.schedule_scene_at_last_write
-    if state.occupied and state.light_on is not True and state.applied_scene is None:
+    unlit_visit = state.occupied and state.light_on is not True and state.applied_scene is None
+    if unlit_visit:
         last = scene
     return replace(
         state.with_context(holds=tuple(holds.values()), fading_until=None),
@@ -52,8 +51,8 @@ def adjust_light(
 
 
 def manual_change(policy: Policy, state: State, on: bool | None, now: float) -> State:
-    if on is None and state.scene_override == "manual_off":
-        # Hue may send final dimming or color values after the power update.
+    report_after_off = on is None and state.scene_override == "manual_off"
+    if report_after_off:
         return state
     off = on is False
     choice = replace(
@@ -72,8 +71,8 @@ def manual_change(policy: Policy, state: State, on: bool | None, now: float) -> 
         turn_off_retry_at=None,
         automatic_scene_retry_at=None,
     )
-    # A timer for a light chosen in an already empty room is not a new visit.
-    return resume(choice) if off and state.occupied is False else choice
+    off_in_empty_room = off and state.occupied is False
+    return resume(choice) if off_in_empty_room else choice
 
 
 def resume(state: State) -> State:

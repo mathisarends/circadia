@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from homes import write_example
 
+from circadia import runtime
 from circadia.cli import main
 from circadia.config import MqttSettings, load, read_document
 
@@ -55,7 +56,7 @@ def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
 
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    monkeypatch.setattr("circadia.runtime.read_room", read)
+    monkeypatch.setattr(runtime, "read_room", read)
     args = ["circadia", "--config", "config/zones.yaml", "explain", "wohnzimmer"]
     monkeypatch.setattr(sys, "argv", args)
     main()

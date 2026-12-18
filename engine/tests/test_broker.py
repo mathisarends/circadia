@@ -19,6 +19,7 @@ from homes import example
 from hue_bridge import FakeBridge, until
 from z2mify.testing import binary, numeric
 
+from circadia import runtime
 from circadia.adapters.hue import HueLights
 from circadia.application import Clock
 from circadia.calibration import calibrate
@@ -34,7 +35,6 @@ def broker(tmp_path: Path) -> Iterator[int]:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     if exe := shutil.which("mosquitto"):
-        # Mosquitto 2 defaults to local-only mode when started without a config.
         command = [exe, "-p", str(port)]
     elif exe := shutil.which("amqtt"):
         conf = tmp_path / "broker.conf"
@@ -70,9 +70,8 @@ def broker(tmp_path: Path) -> Iterator[int]:
                 process.kill()
 
 
-# Zigbee2MQTT describes each device's readings; circadia finds the motion key there.
 MOTION = {**binary("occupancy", value_on="ON", value_off="OFF"), "property": "moving"}
-PIR = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
+PIR_DEFINITION = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
 
 
 async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
@@ -82,7 +81,10 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
             ("hall/availability", {"state": "online"}),
-            ("bridge/devices", [{"friendly_name": "hall", "ieee_address": address, **PIR}]),
+            (
+                "bridge/devices",
+                [{"friendly_name": "hall", "ieee_address": address, **PIR_DEFINITION}],
+            ),
             ("bridge/state", {"state": "online"}),
             ("hall", {"moving": "ON"}),
         ]:
@@ -139,8 +141,7 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
     }.items():
         monkeypatch.setenv("MQTT_" + key, value)
     config = example("circadia", {"rooms/hallway/turn_off_after": "600ms"})
-    # Paho needs socket callbacks, which the default Windows event loop lacks.
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+    with _runner_with_socket_callbacks() as runner:
         observed, retained = runner.run(exercise(config, broker))
     assert observed == [True, False]
     assert retained.retain
@@ -170,7 +171,7 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
         async with bridge.hue:
             yield HueLights(bridge.hue, config, clock)
 
-    monkeypatch.setattr("circadia.runtime.connect_hue", connect)
+    monkeypatch.setattr(runtime, "connect_hue", connect)
 
     async def probe() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
@@ -211,7 +212,7 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
                 with suppress(asyncio.CancelledError):
                     await service
 
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+    with _runner_with_socket_callbacks() as runner:
         runner.run(asyncio.wait_for(probe(), 15))
     history = History(home)
     events = list(history.events(room="hallway"))
@@ -226,7 +227,8 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
     assert related[1]["payload"]["reason"] == "manual_off"
     assert [row["payload"]["light"] for row in events if row["kind"] == "manual"] == ["ceiling"]
     assert history.statistics()[0]["manual_corrections"] == 1
-    snapshot = history.snapshot(datetime.now(UTC))["rooms"]["hallway"]
+    after_the_visit = datetime(2100, 1, 1, tzinfo=UTC)
+    snapshot = history.snapshot(after_the_visit)["rooms"]["hallway"]
     assert snapshot["lamps"]["ceiling"]["on"] is True
     assert snapshot["sensors"]["door"]["active"] is True
 
@@ -267,7 +269,7 @@ def test_context_source_and_expiry_reach_explain(
                 with suppress(asyncio.CancelledError):
                     await service
 
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+    with _runner_with_socket_callbacks() as runner:
         report = runner.run(asyncio.wait_for(probe(), 15))
     assert report["mode"] == "work" and report["mode_source"] == "computer"
     assert report["mode_expires_at"] and report["light_on"] is None
@@ -289,7 +291,7 @@ def test_diagnostics_read_the_broker_without_light_writes(
 
     async def probe() -> dict[str, object]:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
-            data = [{"friendly_name": "door", "ieee_address": address, **PIR}]
+            data = [{"friendly_name": "door", "ieee_address": address, **PIR_DEFINITION}]
             await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
             await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
             result = await discover(include_hue=False)
@@ -311,7 +313,7 @@ def test_diagnostics_read_the_broker_without_light_writes(
                 await explain(config, "wohnzimmer")
             return report
 
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+    with _runner_with_socket_callbacks() as runner:
         observed = runner.run(asyncio.wait_for(probe(), 15))
     assert observed["active"] == ["eingang"] and observed["scene"] == "hell"
 
@@ -370,7 +372,7 @@ def test_hue_inventory_to_plan_and_live_calibration(
 
     async def exercise_setup() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
-            data = [{"friendly_name": "Flur/PIR", "ieee_address": address, **PIR}]
+            data = [{"friendly_name": "Flur/PIR", "ieee_address": address, **PIR_DEFINITION}]
             await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
             await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
             drafted = draft(await discover(include_hue=True), "UTC", [])
@@ -393,6 +395,10 @@ def test_hue_inventory_to_plan_and_live_calibration(
             )
             assert result["applied"]
 
-    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+    with _runner_with_socket_callbacks() as runner:
         runner.run(asyncio.wait_for(exercise_setup(), 15))
     assert load(path).policies()["flur"].daylight == 35
+
+
+def _runner_with_socket_callbacks() -> asyncio.Runner:
+    return asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)

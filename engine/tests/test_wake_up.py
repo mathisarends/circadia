@@ -2,7 +2,7 @@
 
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -32,12 +32,13 @@ from circadia.domain import (
 ROOM = "flur"
 DOOR = "0x0000000000000005"
 LAMP = "00000000-0000-4000-8000-000000000004"
-# The hallway turns its light off 30 seconds after the last motion and fades out over 3.
+BERLIN = ZoneInfo("Europe/Berlin")
+TURN_OFF_AFTER = 30
+FADE_OUT = TurnOff(3)
 WAKE_UP: Entries = {
     f"rooms/{ROOM}/wake_up": {"after": "day", "over": "10m"},
     f"rooms/{ROOM}/transitions/enter": "200ms",
 }
-# The clock starts at 06:00 in Berlin, half an hour before the phase day.
 DAY = 3600
 NIGHT_LIGHT = Levels(5, 2198)
 HALFWAY = Levels(45, 2834)
@@ -45,12 +46,8 @@ REST_OF_RAMP = ApplyScene("hell", 599, only=frozenset({LAMP}))
 
 
 class Hallway:
-    """Mornings in the hallway. Every command is recorded."""
-
-    def __init__(self, entries: Entries | None = None, *, hour: int = 5) -> None:
-        self.clock = VirtualClock(
-            datetime(2026, 12, 12, hour, tzinfo=UTC), ZoneInfo("Europe/Berlin")
-        )
+    def __init__(self, entries: Entries | None = None, *, hour: int = 6) -> None:
+        self.clock = VirtualClock(datetime(2026, 12, 12, hour, tzinfo=BERLIN), BERLIN)
         self.lamps = RecordingLights()
         config = example("ambient", {**WAKE_UP, **(entries or {})})
         self.engine = Engine(
@@ -63,7 +60,6 @@ class Hallway:
         await self.handle(TickEvent())
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
-        """Return the commands that this event caused."""
         if at is not None:
             self.clock.seconds = at
         before = len(self.lamps.commands)
@@ -71,10 +67,9 @@ class Hallway:
         return [command for _, command in self.lamps.commands[before:]]
 
     async def visit(self, at: int) -> list[LightCommand]:
-        """Walk through, and return what happened until the light is out again."""
         commands = await self.handle(SensorReportEvent(DOOR, True), at)
         commands += await self.handle(TickEvent(), at + 1)
-        commands += await self.handle(TickEvent(), at + 30)
+        commands += await self.handle(TickEvent(), at + TURN_OFF_AFTER)
         return commands
 
 
@@ -99,37 +94,37 @@ async def test_a_later_visit_continues_the_ramp_where_it_is() -> None:
     assert await hallway.visit(DAY) == [
         ApplyScene("hell", 0.2, levels=NIGHT_LIGHT),
         REST_OF_RAMP,
-        TurnOff(3),
+        FADE_OUT,
     ]
     assert await hallway.visit(DAY + 300) == [
         ApplyScene("hell", 0.2, levels=HALFWAY),
         ApplyScene("hell", 299, only=frozenset({LAMP})),
-        TurnOff(3),
+        FADE_OUT,
     ]
-    assert await hallway.visit(DAY + 600) == [ApplyScene("hell", 0.2), TurnOff(3)]
+    assert await hallway.visit(DAY + 600) == [ApplyScene("hell", 0.2), FADE_OUT]
 
 
 async def test_the_ramp_waits_for_the_next_night() -> None:
     hallway = await morning()
     await hallway.visit(DAY)
-    assert await hallway.visit(DAY + 900) == [ApplyScene("hell", 0.2), TurnOff(3)]
+    assert await hallway.visit(DAY + 900) == [ApplyScene("hell", 0.2), FADE_OUT]
     await hallway.handle(TickEvent(), DAY + 24 * 3600 - 3600)
     assert await hallway.visit(DAY + 24 * 3600) == [
         ApplyScene("hell", 0.2, levels=NIGHT_LIGHT),
         REST_OF_RAMP,
-        TurnOff(3),
+        FADE_OUT,
     ]
 
 
 async def test_a_night_visit_keeps_the_night_light() -> None:
     hallway = await morning()
-    assert await hallway.visit(60) == [ApplyScene("orientierung", 0.2), TurnOff(3)]
+    assert await hallway.visit(60) == [ApplyScene("orientierung", 0.2), FADE_OUT]
 
 
 async def test_without_a_night_the_day_keeps_its_light() -> None:
-    hallway = Hallway(hour=7)
+    hallway = Hallway(hour=8)
     await hallway.begin()
-    assert await hallway.visit(0) == [ApplyScene("hell", 0.2), TurnOff(3)]
+    assert await hallway.visit(0) == [ApplyScene("hell", 0.2), FADE_OUT]
 
 
 @pytest.mark.parametrize(
@@ -159,7 +154,7 @@ async def test_a_scene_that_does_not_blend_comes_at_once() -> None:
     hallway = await morning(
         {f"rooms/{ROOM}/scenes": {"bunt": lamps}, f"rooms/{ROOM}/schedule/day": "bunt"}
     )
-    assert await hallway.visit(DAY) == [ApplyScene("bunt", 0.2), TurnOff(3)]
+    assert await hallway.visit(DAY) == [ApplyScene("bunt", 0.2), FADE_OUT]
 
 
 def test_the_phase_must_exist() -> None:

@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
-from .controls import Signal
+from circadia.domain.controls import Signal
 
 
 class EventKind(StrEnum):
@@ -20,7 +20,7 @@ class EventKind(StrEnum):
     TICK = "tick"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class SensorReportEvent:
     sensor: str
     active: bool | None
@@ -30,7 +30,7 @@ class SensorReportEvent:
     kind: Literal[EventKind.SENSOR_REPORT] = field(default=EventKind.SENSOR_REPORT, init=False)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZigbeeBridgeAvailabilityEvent:
     online: bool
     kind: Literal[EventKind.ZIGBEE_BRIDGE_AVAILABILITY] = field(
@@ -38,7 +38,7 @@ class ZigbeeBridgeAvailabilityEvent:
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class SensorAvailabilityEvent:
     sensor: str
     online: bool
@@ -47,10 +47,8 @@ class SensorAvailabilityEvent:
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ManualLightChangeEvent:
-    """Room power after the change, plus its source when Hue identifies a lamp."""
-
     on: bool | None = None
     light: str | None = None
     properties: frozenset[str] = frozenset()
@@ -59,7 +57,7 @@ class ManualLightChangeEvent:
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class LightAvailabilityEvent:
     light: str
     online: bool
@@ -68,46 +66,44 @@ class LightAvailabilityEvent:
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class OffRequestedEvent:
     kind: Literal[EventKind.OFF_REQUESTED] = field(default=EventKind.OFF_REQUESTED, init=False)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class SceneRequestedEvent:
     scene: str
     kind: Literal[EventKind.SCENE_REQUESTED] = field(default=EventKind.SCENE_REQUESTED, init=False)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PauseAutomaticScenesEvent:
     kind: Literal[EventKind.PAUSE_AUTOMATIC_SCENES] = field(
         default=EventKind.PAUSE_AUTOMATIC_SCENES, init=False
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ResumeAutomaticScenesEvent:
     kind: Literal[EventKind.RESUME_AUTOMATIC_SCENES] = field(
         default=EventKind.RESUME_AUTOMATIC_SCENES, init=False
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ModeEvent:
     mode: str | None
     kind: Literal[EventKind.MODE] = field(default=EventKind.MODE, init=False)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ContextEvent(Signal):
     kind: Literal[EventKind.CONTEXT] = field(default=EventKind.CONTEXT, init=False)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class TickEvent:
-    """Check scheduled scenes and elapsed deadlines."""
-
     kind: Literal[EventKind.TICK] = field(default=EventKind.TICK, init=False)
 
 

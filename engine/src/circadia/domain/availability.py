@@ -1,20 +1,22 @@
 from dataclasses import replace
 
-from .events import LightAvailabilityEvent, SensorAvailabilityEvent, ZigbeeBridgeAvailabilityEvent
-from .lighting import ZoneState
-from .policy import Policy
-from .state import Recovery, State
+from circadia.domain.events import (
+    LightAvailabilityEvent,
+    SensorAvailabilityEvent,
+    ZigbeeBridgeAvailabilityEvent,
+)
+from circadia.domain.lighting import ZoneState
+from circadia.domain.policy import Policy
+from circadia.domain.state import Recovery, State
 
 LIGHT_RECOVERY_SECONDS = 1
 
 
 def zigbee_ready(policy: Policy, state: State) -> bool:
-    """The Zigbee bridge and all activity sensors are known online."""
     return state.zigbee_bridge_online and policy.sensors <= state.online_sensors
 
 
 def rebind(policy: Policy, state: State) -> State:
-    """Forget what came from lamps and sensors that no longer belong to the room."""
     context = state.context
     sensors = policy.sensors | {policy.ambient.sensor}
     readings = {key: value for key, value in state.readings.items() if key in policy.sensors}
@@ -22,6 +24,7 @@ def rebind(policy: Policy, state: State) -> State:
     if recovery is not None:
         lights = recovery.lights.intersection(policy.lights)
         recovery = replace(recovery, lights=lights) if lights else None
+    battery = {key: value for key, value in state.battery.items() if key in sensors}
     state = replace(
         state.with_context(
             holds=tuple(hold for hold in context.holds if hold.light in policy.lights),
@@ -30,14 +33,13 @@ def rebind(policy: Policy, state: State) -> State:
             zones=ZoneState(),
         ),
         online_sensors=frozenset(key for key in state.online_sensors if key in sensors),
-        battery={key: value for key, value in state.battery.items() if key in sensors},
-        # The lamps may be new, so write the scene of an occupied room again.
+        battery=battery,
         schedule_scene_at_last_write=None,
     )
     if context.ambient is not None and context.ambient.sensor not in sensors:
         state = state.with_context(ambient=None, lux=None)
-    if not any(readings.get(sensor) for sensor in policy.presence):
-        # The detector that saw somebody may now belong to another room.
+    still_present = any(readings.get(sensor) for sensor in policy.presence)
+    if not still_present:
         state = _forget_occupancy(state)
     return replace(state, readings=readings)
 
@@ -53,7 +55,6 @@ def update_light_availability(state: State, event: LightAvailabilityEvent, now: 
         return state.with_context(unreachable_lights=missing | {event.light}, recovery=recovery)
     if event.light not in missing:
         return state
-    # Several bulbs may reboot together. Let Hue finish publishing their startup values.
     return replace(
         state.with_context(
             unreachable_lights=missing - {event.light},
@@ -83,21 +84,19 @@ def update_zigbee_availability(
             if sensor not in policy.sensors:
                 return state.with_context(ambient=None, lux=None)
             present = policy.presence & state.online_sensors
-            if any(state.readings.get(key) for key in present):
-                # Losing another detector cannot invalidate a seated person's
-                # last positive report. Forget negative evidence for shutdown.
-                active = {key: True for key in present if state.readings.get(key)}
-                return replace(state, readings=active, vacancy_deadline=None)
+            seated = {key: True for key in present if state.readings.get(key)}
+            if seated:
+                return replace(state, readings=seated, vacancy_deadline=None)
     return _forget_occupancy(state)
 
 
 def _forget_occupancy(state: State) -> State:
+    requested_off = state.scene_override == "manual_off"
     return replace(
         state,
         context=replace(state.context, ambient=None, leaving=False, lux=None),
         readings={},
         vacancy_deadline=None,
-        # A sensor outage invalidates automatic vacancy decisions, but a user request still stands.
-        turn_off_retry_at=state.turn_off_retry_at if state.scene_override == "manual_off" else None,
+        turn_off_retry_at=state.turn_off_retry_at if requested_off else None,
         occupied=None,
     )

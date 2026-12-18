@@ -1,5 +1,3 @@
-"""Everything that applies to one room, in the words of the YAML file."""
-
 from collections.abc import Mapping
 from datetime import date
 
@@ -9,7 +7,6 @@ from circadia.config import AdaptiveRange, Config, Context, Light, duration
 
 
 def overview(config: Config, name: str, day: date) -> dict[str, object]:
-    """Include what the room inherits, and write the schedule of one day as clock times."""
     room = config.rooms[name]
     settings, policy = room.settings, room.policy
     schedule = {start.isoformat("minutes"): scene for start, scene in policy.schedule_on(day)}
@@ -46,9 +43,12 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
             }
             for rule, zone in zip(settings.rules, policy.rules.zones, strict=True)
         ],
-        "lamps": {key: _named(config, lamp, "hue") for key, lamp in settings.lamps.items()},
+        "lamps": {
+            key: _entry_with_name(config, lamp, "hue") for key, lamp in settings.lamps.items()
+        },
         "sensors": {
-            key: _named(config, sensor, "zigbee") for key, sensor in settings.sensors.items()
+            key: _entry_with_name(config, sensor, "zigbee")
+            for key, sensor in settings.sensors.items()
         },
         "scenes": {scene: _scene(config, name, scene) for scene in room.scenes if scene in used},
     }
@@ -86,10 +86,9 @@ def _scene(config: Config, room: str, scene: str) -> Mapping[str, object]:
     return {key: _light(lights.get(key, Light(brightness=0))) for key in settings.lamps}
 
 
-def _named(config: Config, device: BaseModel, key: str) -> dict[str, object]:
-    """A lamp or sensor as the file writes it, with its name instead of its ID."""
+def _entry_with_name(config: Config, device: BaseModel, id_key: str) -> dict[str, object]:
     entry = device.model_dump(mode="json", exclude_none=True)
-    return {**entry, key: _name(config, entry[key])}
+    return {**entry, id_key: _name(config, entry[id_key])}
 
 
 def _name(config: Config, identifier: object) -> str:

@@ -1,55 +1,49 @@
+from __future__ import annotations
+
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
-from .controls import AdaptivePlan, Levels, Source
+from circadia.domain.controls import AdaptivePlan, Levels, Source
 
 _MIRED = 1_000_000
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class WakeUp:
-    """Begin the first visit of a phase with the light of the night and brighten it slowly."""
-
     phase: str
     ramp_seconds: float
-    # The scenes that give every lit lamp the same white light. Only they can blend.
-    levels: tuple[tuple[str, Levels], ...] = ()
+    white_scenes: tuple[tuple[str, Levels], ...] = ()
 
     def blend(self, night: str, scene: str, elapsed_seconds: float) -> Levels | None:
-        """The light on the way from the night's scene to the scheduled one, if it brightens."""
-        known = dict(self.levels)
-        start, end = known.get(night), known.get(scene)
+        white = dict(self.white_scenes)
+        start, end = white.get(night), white.get(scene)
         if start is None or end is None or start.brightness >= end.brightness:
             return None
         share = max(0.0, min(1.0, elapsed_seconds / self.ramp_seconds))
         brightness = start.brightness + (end.brightness - start.brightness) * share
-        # Equal steps in mired look equally large.
-        mired = _MIRED / start.kelvin + (_MIRED / end.kelvin - _MIRED / start.kelvin) * share
+        start_mired, end_mired = _MIRED / start.kelvin, _MIRED / end.kelvin
+        mired = start_mired + (end_mired - start_mired) * share
         return Levels(round(brightness, 1), round(_MIRED / mired))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Waking:
-    """How far a room is between the night and the end of its wake-up ramp."""
-
-    # The scene before the phase began, until the ramp of the first visit is over.
     night: str | None = None
     since: float | None = None
     fading: bool = False
 
     def observe(
         self, plan: WakeUp, phase: str | None, scene: str, occupied: bool, now: float
-    ) -> "Waking":
+    ) -> Waking:
         if phase != plan.phase:
             return Waking(night=scene)
-        if self.night is None or self.since is not None or not occupied:
-            # Without a night to start from, as after a restart, the phase keeps its light.
+        ramp_started = self.since is not None
+        if self.night is None or ramp_started or not occupied:
             return self
         return replace(self, since=now)
 
     def levels(self, plan: WakeUp, scene: str, now: float) -> Levels | None:
-        """The light that the ramp has reached, or None once it is over."""
         if self.night is None or self.since is None or now - self.since >= plan.ramp_seconds:
             return None
         return plan.blend(self.night, scene, now - self.since)
@@ -58,7 +52,7 @@ class Waking:
         return plan.ramp_seconds - (now - (self.since if self.since is not None else now))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneRule:
     name: str
     sensors: frozenset[str]
@@ -67,8 +61,7 @@ class ZoneRule:
     dwell_seconds: float
     phases: frozenset[str]
 
-    def covers(self, other: "ZoneRule") -> bool:
-        """Whether this rule also applies to every lamp whenever the other one does."""
+    def covers(self, other: ZoneRule) -> bool:
         return (
             self.sensors == other.sensors
             and self.dwell_seconds <= other.dwell_seconds
@@ -77,7 +70,7 @@ class ZoneRule:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class RoomRules:
     zones: tuple[ZoneRule, ...] = ()
     sources: tuple[Source, ...] = ()
@@ -86,17 +79,15 @@ class RoomRules:
     wake_up: WakeUp | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneChoice:
     light: str
     rule: str
     scene: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneState:
-    # Dwell belongs to the detector group. Renaming a rule can preserve it,
-    # but rebinding a zone to different detectors must start a fresh interval.
     since: tuple[tuple[frozenset[str], float], ...] = ()
     motion_until: tuple[tuple[str, float], ...] = ()
     applied: tuple[ZoneChoice, ...] = ()
@@ -109,8 +100,7 @@ class ZoneState:
         now: float,
         *,
         motion: tuple[str, float] | None,
-    ) -> "ZoneState":
-        # PIRs that only send positive edges cannot keep a zone occupied forever.
+    ) -> ZoneState:
         deadlines = {key: end for key, end in self.motion_until if end > now and readings.get(key)}
         if motion is not None:
             sensor, deadline = motion
@@ -124,7 +114,6 @@ class ZoneState:
         return replace(self, since=tuple(occupied.items()), motion_until=tuple(deadlines.items()))
 
     def select(self, plan: RoomRules, now: float, local: time | datetime) -> tuple[ZoneChoice, ...]:
-        """The first matching rule of the plan wins for each lamp."""
         since = dict(self.since)
         phase = plan.phase_at(local) if plan.phase_at else None
         winners = {}

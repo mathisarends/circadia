@@ -17,7 +17,7 @@ from circadia.domain import (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Visit:
     day: date
     at: time
@@ -74,4 +74,4 @@ async def simulate(config: Config, room: str, visit: Visit) -> Arrival:
 
 class _SilentJournal:
     def record(self, kind: str, room: str, **fields: object) -> None:
-        """A single visit returns a structured decision directly."""
+        pass
