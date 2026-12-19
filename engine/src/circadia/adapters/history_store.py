@@ -7,7 +7,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict
+
+from pydantic import JsonValue
 
 _VERSION = 1
 _APPLICATION = int.from_bytes(b"CIRC")
@@ -46,7 +48,7 @@ class Entry:
 class ContextEntry(NamedTuple):
     room: str
     kind: str
-    payload: dict[str, Any]
+    payload: dict[str, JsonValue]
 
 
 class RecordedEvent(TypedDict):
@@ -55,7 +57,7 @@ class RecordedEvent(TypedDict):
     room: str
     kind: str
     correlation_id: str | None
-    payload: dict[str, Any]
+    payload: dict[str, JsonValue]
 
 
 class EventNotFound(ValueError):

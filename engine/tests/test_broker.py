@@ -26,7 +26,7 @@ from circadia.calibration import calibrate
 from circadia.config import Config, HueScene, load
 from circadia.history import History
 from circadia.onboarding import draft
-from circadia.runtime import discover, explain, serve
+from circadia.runtime import Explanation, discover, explain, serve
 
 
 @pytest.fixture
@@ -243,7 +243,7 @@ def test_context_source_and_expiry_reach_explain(
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     config = load(Path("config/adaptive.yaml"))
 
-    async def probe() -> dict[str, object]:
+    async def probe() -> Explanation:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
             await device.subscribe("circadia/status")
             service = asyncio.create_task(serve(config, simulate_lights=True))
@@ -289,7 +289,7 @@ def test_diagnostics_read_the_broker_without_light_writes(
     config = load(Path("config/ambient.yaml"))
     address = config.rooms["wohnzimmer"].settings.sensors["eingang"].zigbee
 
-    async def probe() -> dict[str, object]:
+    async def probe() -> Explanation:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
             data = [{"friendly_name": "door", "ieee_address": address, **PIR_DEFINITION}]
             await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)

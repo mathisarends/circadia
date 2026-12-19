@@ -1,6 +1,8 @@
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from datetime import datetime
-from typing import Any, NamedTuple, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
+
+from pydantic import JsonValue
 
 from circadia.adapters.history_store import ContextEntry, EventStore
 
@@ -14,23 +16,27 @@ class _Source(NamedTuple):
     device: str
 
 
-class _Message(TypedDict):
+class ExportFrame(TypedDict):
     at: int
-    topic: str
-    payload: object
-    retained: bool
+    topic: NotRequired[str]
+    payload: NotRequired[JsonValue]
+    retained: NotRequired[bool]
+    manual: NotRequired[dict[str, JsonValue]]
+    connectivity: NotRequired[dict[str, JsonValue]]
 
 
 def export_trace(
     store: EventStore, start: datetime, end: datetime, room: str | None
-) -> Iterator[Mapping[str, object]]:
-    inventory: dict[str, list[dict[str, Any]]] = {}
-    latest: dict[_Source, dict[str, Any]] = {}
+) -> Iterator[ExportFrame]:
+    inventory: dict[str, list[JsonValue]] = {}
+    latest: dict[_Source, dict[str, JsonValue]] = {}
     for name, kind, payload in _decoder_setup_before(store, start, room):
         if kind == "devices":
-            inventory[name] = payload["payload"]
+            inventory[name] = _devices(payload)
         else:
             device = payload.get("light") or payload.get("sensor") or ""
+            if not isinstance(device, str):
+                raise ValueError("Expected a device name in the recorded state")
             latest[_Source(name, kind, device)] = payload
     if inventory:
         yield _catalog(0, inventory, retained=True)
@@ -40,12 +46,11 @@ def export_trace(
         at = int((datetime.fromisoformat(event["at"]) - start).total_seconds())
         if event["kind"] == "devices":
             payload = event["payload"]
-            inventory[event["room"]] = payload["payload"]
-            yield _catalog(at, inventory, retained=payload["retained"])
+            inventory[event["room"]] = _devices(payload)
+            yield _catalog(at, inventory, retained=_retained(payload))
         elif event["kind"] in ("manual", "connectivity") or event["payload"]["payload"] is not None:
             yield _frame(at, event["room"], event["kind"], event["payload"])
-    deadline_check_at_end = {"at": int((end - start).total_seconds())}
-    yield deadline_check_at_end
+    yield {"at": int((end - start).total_seconds())}
 
 
 def _decoder_setup_before(
@@ -56,7 +61,37 @@ def _decoder_setup_before(
         yield ContextEntry(event["room"], event["kind"], event["payload"])
 
 
-def _catalog(at: int, inventory: dict[str, list[dict[str, Any]]], *, retained: bool) -> _Message:
+def _devices(payload: dict[str, JsonValue]) -> list[JsonValue]:
+    devices = payload["payload"]
+    if not isinstance(devices, list):
+        raise ValueError("Expected a device list in the recorded inventory")
+    return devices
+
+
+def _frame(at: int, room: str, kind: str, payload: dict[str, JsonValue]) -> ExportFrame:
+    if kind == "manual":
+        return {"at": at, "manual": {"room": room, **payload}}
+    if kind == "connectivity":
+        return {"at": at, "connectivity": {"room": room, **payload}}
+    topic = payload["topic"]
+    if not isinstance(topic, str):
+        raise ValueError("Expected a topic in the recorded message")
+    return {
+        "at": at,
+        "topic": topic,
+        "payload": payload["payload"],
+        "retained": _retained(payload),
+    }
+
+
+def _retained(payload: dict[str, JsonValue]) -> bool:
+    retained = payload["retained"]
+    if not isinstance(retained, bool):
+        raise ValueError("Expected a boolean retained flag in the recorded message")
+    return retained
+
+
+def _catalog(at: int, inventory: dict[str, list[JsonValue]], *, retained: bool) -> ExportFrame:
     devices = []
     for group in inventory.values():
         devices.extend(group)
@@ -66,11 +101,3 @@ def _catalog(at: int, inventory: dict[str, list[dict[str, Any]]], *, retained: b
         "payload": devices,
         "retained": retained,
     }
-
-
-def _frame(at: int, room: str, kind: str, payload: dict[str, Any]) -> Mapping[str, object]:
-    if kind in ("manual", "connectivity"):
-        return {"at": at, kind: {"room": room, **payload}}
-    return _Message(
-        at=at, topic=payload["topic"], payload=payload["payload"], retained=payload["retained"]
-    )

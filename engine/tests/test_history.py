@@ -260,6 +260,38 @@ def test_export_scopes_the_inventory_and_replays_a_midday_range(
     assert [command["action"] for _, command in replayed["commands"]] == ["apply_scene", "turn_off"]
 
 
+@pytest.mark.parametrize(
+    ("kind", "payload", "error"),
+    [
+        ("devices", {"payload": {}, "retained": True}, "device list"),
+        ("zigbee", {"topic": "pir", "payload": {}, "retained": "false"}, "boolean retained"),
+        ("zigbee", {"topic": None, "payload": {}, "retained": False}, "topic"),
+    ],
+)
+def test_export_rejects_malformed_recorded_messages(
+    tmp_path: Path, kind: str, payload: dict[str, object], error: str
+) -> None:
+    history = History(home(tmp_path))
+    store = EventStore(tmp_path / "test.db")
+    store.append([Entry(START, ROOM, kind, json.dumps(payload))], purge_before=None)
+    with pytest.raises(ValueError, match=error):
+        list(history.export(START, START + timedelta(seconds=1)))
+
+
+async def test_invalid_observation_records_a_gap_and_keeps_the_rest_of_the_batch(
+    tmp_path: Path,
+) -> None:
+    config = home(tmp_path)
+    async with recording(config, clock()) as recorder:
+        assert recorder is not None
+        recorder.record("sensor", ROOM, event=TickEvent())
+        recorder.observe(ROOM, ManualLightChangeEvent(False))
+    history = History(config)
+    manual, gap = history.events()
+    assert manual["kind"] == "manual" and manual["payload"]["on"] is False
+    assert gap["kind"] == "gap" and gap["payload"]["dropped"] == 1
+
+
 def test_retention_preserves_decoder_setup_until_room_erasure(tmp_path: Path) -> None:
     config = home(tmp_path)
     history = History(config)

@@ -1,4 +1,4 @@
-from typing import Any
+from pydantic.json_schema import JsonSchemaValue
 
 from circadia.config.compact import Hardware
 from circadia.config.home import Home
@@ -8,11 +8,13 @@ _DRAFT = "https://json-schema.org/draft/2020-12/schema"
 _DURATION_TYPES = ("#/$defs/Duration", "#/$defs/Wait")
 
 
-def home_schema() -> dict[str, Any]:
+def home_schema() -> JsonSchemaValue:
     schema = Home.model_json_schema()
     hardware = Hardware.model_json_schema()
     definitions = schema["$defs"]
-    definitions.update(hardware.pop("$defs"))
+    hardware_definitions = hardware.pop("$defs")
+    hardware_definitions.pop("JsonValue", None)
+    definitions.update(hardware_definitions)
     room = definitions["HomeRoom"]["properties"]
     equipment = definitions["HueEquipment"]["properties"]
     equipment["lamps"] = room["lamps"]
@@ -34,11 +36,11 @@ def home_schema() -> dict[str, Any]:
     return _readable(schema)
 
 
-def _room_constraints(rule: dict[str, Any]) -> dict[str, Any]:
+def _room_constraints(rule: JsonSchemaValue) -> JsonSchemaValue:
     return {"properties": {"rooms": {"additionalProperties": rule}}}
 
 
-def _readable(schema: dict[str, Any]) -> dict[str, Any]:
+def _readable(schema: JsonSchemaValue) -> JsonSchemaValue:
     for definition in schema["$defs"].values():
         for entry in definition.get("properties", {}).values():
             repeats_inner_defaults = isinstance(entry.get("default"), dict)

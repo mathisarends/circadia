@@ -1,14 +1,14 @@
 from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any
+from typing import Any, TypedDict
 
-from pydantic import Field, ValidationError
+from pydantic import Field, JsonValue, ValidationError
 
 from circadia.config.home import SensorSettings
 from circadia.config.problems import ConfigError, Place, Problem, Source
 from circadia.config.types import Label, Model, Name
 
-DEFAULT_SCENES = {
+DEFAULT_SCENES: dict[str, JsonValue] = {
     "bright": {"brightness": 85, "warmth": 28},
     "cosy": {"brightness": 40, "warmth": 63},
     "dim": {"brightness": 5, "warmth": 87},
@@ -20,7 +20,7 @@ class PinnedSensor(SensorSettings):
 
 
 class HueEquipment(Model):
-    lamps: dict[Name, dict[str, Any]] = Field(default_factory=dict)
+    lamps: dict[Name, dict[str, JsonValue]] = Field(default_factory=dict)
     hue_scenes: dict[Name, Label] = Field(default_factory=dict)
 
 
@@ -29,7 +29,17 @@ class Hardware(Model):
     sensors: dict[Label, PinnedSensor]
 
 
-def expanded(source: Source) -> dict[str, Any]:
+class _HardwareSection(TypedDict):
+    rooms: dict[str, dict[str, JsonValue]]
+    sensors: dict[str, dict[str, JsonValue]]
+
+
+class _CompactHome(TypedDict):
+    rooms: dict[str, dict[str, JsonValue]]
+    hardware: _HardwareSection
+
+
+def expanded(source: Source) -> dict[str, JsonValue]:
     data = deepcopy(dict(source.data))
     if "hardware" not in data:
         return data
@@ -49,7 +59,7 @@ def expanded(source: Source) -> dict[str, Any]:
     return data
 
 
-def compact_rooms(rooms: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
+def compact_rooms(rooms: Mapping[str, dict[str, Any]]) -> _CompactHome:
     short = {}
     sensors = {}
     lights = {}

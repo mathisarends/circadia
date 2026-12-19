@@ -5,9 +5,10 @@ from datetime import UTC, datetime, timedelta
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import median
-from typing import Any, TypedDict
+from typing import TypedDict
 
 from circadia.adapters.diagnostics import room_reports
+from circadia.adapters.room_api import RoomReport
 from circadia.config import MqttSettings
 from circadia.domain import Policy
 from circadia.files import HomeFile
@@ -103,7 +104,7 @@ async def _measure(room: str, policy: Policy, count: int, timeout_seconds: float
     raise ValueError("Room stream ended during calibration")
 
 
-def _sample(state: dict[str, Any], max_age_seconds: float) -> tuple[datetime, float]:
+def _sample(state: RoomReport, max_age_seconds: float) -> tuple[datetime, float]:
     if state.get("bridge") is not True or state["ambient_sensor"] not in state.get("online", []):
         raise ValueError("Daylight sensor or Zigbee bridge offline")
     if state.get("light_on") is not False or state.get("fading_until") is not None:

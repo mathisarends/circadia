@@ -1,6 +1,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
+
+from pydantic import JsonValue
 
 from circadia.config import (
     DEFAULT_SCENES,
@@ -87,7 +89,12 @@ def draft(
     return Draft(text, tuple(automated), (*comparison.notes, *hints))
 
 
-def _sections(comparison: Comparison) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+class _Sections(NamedTuple):
+    rooms: dict[str, dict[str, JsonValue]]
+    ids: dict[str, dict[str, JsonValue]]
+
+
+def _sections(comparison: Comparison) -> _Sections:
     rooms: dict[str, dict[str, Any]] = {}
     ids: dict[str, Any] = {}
     for proposal in comparison.proposals:
@@ -97,10 +104,11 @@ def _sections(comparison: Comparison) -> tuple[dict[str, dict[str, Any]], dict[s
                 entry = entry.setdefault(key, {})
             entry[place[-1]] = value
     ordered = {name: _equipment_first(rooms[name]) for name in sorted(rooms)}
-    return ordered, {kind: ids[kind] for kind in _IDS_ORDER if kind in ids}
+    ordered_ids = {kind: ids[kind] for kind in _IDS_ORDER if kind in ids}
+    return _Sections(ordered, ordered_ids)
 
 
-def _equipment_first(room: dict[str, Any]) -> dict[str, Any]:
+def _equipment_first(room: dict[str, JsonValue]) -> dict[str, JsonValue]:
     equipment = [key for key in Equipment.__annotations__ if key in room]
     behavior = [key for key in room if key not in equipment]
     return {key: room[key] for key in (*equipment, *behavior)}

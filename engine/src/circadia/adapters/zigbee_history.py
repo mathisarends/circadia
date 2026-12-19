@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TypedDict
 from uuid import uuid4
 
 from z2mify.transport import Message, Session, Transport
@@ -31,6 +32,10 @@ class RecordingTransport(Transport):
     async def _connect(self) -> AsyncGenerator[Session]:
         async with self._source.connect() as session:
             yield _Session(session, self._history)
+
+
+class PacketFields(TypedDict, total=False):
+    message: Message
 
 
 @dataclass(frozen=True, slots=True)
