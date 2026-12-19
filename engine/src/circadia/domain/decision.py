@@ -26,13 +26,7 @@ from circadia.domain.events import (
 from circadia.domain.lighting import ZoneState
 from circadia.domain.manual import adjust_light, manual_change, request_scene, resume
 from circadia.domain.policy import HANDS_OFF, Policy
-from circadia.domain.scenes import (
-    active_scene,
-    adapt_to_daylight,
-    observe_zones,
-    wake_up,
-    zone_command,
-)
+from circadia.domain.scenes import SceneContext, active_scene, observe_zones
 from circadia.domain.sensors import needs_light, sensor_report
 from circadia.domain.state import Decision, State
 from circadia.domain.timers import tick
@@ -67,14 +61,16 @@ def decide(
         return state, command
     if warned and command is None and state.light_on is not False:
         command = Undim()
-    update_lighting = isinstance(event, (SensorReportEvent, TickEvent))
-    if policy.rules.zones or state.context.zones != ZoneState():
+    has_zones = bool(policy.rules.zones) or state.context.zones != ZoneState()
+    if has_zones:
         state = observe_zones(policy, state, event, now)
-        if update_lighting:
-            command = zone_command(policy, state, command, now, local)
-    if policy.rules.adaptive and update_lighting:
-        command = adapt_to_daylight(policy, state, command, now, local)
-    state, command = wake_up(policy, state, command, now, local)
+    scenes = SceneContext(policy, state, now, local)
+    if isinstance(event, (SensorReportEvent, TickEvent)):
+        if has_zones:
+            command = scenes.zone_command(command)
+        if policy.rules.adaptive:
+            command = scenes.adapt_to_daylight(command)
+    state, command = scenes.wake_up(command)
     if isinstance(command, ApplyScene) and state.context.holds:
         command = _protect_lamps(state, command, warned)
     return state, command
