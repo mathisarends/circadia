@@ -3,10 +3,9 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
-from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from circadia.config.compact import DEFAULT_SCENES, expanded
 from circadia.config.home import Ids
@@ -18,7 +17,7 @@ _ADDRESS = re.compile("0x[0-9a-f]{16}")
 @dataclass(frozen=True, slots=True)
 class Named:
     source: Source
-    data: Mapping[str, object]
+    data: Mapping[str, JsonValue]
 
     @property
     def file(self) -> str:
@@ -87,14 +86,14 @@ class _Lookup:
             self.ids = Ids()
             self._ids_valid = False
 
-    def swap_names(self, data: dict[str, Any]) -> None:
+    def swap_names(self, data: dict[str, JsonValue]) -> None:
         rooms = data.get("rooms")
         if isinstance(rooms, dict):
             for name, room in rooms.items():
                 if isinstance(room, dict):
                     self._room(("rooms", name), room)
 
-    def _room(self, place: Place, room: dict[str, Any]) -> None:
+    def _room(self, place: Place, room: dict[str, JsonValue]) -> None:
         hue_room = room.get("hue_room")
         self._swap(room, "hue_room", place, (_HUE_ROOM.table,), _HUE_ROOM)
         for group, key, kind in (("lamps", "hue", _LAMP), ("sensors", "zigbee", _SENSOR)):
@@ -111,7 +110,12 @@ class _Lookup:
             self._swap(scenes, alias, (*place, "hue_scenes"), table, _SCENE)
 
     def _swap(
-        self, entry: dict[str, Any], key: str, place: Place, table: tuple[str, ...], kind: _Kind
+        self,
+        entry: dict[str, JsonValue],
+        key: str,
+        place: Place,
+        table: tuple[str, ...],
+        kind: _Kind,
     ) -> None:
         name = entry.get(key)
         if not isinstance(name, str):

@@ -50,7 +50,7 @@ class HomeFile:
 def _project(
     document: Document, changes: Mapping[tuple[str, ...], object]
 ) -> dict[tuple[str, ...], object]:
-    data = expanded(document)
+    data: dict[str, object] = dict(expanded(document))
     result = {}
     for place, value in changes.items():
         if place[0] != "rooms":
@@ -58,12 +58,18 @@ def _project(
             continue
         parent = data
         for key in place[:-1]:
-            parent = parent.setdefault(key, {})
+            child = parent.setdefault(key, {})
+            if not isinstance(child, dict):
+                raise ValueError(f"Expected a mapping at {key}.")
+            parent = child
         if value is None:
             parent.pop(place[-1], None)
         else:
             parent[place[-1]] = value
-    updated = compact_rooms(data["rooms"])
+    rooms = data["rooms"]
+    if not isinstance(rooms, dict):
+        raise ValueError("Expected a mapping of rooms.")
+    updated = compact_rooms(rooms)
     for section, entries in updated.items():
         _diff((section,), document.data[section], entries, result)
     return result

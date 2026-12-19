@@ -1,18 +1,70 @@
-from collections.abc import Mapping
 from datetime import date
+from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
 
 from circadia.config import AdaptiveRange, Config, Context, Light, duration
 
 
-def overview(config: Config, name: str, day: date) -> dict[str, object]:
+class _ContextReport(TypedDict):
+    states: dict[str, str | None]
+    priority: int
+    debounce: str
+    ttl: str
+
+
+class _RuleReport(TypedDict):
+    at: str
+    scene: str
+    after: str
+    phases: list[str]
+    lamps: list[str]
+
+
+class _Range(TypedDict):
+    dark: dict[str, float | str]
+    bright: dict[str, float | str]
+
+
+class _AdaptiveSettings(_Range):
+    interval: str
+    phases: dict[str, _Range]
+
+
+type _Scene = dict[str, float | str] | dict[str, dict[str, float | str]]
+
+
+class _Overview(TypedDict):
+    room: str
+    name: str
+    date: str
+    schedule: dict[str, str]
+    turn_on_when: str
+    dark_below_lux: float
+    hysteresis_lux: float
+    turn_off_after: str
+    transitions: dict[str, str]
+    manual_override: str
+    pause_for: str
+    modes: dict[str, str]
+    contexts: dict[str, _ContextReport]
+    rules: list[_RuleReport]
+    lamps: dict[str, dict[str, str]]
+    sensors: dict[str, dict[str, str]]
+    scenes: dict[str, _Scene]
+    profile: NotRequired[str]
+    bright_above_lux: NotRequired[float | None]
+    adaptive: NotRequired[_AdaptiveSettings]
+    wake_up: NotRequired[dict[str, str]]
+
+
+def overview(config: Config, name: str, day: date) -> _Overview:
     room = config.rooms[name]
     settings, policy = room.settings, room.policy
     schedule = {start.isoformat("minutes"): scene for start, scene in policy.schedule_on(day)}
     lamps = config.lamp_names(name)
     used = {*schedule.values(), *settings.modes.values(), *(rule.scene for rule in settings.rules)}
-    report: dict[str, object] = {
+    report: _Overview = {
         "room": name,
         "name": room.label,
         "date": day.isoformat(),
@@ -69,16 +121,20 @@ def overview(config: Config, name: str, day: date) -> dict[str, object]:
     return report
 
 
-def _context(context: Context) -> Mapping[str, object]:
-    times = {"debounce": duration(context.debounce), "ttl": duration(context.ttl)}
-    return {**context.model_dump(), **times}
+def _context(context: Context) -> _ContextReport:
+    return {
+        "states": context.states,
+        "priority": context.priority,
+        "debounce": duration(context.debounce),
+        "ttl": duration(context.ttl),
+    }
 
 
-def _range(limits: AdaptiveRange) -> dict[str, object]:
+def _range(limits: AdaptiveRange) -> _Range:
     return {"dark": _light(limits.dark), "bright": _light(limits.bright)}
 
 
-def _scene(config: Config, room: str, scene: str) -> Mapping[str, object]:
+def _scene(config: Config, room: str, scene: str) -> _Scene:
     settings = config.rooms[room].settings
     if scene in settings.hue_scenes:
         return {"hue": _name(config, settings.hue_scenes[scene])}
@@ -88,7 +144,7 @@ def _scene(config: Config, room: str, scene: str) -> Mapping[str, object]:
     return {key: _light(lights.get(key, Light(brightness=0))) for key in settings.lamps}
 
 
-def _entry_with_name(config: Config, device: BaseModel, id_key: str) -> dict[str, object]:
+def _entry_with_name(config: Config, device: BaseModel, id_key: str) -> dict[str, str]:
     entry = device.model_dump(mode="json", exclude_none=True)
     return {**entry, id_key: _name(config, entry[id_key])}
 
@@ -97,5 +153,5 @@ def _name(config: Config, identifier: object) -> str:
     return config.home.ids.names().get(str(identifier), str(identifier))
 
 
-def _light(light: Light) -> dict[str, object]:
+def _light(light: Light) -> dict[str, float | str]:
     return light.model_dump(exclude_none=True)

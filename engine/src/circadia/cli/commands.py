@@ -1,6 +1,5 @@
 import argparse
 import json
-from collections.abc import Mapping
 from datetime import datetime
 from math import isfinite
 from zoneinfo import ZoneInfo
@@ -14,9 +13,9 @@ from circadia.config import Config, ConfigError, home_schema, load, render
 from circadia.devices import AmbiguousSensorError
 from circadia.history import History
 from circadia.overview import overview
-from circadia.preview import Visit, simulate
+from circadia.preview import Arrival, Visit, simulate
 from circadia.replay import replay
-from circadia.runtime import discover, explain, serve
+from circadia.runtime import Explanation, discover, explain, serve
 
 
 def main() -> None:
@@ -122,7 +121,7 @@ def _run_history(config: Config, args: argparse.Namespace) -> None:
                 print(json.dumps(frame, separators=(",", ":")))
 
 
-def _room_report(config: Config, args: argparse.Namespace) -> Mapping[str, object]:
+def _room_report(config: Config, args: argparse.Namespace) -> Explanation | Arrival:
     _check_room(config, args.room)
     if args.command == "explain":
         return run(explain(config, args.room))

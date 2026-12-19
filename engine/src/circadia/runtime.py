@@ -7,12 +7,13 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from circadia.adapters.clock import SystemClock
-from circadia.adapters.diagnostics import inventory, read_room
+from circadia.adapters.diagnostics import Discovery, inventory, read_room
 from circadia.adapters.hue import HueLights, connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.recording import recording
+from circadia.adapters.room_api import RoomReport
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.adapters.zigbee_history import RecordingTransport
 from circadia.application import Engine, RoomInbox, correlated, correlation_id
@@ -23,11 +24,21 @@ from circadia.wiring import assemble
 _CONFIG_POLL_SECONDS = 1
 
 
-async def discover(*, include_hue: bool) -> dict[str, object]:
+class Explanation(RoomReport):
+    room: str
+    active: list[str]
+    scheduled_scene: str
+    next_schedule_change: dict[str, str] | None
+    daylight_source: str | None
+    missing_sensors: list[str]
+    threshold_lux: float | None
+
+
+async def discover(*, include_hue: bool) -> Discovery:
     return await inventory(MqttSettings(), HueSettings() if include_hue else None)
 
 
-async def explain(config: Config, room: str) -> dict[str, object]:
+async def explain(config: Config, room: str) -> Explanation:
     state = await read_room(room, MqttSettings())
     policy = config.rooms[room].policy
     local = datetime.now(ZoneInfo(config.timezone))
@@ -43,7 +54,7 @@ async def explain(config: Config, room: str) -> dict[str, object]:
         "next_schedule_change": {"at": upcoming.at.isoformat(), "scene": upcoming.scene}
         if upcoming
         else None,
-        "daylight_source": names.get(source, source),
+        "daylight_source": names.get(source, source) if source is not None else None,
         "missing_sensors": sorted(
             names.get(k, k) for k in policy.sensors.difference(state.get("online", []))
         ),

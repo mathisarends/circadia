@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 import yaml
+from pydantic import JsonValue
 from yaml.composer import ComposerError
 
 from circadia.config.problems import ConfigError, Place, Problem
@@ -52,7 +53,7 @@ for _tag, _pattern, _first_characters in _NON_TEXT_SCALARS:
 class Document:
     file: str
     text: str
-    data: Mapping[str, object]
+    data: Mapping[str, JsonValue]
     lines: Mapping[Place, int]
 
     def line(self, place: Place) -> int:
@@ -93,13 +94,13 @@ def read_document(file: str, text: str) -> Document:
     def complain(node: yaml.Node, place: Place, message: str) -> None:
         problems.append(Problem(file, node.start_mark.line + 1, place, message))
 
-    def walk(loader: _TextByDefaultLoader, node: yaml.Node, place: Place) -> object:
+    def walk(loader: _TextByDefaultLoader, node: yaml.Node, place: Place) -> JsonValue:
         lines.setdefault(place, node.start_mark.line + 1)
         if isinstance(node, yaml.SequenceNode):
             return [walk(loader, item, (*place, i)) for i, item in enumerate(node.value)]
         if not isinstance(node, yaml.MappingNode):
             return loader.construct_object(node)
-        content: dict[str, object] = {}
+        content: dict[str, JsonValue] = {}
         for key, value in node.value:
             if not isinstance(key, yaml.ScalarNode):
                 complain(key, place, "Use plain text as a key.")

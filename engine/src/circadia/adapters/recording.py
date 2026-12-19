@@ -2,21 +2,22 @@ import asyncio
 import logging
 import time
 from collections import deque
-from collections.abc import AsyncGenerator, Iterator, Mapping
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import NotRequired, TypedDict, cast
 from zoneinfo import ZoneInfo
 
 from hueify.clip.models import Light, LightEvent
+from pydantic import JsonValue
 
 from circadia.adapters.encoding import encode
 from circadia.adapters.history_store import Entry, EventStore
 from circadia.adapters.room_api import state_payload
 from circadia.adapters.status import lamp_report, room_status
-from circadia.adapters.zigbee_history import Packet, ZigbeeHistory
+from circadia.adapters.zigbee_history import Packet, PacketFields, ZigbeeHistory
 from circadia.application import Clock, correlation_id
 from circadia.config import Config
 from circadia.domain import (
@@ -25,6 +26,7 @@ from circadia.domain import (
     ManualLightChangeEvent,
     SensorAvailabilityEvent,
     SensorReportEvent,
+    State,
     zigbee_ready,
 )
 
@@ -46,6 +48,25 @@ class _Manual(TypedDict):
     properties: frozenset[str]
 
 
+class _LampReading(TypedDict):
+    lamp: str
+    on: bool | None
+    brightness: float | None
+    echo: bool
+    kelvin: NotRequired[int]
+    color: NotRequired[str]
+    raw: NotRequired[dict[str, JsonValue]]
+
+
+class _JournalFields(PacketFields, total=False):
+    event: Event | Light | LightEvent
+    echo: bool
+    state: State
+    elapsed: float
+    event_type: str
+    automatic_off: bool
+
+
 @dataclass(frozen=True, slots=True)
 class _Observation:
     at: datetime
@@ -53,7 +74,7 @@ class _Observation:
     config: Config
     kind: str
     room: str
-    fields: Mapping[str, Any]
+    fields: _JournalFields
     cause: str | None
 
 
@@ -86,7 +107,7 @@ class Recorder:
                 self._config,
                 kind,
                 room,
-                fields,
+                cast(_JournalFields, fields),
                 correlation_id.get(),
             )
         )
@@ -165,36 +186,45 @@ class _Writer:
             packet = Packet(item.at, item.received_ns, item.fields["message"], item.cause)
             yield from self._zigbee.receive(item.config, packet)
             return
-        fields = _fields(item)
-        yield Entry(item.at, item.room, item.kind, encode(fields), item.cause, item.received_ns)
+        payload = _encode_observation(item)
+        yield Entry(item.at, item.room, item.kind, payload, item.cause, item.received_ns)
 
 
-def _fields(item: _Observation) -> Mapping[str, object]:
+def _encode_observation(item: _Observation) -> str:
     fields = item.fields
     room = item.room
     if item.kind == "state":
-        return _room_state(item)
+        return _encode_room_state(item)
     if item.kind == "sensor":
         event = fields["event"]
+        if not isinstance(event, (SensorAvailabilityEvent, SensorReportEvent)):
+            raise TypeError("Expected a sensor event")
         sensors = item.config.rooms[room].settings.sensors
         alias = next(
             (name for name, spec in sensors.items() if spec.zigbee == event.sensor), event.sensor
         )
         if isinstance(event, SensorAvailabilityEvent):
-            return {"sensor": alias, "online": event.online}
-        return _Reading(sensor=alias, active=event.active, lux=event.lux, battery=event.battery)
+            return encode({"sensor": alias, "online": event.online})
+        reading = _Reading(sensor=alias, active=event.active, lux=event.lux, battery=event.battery)
+        return encode(reading)
     if item.kind in ("manual", "connectivity"):
         event = fields["event"]
-        lamp = item.config.lamp_names(room).get(event.light)
+        if not isinstance(event, (LightAvailabilityEvent, ManualLightChangeEvent)):
+            raise TypeError("Expected a light event")
+        lamp = item.config.lamp_names(room).get(event.light) if event.light is not None else None
         if isinstance(event, LightAvailabilityEvent):
-            return {"light": lamp, "online": event.online}
-        return _Manual(light=lamp, on=event.on, properties=event.properties)
+            return encode({"light": lamp, "online": event.online})
+        manual = _Manual(light=lamp, on=event.on, properties=event.properties)
+        return encode(manual)
     if item.kind == "hue":
-        return _lamp(item, fields["event"])
-    return fields
+        event = fields["event"]
+        if not isinstance(event, (Light, LightEvent)):
+            raise TypeError("Expected a Hue event")
+        return encode(_lamp(item, event))
+    return encode(fields)
 
 
-def _room_state(item: _Observation) -> Mapping[str, object]:
+def _encode_room_state(item: _Observation) -> str:
     fields = item.fields
     state = fields["state"]
     spec = item.config.rooms[item.room]
@@ -207,17 +237,19 @@ def _room_state(item: _Observation) -> Mapping[str, object]:
     )
     at = item.at.astimezone(ZoneInfo(item.config.timezone))
     status = room_status(item.config, item.room, mqtt_payload, at)
-    return {
-        **asdict(status),
-        "trigger": fields["event_type"],
-        "automatic_off": fields["automatic_off"],
-    }
+    return encode(
+        {
+            **asdict(status),
+            "trigger": fields["event_type"],
+            "automatic_off": fields["automatic_off"],
+        }
+    )
 
 
-def _lamp(item: _Observation, event: Light | LightEvent) -> Mapping[str, object]:
+def _lamp(item: _Observation, event: Light | LightEvent) -> _LampReading:
     lamp = item.config.lamp_names(item.room)[str(event.id)]
     report = lamp_report(event)
-    result: dict[str, object] = {
+    result: _LampReading = {
         "lamp": lamp,
         "on": report.on,
         "brightness": report.brightness,

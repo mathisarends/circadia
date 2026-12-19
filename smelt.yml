@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.26.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.27.0/smelt.schema.json
 version: 4
 
 project:
@@ -8,7 +8,6 @@ project:
 architecture:
   members:
     engine: {may_depend_on: []}
-  # Each library stays with the modules that translate it into Circadia's own types.
   importers:
     aiomqtt:
       only: [circadia.adapters.mqtt, circadia.adapters.diagnostics]
@@ -40,28 +39,15 @@ style:
   private_modules: forbid
   reexports: all
   str_enum_values: explicit
-  # The code explains itself: names, types and tests say what comments would.
   comments: forbid
   module_docstrings: forbid
-  # Docstrings are contracts of Protocols and abstract classes, and the help text
-  # of the YAML file: pydantic writes them into the JSON Schema for editors.
   docstrings: interfaces
   docstring_readers: [pydantic.BaseModel]
   navigation:
-    # Their attributes are endpoints, so hue.clip.lights.get() is one call.
     namespace_types: [hueify.Hue, hueify.clip.ClipClient]
   ordering:
     constants_exempt: true
 
-# Not enabled on purpose:
-# - tests/misplaced-test with a mirror layout: most tests drive the engine, the adapters
-#   and the configuration together and belong to a behavior, not to one module.
-# - frameworks/prefer-pydantic-model: the TypedDicts describe JSON that Circadia writes.
-# - frameworks/forbidden-settings-default: localhost:1883 is the documented broker default.
-# - modeling/redundant-str-enum-value: str_enum_values asks for explicit values.
-# - frameworks/redundant-dishka-provider: MqttSettings reads the environment in its factory.
-# - idioms/prefer-callable-instance: adapters implement protocols with named methods.
-# - complexity/excess-module-imports: runtime.py and replay.py assemble the whole engine.
 rules:
   api/deep-reexport: error
   api/foreign-reexport: error
@@ -89,6 +75,7 @@ rules:
   complexity/excess-constructor-parameters: error
   complexity/excess-positional-parameters: {severity: warning, max: 5}
   complexity/excess-private-definitions: {severity: warning, max: 12}
+  complexity/forbidden-generator-unpacking: error
   complexity/forbidden-nested-conditional: error
   complexity/inline-call-argument: error
   complexity/inline-constructor-receiver: error
@@ -96,7 +83,8 @@ rules:
 
   docs/excess-instruction-words: {severity: error, max: 400}
 
-  frameworks/prefer-secret-type: error
+  fastapi/missing-route-contract: error
+  fastapi/redundant-router-name: error
 
   idioms/bundled-instance-assignment: error
   idioms/conditional-dict-unpacking: error
@@ -130,8 +118,11 @@ rules:
   modeling/prefer-str-enum-discriminator: error
   modeling/str-enum-value-convention: error
 
+  pydantic/prefer-secret-type: error
+
   tests/duplicate-test-double: error
   tests/echoed-expectation: error
+  tests/elapsed-time-assertion: error
   tests/fixture-shadowing: error
   tests/independent-case-loop: error
   tests/inline-cleanup: error
@@ -142,6 +133,7 @@ rules:
   tests/nondeterministic-data: error
   tests/parameter-dependent-branch: hint
   tests/private-access: error
+  tests/real-time-wait: error
   tests/string-patch-target: error
   tests/stubbed-subject: error
   tests/unbounded-wait: error
@@ -153,6 +145,8 @@ rules:
   typing/literal-duplicates-enum: error
   typing/prefer-inline-type-parameters: error
   typing/prefer-unquoted-annotations: error
+  typing/untyped-dict-field: error
+  typing/untyped-dict-return: error
 
   visibility/foreign-private-access: error
   visibility/prefer-private-symbol: error

@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterable, Mapping
+from typing import TypedDict
 
 from circadia.calibration import Calibration
 from circadia.config import Problem
@@ -45,7 +46,14 @@ def print_calibration(result: Calibration, as_json: bool) -> None:
         print("Preview only. Add --apply to save it on the next measurement.")
 
 
-def records(problems: Iterable[Problem]) -> list[dict[str, object]]:
+class _ProblemRecord(TypedDict):
+    file: str
+    line: int
+    path: str
+    message: str
+
+
+def records(problems: Iterable[Problem]) -> list[_ProblemRecord]:
     return [
         {"file": item.file, "line": item.line, "path": item.path, "message": item.message}
         for item in problems

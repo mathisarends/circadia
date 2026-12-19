@@ -1,5 +1,4 @@
 architecture:
-  # A layer imports only the libraries it names under third_party.
   default_third_party: deny
   packages:
     domain-api:
@@ -21,7 +20,7 @@ architecture:
       may_depend_on: [application, configuration, domain]
       third_party: {allow: [aiomqtt, httpx2, hueify, pydantic, z2mify]}
     offline:
-      modules: [circadia.adapters.offline, circadia.adapters.trace]
+      modules: [circadia.adapters.offline, circadia.traces]
       may_depend_on: [application, domain]
       third_party: {allow: [pydantic]}
     wiring:
@@ -29,9 +28,14 @@ architecture:
       may_depend_on: [application, configuration]
       third_party: {allow: [dishka]}
     execution:
-      modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history]
+      modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history, circadia.traces.export]
       may_depend_on: [adapters, application, configuration, domain, offline, wiring]
       third_party: {allow: [pydantic, z2mify]}
     cli:
       modules: [circadia.cli]
       may_depend_on: [configuration, execution]
+
+overrides:
+  - match: circadia.traces
+    rules:
+      pydantic/prefer-model: error

@@ -1,12 +1,14 @@
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict
 from zoneinfo import ZoneInfo
 
-from circadia.adapters.history_replay import export_trace
+from pydantic import JsonValue
+
 from circadia.adapters.history_store import EventStore, RecordedEvent
 from circadia.config import Config
+from circadia.traces.export import export_trace
 
 
 class WeeklyReport(TypedDict):
@@ -23,9 +25,9 @@ class _Week(NamedTuple):
 
 
 class RoomHistory(TypedDict):
-    status: dict[str, Any] | None
-    lamps: dict[str, dict[str, Any]]
-    sensors: dict[str, dict[str, Any]]
+    status: dict[str, JsonValue] | None
+    lamps: dict[str, dict[str, JsonValue]]
+    sensors: dict[str, dict[str, JsonValue]]
 
 
 class Snapshot(TypedDict):
@@ -105,9 +107,10 @@ class History:
 
     def export(
         self, start: datetime, end: datetime, room: str | None = None
-    ) -> Iterator[Mapping[str, object]]:
+    ) -> Iterator[dict[str, JsonValue]]:
         _check_interval(start, end)
-        return export_trace(self._store, _utc(start), _utc(end), room)
+        frames = export_trace(self._store, _utc(start), _utc(end), room)
+        return (frame.model_dump(mode="json", exclude_unset=True) for frame in frames)
 
     def forget(self, room: str | None = None) -> int:
         return self._store.forget(room)
@@ -145,15 +148,15 @@ def _apply(snapshot: Snapshot, event: RecordedEvent) -> None:
         room["status"] = {
             key: value for key, value in data.items() if key not in ("automatic_off", "trigger")
         }
-    elif kind == "sensor" and data.get("sensor"):
-        sensor = room["sensors"].setdefault(data["sensor"], {})
+    elif kind == "sensor" and isinstance(name := data.get("sensor"), str) and name:
+        sensor = room["sensors"].setdefault(name, {})
         _copy_known(sensor, data, ("online", "active", "lux", "battery"))
         if "active" in data:
             sensor["reported_at"] = event["at"]
-    elif kind == "connectivity":
-        room["lamps"].setdefault(data["light"], {})["reachable"] = data["online"]
-    elif kind == "hue":
-        lamp = room["lamps"].setdefault(data["lamp"], {})
+    elif kind == "connectivity" and isinstance(name := data.get("light"), str):
+        room["lamps"].setdefault(name, {})["reachable"] = data["online"]
+    elif kind == "hue" and isinstance(name := data.get("lamp"), str):
+        lamp = room["lamps"].setdefault(name, {})
         if "kelvin" in data:
             lamp.pop("color", None)
         if "color" in data:
@@ -162,7 +165,9 @@ def _apply(snapshot: Snapshot, event: RecordedEvent) -> None:
         lamp["observed_at"] = event["at"]
 
 
-def _copy_known(target: dict[str, Any], source: dict[str, Any], keys: tuple[str, ...]) -> None:
+def _copy_known(
+    target: dict[str, JsonValue], source: dict[str, JsonValue], keys: tuple[str, ...]
+) -> None:
     for key in keys:
         if source.get(key) is not None:
             target[key] = source[key]

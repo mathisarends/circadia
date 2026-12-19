@@ -32,14 +32,13 @@ class _LampRule(TypedDict):
     scene: str | None
 
 
-class StatePayload(TypedDict):
+class _StateFields(TypedDict):
     observed_at: str
     occupied: bool | None
     light_on: bool | None
     scene: str | None
     lux: float | None
     bridge: bool
-    online: frozenset[str]
     battery: Mapping[str, float]
     ready: bool
     off_at: str | None
@@ -66,6 +65,14 @@ class StatePayload(TypedDict):
     active_sensors: list[str]
     unreachable_lights: list[str]
     reconcile_at: str | None
+
+
+class StatePayload(_StateFields):
+    online: frozenset[str]
+
+
+class RoomReport(_StateFields):
+    online: list[str]
 
 
 class RequestDecoder:

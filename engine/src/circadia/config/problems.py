@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from difflib import get_close_matches
 from typing import Any, Protocol
 
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
+from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import ErrorDetails
 
 from circadia.config.types import Model
@@ -18,7 +19,6 @@ _EXAMPLES = {
 _RENAMED = {"vacant_after": "turn_off_after"}
 
 type Place = tuple[str | int, ...]
-type _Schema = Mapping[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +51,7 @@ class Source(Protocol):
         """Return the name people know the file by."""
 
     @property
-    def data(self) -> Mapping[str, object]:
+    def data(self) -> Mapping[str, JsonValue]:
         """Return the content of the file."""
 
     def line(self, place: Place) -> int:
@@ -108,7 +108,7 @@ def _closest(name: object, choices: Iterable[str]) -> list[str]:
     return get_close_matches(str(name), choices, 1)
 
 
-def _explain(error: ErrorDetails, schema: _Schema) -> str:
+def _explain(error: ErrorDetails, schema: JsonSchemaValue) -> str:
     context = error.get("ctx", {})
     value = error["input"]
     misfit = (
@@ -157,19 +157,21 @@ def _empty_entries(node: object, place: Place = ()) -> Iterator[Place]:
             yield (*place, key)
 
 
-def _explain_empty(schema: _Schema, place: Place) -> str:
+def _explain_empty(schema: JsonSchemaValue, place: Place) -> str:
     if place[-1] == "color":
         return 'The value is missing. Write the color in quotes, for example "#FF914D".'
     name, _ = _descend(schema, place)[-1]
     return f"The value is missing. {_EXAMPLES.get(name, '')}".strip()
 
 
-def _allowed(schema: _Schema, parent: Iterable[str | int]) -> Iterable[str]:
+def _allowed(schema: JsonSchemaValue, parent: Iterable[str | int]) -> Iterable[str]:
     _, node = _descend(schema, parent)[-1]
     return node.get("properties", {})
 
 
-def _repair(content: dict[str, object], schema: _Schema, place: Place, number: int) -> None:
+def _repair(
+    content: dict[str, JsonValue], schema: JsonSchemaValue, place: Place, number: int
+) -> None:
     identifier = f"00000000-0000-0000-0000-{number:012d}"
     models: dict[str, dict[str, object] | None] = {
         "Light": {"brightness": 50, "warmth": 50},
@@ -204,8 +206,10 @@ def _repair(content: dict[str, object], schema: _Schema, place: Place, number: i
             node[place[-1]] = stand_in
 
 
-def _descend(schema: _Schema, place: Iterable[str | int]) -> list[tuple[str, _Schema]]:
-    levels: list[tuple[str, _Schema]] = [("", schema)]
+def _descend(
+    schema: JsonSchemaValue, place: Iterable[str | int]
+) -> list[tuple[str, JsonSchemaValue]]:
+    levels: list[tuple[str, JsonSchemaValue]] = [("", schema)]
     for part in place:
         _, node = levels[-1]
         inner = node.get("properties", {}).get(part)
