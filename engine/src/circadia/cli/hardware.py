@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import NamedTuple
 
 from circadia.cli.event_loop import run
+from circadia.cli.parser import Command
 from circadia.cli.report import print_report, records
 from circadia.config import Location
 from circadia.devices import assignment
@@ -23,7 +24,7 @@ class _Answers(NamedTuple):
 
 def devices(args: argparse.Namespace) -> None:
     file = HomeFile(args.config)
-    if args.command == "doctor":
+    if args.command == Command.DOCTOR:
         inventory = Inventory.model_validate(_inventory(args))
         print_report(diagnose(file.config, inventory), args.json)
         return

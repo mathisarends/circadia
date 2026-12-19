@@ -66,8 +66,13 @@ class ZoneRule:
             self.sensors == other.sensors
             and self.dwell_seconds <= other.dwell_seconds
             and set(self.lights).issuperset(other.lights)
-            and (not self.phases or (bool(other.phases) and self.phases >= other.phases))
+            and self._covers_phases(other.phases)
         )
+
+    def _covers_phases(self, phases: frozenset[str]) -> bool:
+        if not self.phases:
+            return True
+        return bool(phases) and self.phases >= phases
 
 
 @dataclass(frozen=True, slots=True)

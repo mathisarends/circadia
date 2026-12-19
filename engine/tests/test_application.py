@@ -92,8 +92,16 @@ async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
     assert lights.commands == []
 
 
-@pytest.mark.parametrize("sensor_stays_online", [True, False])
-async def test_failed_writes_retry_while_sensor_is_online(sensor_stays_online: bool) -> None:
+@pytest.mark.parametrize(
+    ("sensor_stays_online", "light_on", "commands"),
+    [
+        (True, False, [ApplyScene("bright"), TurnOff()]),
+        (False, None, [ApplyScene("bright")]),
+    ],
+)
+async def test_failed_writes_retry_while_sensor_is_online(
+    sensor_stays_online: bool, light_on: bool | None, commands: list[LightCommand]
+) -> None:
     config = load(Path("config/circadia.yaml"))
     room = "hallway"
     policy = config.policies()[room]
@@ -135,12 +143,8 @@ async def test_failed_writes_retry_while_sensor_is_online(sensor_stays_online: b
     clock.seconds = 36
     await engine.handle(room, TickEvent())
     assert publisher.states[-1].turn_off_retry_at is None
-    expected = [(room, ApplyScene("bright"))]
-    if sensor_stays_online:
-        assert publisher.states[-1].light_on is False
-        assert lights.commands == [*expected, (room, TurnOff())]
-    else:
-        assert lights.commands == expected
+    assert publisher.states[-1].light_on is light_on
+    assert lights.commands == [(room, command) for command in commands]
 
 
 def hallway_engine() -> tuple[Engine, VirtualClock, FaultyLights]:

@@ -3,12 +3,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import httpx2
 import pytest
 from homes import Entries, example
-from hueify import Hue
+from hue_bridge import FakeBridge
 
-from circadia.adapters.hue import HueLights
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.room_api import state_payload
@@ -256,6 +254,25 @@ async def test_a_shared_scene_only_lights_the_lamps_at_the_spot() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("earlier", "later", "shadowed"),
+    [
+        ([], ["night"], True),
+        (["evening", "night"], ["night"], True),
+        (["night"], [], False),
+        (["night"], ["evening", "night"], False),
+    ],
+)
+def test_a_rule_is_shadowed_only_if_the_earlier_rule_covers_all_its_phases(
+    earlier: list[str], later: list[str], shadowed: bool
+) -> None:
+    rule = {"at": "sofa", "scene": "leselicht"}
+    entries = [{**rule, "phases": earlier}, {**rule, "phases": later}]
+    config = example("zones", {f"rooms/{ROOM}/rules": entries})
+    hints = [hint.message for hint in config.hints]
+    assert ("An earlier rule always wins over this one." in hints) is shadowed
+
+
 async def test_the_topmost_rule_of_the_current_phase_wins() -> None:
     config = example(
         "zones",
@@ -279,86 +296,73 @@ async def test_the_topmost_rule_of_the_current_phase_wins() -> None:
     assert rules(engine, clock)[FLOOR] == "schedule"
 
 
-async def test_zone_writes_only_changed_lamps_and_restores_the_baseline(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_zone_writes_only_changed_lamps_and_restores_the_baseline() -> None:
     engine, clock, lights = await ready()
-    writes: dict[str, dict[str, object]] = {}
-
-    async def send(
-        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
-    ) -> httpx2.Response:
-        key = request.url.path.split("/")[-1]
-        writes[key] = json.loads(request.content)
-        return httpx2.Response(
-            200, json={"data": [{"rid": key, "rtype": "light"}], "errors": []}, request=request
-        )
-
-    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
-        monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
-        lamps = HueLights(hue, HOME, clock)
+    bridge = FakeBridge()
+    async with bridge.follow(HOME, clock, lambda *_: None) as lamps:
         await engine.handle(ROOM, SensorReportEvent(SOFA, True))
         clock.seconds = 10
         await engine.handle(ROOM, TickEvent())
         await lamps.apply(*lights.commands[-1])
+        writes = dict(bridge.writes)
         assert set(writes) == {FLOOR, CEILING}
         assert writes[FLOOR]["dimming"] == {"brightness": 55}
-        writes.clear()
+        bridge.writes.clear()
         await engine.handle(ROOM, SensorReportEvent(TABLE, True))
         await lamps.apply(*lights.commands[-1])
+        writes = dict(bridge.writes)
         assert set(writes) == {PENDANT, CEILING}
         assert writes[CEILING]["dimming"] == {"brightness": 65}
-        writes.clear()
+        bridge.writes.clear()
         await engine.handle(ROOM, SensorReportEvent(TABLE, False))
         await lamps.apply(*lights.commands[-1])
+        writes = dict(bridge.writes)
         assert set(writes) == {PENDANT, CEILING}
         assert writes[PENDANT]["on"] == {"on": False}
         assert writes[CEILING]["dimming"] == {"brightness": 10}
 
 
-@pytest.mark.parametrize("partial", [False, True])
-async def test_native_baseline_covers_zone_lights_without_recalling_over_a_winner(
-    monkeypatch: pytest.MonkeyPatch, partial: bool
-) -> None:
+async def native_baseline() -> tuple[Config, VirtualClock, RecordingLights]:
     config = example("zones", {**ABENDROT, f"rooms/{ROOM}/schedule/evening": "abendrot"})
     engine, clock, lights = await ready(config)
     await engine.handle(ROOM, SensorReportEvent(TABLE, True))
-    writes: dict[str, dict[str, object]] = {}
+    return config, clock, lights
 
-    async def send(
-        _client: httpx2.AsyncClient, request: httpx2.Request, **_options: object
-    ) -> httpx2.Response:
-        key = request.url.path.split("/")[-1]
-        if request.method == "GET":
-            resource = {
-                "id": SCENE,
-                "metadata": {"name": "Evening"},
-                "group": {"rid": SCENE, "rtype": "room"},
-                "actions": [
-                    {
-                        "target": {"rid": lamp, "rtype": "light"},
-                        "action": {"on": {"on": True}, "dimming": {"brightness": 20}},
-                    }
-                    for lamp in (WALL, FLOOR, PENDANT, CEILING)
-                    if not partial or lamp != CEILING
-                ],
-            }
-        else:
-            writes[key] = json.loads(request.content)
-            resource = {"rid": key, "rtype": "light"}
-        return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
 
-    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
-        monkeypatch.setattr(type(hue.events), "connected", True)
-        monkeypatch.setattr(httpx2.AsyncClient, "send", send)
-        lamps = HueLights(hue, config, clock)
-        if partial:
-            with pytest.raises(LightUnavailable, match="lamps of all rules"):
-                await lamps.apply(*lights.commands[-1])
-            assert not writes
-        else:
+def scene_bridge(*lamps: str) -> FakeBridge:
+    bridge = FakeBridge()
+    bridge.inventory[f"scene/{SCENE}"] = [
+        {
+            "id": SCENE,
+            "metadata": {"name": "Evening"},
+            "group": {"rid": SCENE, "rtype": "room"},
+            "actions": [
+                {
+                    "target": {"rid": lamp, "rtype": "light"},
+                    "action": {"on": {"on": True}, "dimming": {"brightness": 20}},
+                }
+                for lamp in lamps
+            ],
+        }
+    ]
+    return bridge
+
+
+async def test_native_baseline_must_cover_all_zone_lamps() -> None:
+    config, clock, lights = await native_baseline()
+    bridge = scene_bridge(WALL, FLOOR, PENDANT)
+    async with bridge.follow(config, clock, lambda *_: None) as lamps:
+        with pytest.raises(LightUnavailable, match="lamps of all rules"):
             await lamps.apply(*lights.commands[-1])
-            assert set(writes) == {FLOOR, PENDANT, CEILING, WALL}
-            assert writes[FLOOR]["dimming"] == {"brightness": 20}
-            assert writes[CEILING]["dimming"] == {"brightness": 65}
+        assert not bridge.writes
+
+
+async def test_native_baseline_keeps_the_winning_zone_brightness() -> None:
+    config, clock, lights = await native_baseline()
+    bridge = scene_bridge(WALL, FLOOR, PENDANT, CEILING)
+    async with bridge.follow(config, clock, lambda *_: None) as lamps:
+        await lamps.apply(*lights.commands[-1])
+        writes = dict(bridge.writes)
+        assert set(writes) == {FLOOR, PENDANT, CEILING, WALL}
+        assert writes[FLOOR]["dimming"] == {"brightness": 20}
+        assert writes[CEILING]["dimming"] == {"brightness": 65}
