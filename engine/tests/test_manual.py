@@ -14,6 +14,7 @@ from circadia.config import Config, load
 from circadia.domain import (
     ApplyScene,
     LightAvailabilityEvent,
+    LightCommand,
     ManualLightChangeEvent,
     ModeEvent,
     OffRequestedEvent,
@@ -199,13 +200,23 @@ async def test_mqtt_off_failure_retries_without_ending_the_visit(outage: str | N
     assert lamps.commands[-1] == (ROOM, ApplyScene("abendrot", 0.2))
 
 
-@pytest.mark.parametrize("manual", [None, "off", "adjusted", "scene"])
-async def test_restore_coalesces_lamps_and_respects_the_current_choice(manual: str | None) -> None:
+@pytest.mark.parametrize(
+    ("choice", "expected_reason", "expected_command"),
+    [
+        (None, "occupied", ApplyScene("orientierung", 0.2)),
+        (ManualLightChangeEvent(False), "manual_off", TurnOff()),
+        (ManualLightChangeEvent(True), "manual", RestoreManual(frozenset({FLOOR, TV}), 0.2)),
+        (SceneRequestedEvent("hell"), "manual", ApplyScene("hell", 0.2)),
+    ],
+)
+async def test_restore_coalesces_lamps_and_respects_the_current_choice(
+    choice: ManualLightChangeEvent | SceneRequestedEvent | None,
+    expected_reason: str,
+    expected_command: LightCommand,
+) -> None:
     engine, clock, lamps = await occupied()
-    if manual == "scene":
-        await engine.handle(ROOM, SceneRequestedEvent("hell"))
-    elif manual is not None:
-        await engine.handle(ROOM, ManualLightChangeEvent(manual != "off"))
+    if choice is not None:
+        await engine.handle(ROOM, choice)
     lamps.commands.clear()
     await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, False))
     await engine.handle(ROOM, LightAvailabilityEvent(TV, False))
@@ -225,20 +236,13 @@ async def test_restore_coalesces_lamps_and_respects_the_current_choice(manual: s
         elapsed=clock.seconds,
     )
     assert payload["unreachable_lights"] == [] and payload["reconcile_at"]
-    if manual == "off":
-        assert payload["reason"] == "manual_off"
+    assert payload["reason"] == expected_reason
     clock.seconds += 1
     await engine.handle(ROOM, TickEvent())
     await engine.handle(ROOM, LightAvailabilityEvent(TV, True))
     clock.seconds += 60
     await engine.handle(ROOM, TickEvent())
-    expected = {
-        None: [(ROOM, ApplyScene("orientierung", 0.2))],
-        "scene": [(ROOM, ApplyScene("hell", 0.2))],
-        "off": [(ROOM, TurnOff())],
-        "adjusted": [(ROOM, RestoreManual(frozenset({FLOOR, TV}), 0.2))],
-    }
-    assert lamps.commands == expected[manual]
+    assert lamps.commands == [(ROOM, expected_command)]
     assert engine.states[ROOM].context.recovery is None
 
 

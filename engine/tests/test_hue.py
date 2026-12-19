@@ -31,9 +31,23 @@ def lamp_id(config: Config, room: str, name: str) -> str:
     return str(config.rooms[room].settings.lamps[name].hue)
 
 
-@pytest.mark.parametrize("manual", [{"on": {"on": False}}, {"dimming": {"brightness": 82}}])
+@pytest.mark.parametrize(
+    ("manual", "prop", "restored"),
+    [
+        ({"on": {"on": False}}, "power", {"on": {"on": False}}),
+        (
+            {"dimming": {"brightness": 82}},
+            "brightness",
+            {
+                "on": {"on": True},
+                "dimming": {"brightness": 82},
+                "color_temperature": {"mirek": 417},
+            },
+        ),
+    ],
+)
 async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
-    manual: dict[str, object],
+    manual: dict[str, object], prop: str, restored: dict[str, object]
 ) -> None:
     config = load(Path("config/ambient.yaml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
@@ -52,18 +66,14 @@ async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
         assert not reports
         bridge.report("light", lamp, **manual)
         await bridge.settle()
-        prop = "brightness" if "dimming" in manual else "power"
         tv_light_still_on = True
         assert reports == [ManualLightChangeEvent(tv_light_still_on, lamp, frozenset({prop}))]
         bridge.writes.clear()
         await lights.apply("wohnzimmer", ApplyScene("hell", protected=frozenset({lamp})))
         assert set(dict(bridge.writes)) == {ceiling, lamp_id(config, "wohnzimmer", "tv_licht")}
-        if "dimming" in manual:
-            bridge.writes.clear()
-            await lights.apply("wohnzimmer", RestoreManual(frozenset({lamp})))
-            restored = dict(bridge.writes)[lamp]
-            assert restored["dimming"] == manual["dimming"]
-            assert restored["color_temperature"] == {"mirek": 417}
+        bridge.writes.clear()
+        await lights.apply("wohnzimmer", RestoreManual(frozenset({lamp})))
+        assert bridge.writes == [(lamp, {**restored, "dynamics": {"duration": 0}})]
 
 
 async def test_restoring_partial_manual_adjustments_targets_only_the_returned_lamp() -> None:
@@ -443,26 +453,58 @@ async def test_prepared_scene_skips_reads_until_the_scene_is_edited() -> None:
         assert len(bridge.writes) == 3
 
 
-@pytest.mark.parametrize("outside_room", [False, True])
-async def test_native_scene_recall_and_colored_light_feedback(outside_room: bool) -> None:
-    second_light = "00000000-0000-4000-8000-000000000010"
-    scene_id = "00000000-0000-4000-8000-000000000020"
-    config = example(
+@pytest.fixture
+def hallway_with_scene() -> Config:
+    return example(
         "circadia",
         {
             "rooms/hallway/lamps/wall": {"hue": "Hallway wall"},
             "rooms/hallway/hue_room": "Hallway",
             "rooms/hallway/hue_scenes": {"red": "Abendrot"},
             "ids/hue_rooms/Hallway": "00000000-0000-4000-8000-000000000030",
-            "ids/hue_lamps/Hallway wall": second_light,
-            "ids/hue_scenes/Hallway/Abendrot": scene_id,
+            "ids/hue_lamps/Hallway wall": "00000000-0000-4000-8000-000000000010",
+            "ids/hue_scenes/Hallway/Abendrot": "00000000-0000-4000-8000-000000000020",
         },
     )
+
+
+async def test_native_scene_rejects_a_light_outside_the_room(hallway_with_scene: Config) -> None:
+    scene_id = str(hallway_with_scene.rooms["hallway"].settings.hue_scenes["red"])
+    light = lamp_id(hallway_with_scene, "hallway", "ceiling")
+    outside = lamp_id(hallway_with_scene, "study", "desk")
+    requests: list[tuple[str, str, bytes]] = []
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        requests.append((request.method, request.url.path, request.content))
+        scene = {
+            "id": scene_id,
+            "metadata": {"name": "Abendrot"},
+            "group": {
+                "rid": str(hallway_with_scene.rooms["hallway"].settings.hue_room),
+                "rtype": "room",
+            },
+            "actions": [
+                {"target": {"rid": target, "rtype": "light"}, "action": {"on": {"on": True}}}
+                for target in (light, outside)
+            ],
+        }
+        return httpx2.Response(200, json={"data": [scene], "errors": []})
+
+    bridge = FakeBridge(respond)
+    async with bridge.follow(hallway_with_scene, virtual_clock(), lambda *_: None) as lights:
+        with pytest.raises(LightUnavailable, match="assigned to this room"):
+            await lights.apply("hallway", ApplyScene("red"))
+        assert requests == [("GET", f"/clip/v2/resource/scene/{scene_id}", b"")]
+
+
+async def test_native_scene_recall_and_colored_light_feedback(hallway_with_scene: Config) -> None:
+    config = hallway_with_scene
+    scene_id = str(config.rooms["hallway"].settings.hue_scenes["red"])
+    second_light = lamp_id(config, "hallway", "wall")
     light = lamp_id(config, "hallway", "ceiling")
     scene_path = f"/clip/v2/resource/scene/{scene_id}"
     red = {"color": {"xy": {"x": 0.62, "y": 0.31}}, "on": {"on": True}}
     dim = {"dimming": {"brightness": 20}, "on": {"on": True}}
-    target = lamp_id(config, "study", "desk") if outside_room else second_light
     feedback: list[ManualLightChangeEvent] = []
     requests: list[tuple[str, str, bytes]] = []
 
@@ -475,7 +517,7 @@ async def test_native_scene_recall_and_colored_light_feedback(outside_room: bool
                 "group": {"rid": scene_id, "rtype": "room"},
                 "actions": [
                     {"target": {"rid": light, "rtype": "light"}, "action": red},
-                    {"target": {"rid": target, "rtype": "light"}, "action": dim},
+                    {"target": {"rid": second_light, "rtype": "light"}, "action": dim},
                 ],
             }
         elif request.url.path == scene_path:
@@ -494,26 +536,21 @@ async def test_native_scene_recall_and_colored_light_feedback(outside_room: bool
 
     bridge = FakeBridge(respond)
     async with bridge.follow(config, virtual_clock(), manual) as lights:
-        if outside_room:
-            with pytest.raises(LightUnavailable, match="assigned to this room"):
-                await lights.apply("hallway", ApplyScene("red"))
-            assert requests == [("GET", scene_path, b"")]
-        else:
-            assert await lights.apply("hallway", ApplyScene("red")) is True
-            assert [(method, path) for method, path, _ in requests] == [
-                ("GET", scene_path),
-                ("PUT", scene_path),
-            ]
-            assert json.loads(requests[1][2]) == {"recall": {"action": "active", "duration": 0}}
-            bridge.report("light", second_light, on={"on": False})
-            await bridge.settle()
-            assert feedback == [ManualLightChangeEvent(True, second_light, frozenset({"power"}))]
-            requests.clear()
-            await lights.apply("hallway", ApplyScene("red", 2, frozenset({second_light})))
-            assert [(method, path) for method, path, _ in requests] == [
-                ("PUT", f"/clip/v2/resource/light/{light}"),
-            ]
-            assert json.loads(requests[0][2]) == {**red, "dynamics": {"duration": 2000}}
+        assert await lights.apply("hallway", ApplyScene("red")) is True
+        assert [(method, path) for method, path, _ in requests] == [
+            ("GET", scene_path),
+            ("PUT", scene_path),
+        ]
+        assert json.loads(requests[1][2]) == {"recall": {"action": "active", "duration": 0}}
+        bridge.report("light", second_light, on={"on": False})
+        await bridge.settle()
+        assert feedback == [ManualLightChangeEvent(True, second_light, frozenset({"power"}))]
+        requests.clear()
+        await lights.apply("hallway", ApplyScene("red", 2, frozenset({second_light})))
+        assert [(method, path) for method, path, _ in requests] == [
+            ("PUT", f"/clip/v2/resource/light/{light}"),
+        ]
+        assert json.loads(requests[0][2]) == {**red, "dynamics": {"duration": 2000}}
 
 
 @pytest.mark.parametrize("failure", ["device unreachable", "no answer"])
