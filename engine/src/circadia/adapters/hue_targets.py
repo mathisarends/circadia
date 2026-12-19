@@ -44,10 +44,7 @@ class HueTargets:
         elif event.type == ResourceType.ROOM:
             self._groups.pop(event.id, None)
             self._scenes = {}
-        elif event.type in (ResourceType.LIGHT, ResourceType.DEVICE) and (
-            event.operation != "update"
-            or (isinstance(event, DeviceEvent) and event.services is not None)
-        ):
+        elif _membership_changed(event):
             self._groups.clear()
             self._scenes = {}
 
@@ -101,6 +98,14 @@ class HueTargets:
             _LOG.warning("Reading Hue scenes on demand (%s)", type(exc).__name__)
             return
         self._scenes = {scene.id: scene for scene in scenes.data if scene.id in wanted}
+
+
+def _membership_changed(event: HueEvent) -> bool:
+    if event.type not in (ResourceType.LIGHT, ResourceType.DEVICE):
+        return False
+    if event.operation != "update":
+        return True
+    return isinstance(event, DeviceEvent) and event.services is not None
 
 
 def _members(room: Room, lights: list[Light]) -> set[UUID]:

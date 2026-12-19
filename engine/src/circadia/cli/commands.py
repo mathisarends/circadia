@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from circadia.calibration import calibrate
 from circadia.cli.event_loop import run
 from circadia.cli.hardware import devices, init, sync
-from circadia.cli.parser import build_parser
+from circadia.cli.parser import Command, HistoryAction, build_parser
 from circadia.cli.report import print_calibration, print_report, records
 from circadia.config import Config, ConfigError, home_schema, load, render
 from circadia.devices import AmbiguousSensorError
@@ -47,17 +47,17 @@ def main() -> None:
 
 def _run_command(args: argparse.Namespace) -> None:
     match args.command:
-        case "schema":
+        case Command.SCHEMA:
             print(json.dumps(home_schema(), indent=2, ensure_ascii=False))
-        case "discover":
+        case Command.DISCOVER:
             print_report(run(discover(include_hue=args.hue)), args.json)
-        case "init":
+        case Command.INIT:
             init(args)
-        case "sync":
+        case Command.SYNC:
             sync(args)
-        case "assign" | "move" | "ignore" | "doctor":
+        case Command.ASSIGN | Command.MOVE | Command.IGNORE | Command.DOCTOR:
             devices(args)
-        case "calibrate":
+        case Command.CALIBRATE:
             report = run(
                 calibrate(
                     args.config,
@@ -75,7 +75,7 @@ def _run_command(args: argparse.Namespace) -> None:
 
 def _execute(config: Config, args: argparse.Namespace) -> None:
     match args.command:
-        case "check":
+        case Command.CHECK:
             if args.json:
                 hints = records(config.hints)
                 print_report({"valid": True, "rooms": list(config.rooms), "hints": hints}, True)
@@ -83,13 +83,13 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
                 for hint in config.hints:
                     print(hint)
                 print(f"Valid configuration for {', '.join(config.rooms)}")
-        case "history":
+        case Command.HISTORY:
             _run_history(config, args)
-        case "replay":
+        case Command.REPLAY:
             run(replay(config, args.trace, args.start))
-        case "run":
+        case Command.RUN:
             run(serve(config, args.simulate_lights, path=args.config))
-        case "show":
+        case Command.SHOW:
             _check_room(config, args.room)
             day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
             report = overview(config, args.room, day)
@@ -104,26 +104,26 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
 def _run_history(config: Config, args: argparse.Namespace) -> None:
     history = History(config)
     match args.action:
-        case "forget":
+        case HistoryAction.FORGET:
             print(json.dumps({"deleted": history.forget(args.room)}))
-        case "report":
+        case HistoryAction.REPORT:
             rows = history.statistics(args.start, args.end, args.room, within_seconds=args.within)
             print(json.dumps(rows, indent=2))
-        case "snapshot":
+        case HistoryAction.SNAPSHOT:
             print(json.dumps(history.snapshot(args.at, args.room), indent=2))
-        case "explain":
+        case HistoryAction.EXPLAIN:
             print(json.dumps(history.explain(args.event_id), indent=2))
-        case "events":
+        case HistoryAction.EVENTS:
             for event in history.events(args.start, args.end, args.room):
                 print(json.dumps(event, separators=(",", ":")))
-        case "export":
+        case HistoryAction.EXPORT:
             for frame in history.export(args.start, args.end, args.room):
                 print(json.dumps(frame, separators=(",", ":")))
 
 
 def _room_report(config: Config, args: argparse.Namespace) -> Explanation | Arrival:
     _check_room(config, args.room)
-    if args.command == "explain":
+    if args.command == Command.EXPLAIN:
         return run(explain(config, args.room))
     day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
     if args.lux is not None and (not isfinite(args.lux) or args.lux < 0):

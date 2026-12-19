@@ -369,6 +369,23 @@ async def test_changed_membership_and_unconfigured_sibling_block_the_group() -> 
         assert set(dict(bridge.writes)) == lamps
 
 
+async def test_only_a_change_to_device_services_invalidates_the_room_group() -> None:
+    config = example("ambient")
+    bridge = living_room_bridge(config)
+    device = "00000000-0000-4000-8000-000000000040"
+    async with bridge.follow(config, virtual_clock(), lambda *_: None) as lights:
+        bridge.report("device", device, metadata={"name": "Renamed"})
+        await bridge.settle()
+        await lights.apply("wohnzimmer", ApplyScene("hell"))
+        assert [key for key, _ in bridge.writes] == ["00000000-0000-4000-8000-000000000050"]
+
+        bridge.writes.clear()
+        bridge.report("device", device, services=[])
+        await bridge.settle()
+        await lights.apply("wohnzimmer", TurnOff())
+        assert set(dict(bridge.writes)) == {str(key) for key in config.lights_for("wohnzimmer")}
+
+
 async def test_room_reassignment_without_moving_lamps_drops_the_old_group() -> None:
     config = example("ambient")
     bridge = living_room_bridge(config)

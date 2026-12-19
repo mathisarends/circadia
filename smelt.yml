@@ -1,9 +1,14 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.27.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.28.0/smelt.schema.json
 version: 4
 
 project:
   workspace: uv
   test_roots: [tests]
+
+docs:
+  budgets:
+    README.md: 1500
+    CONTRIBUTING.md: 1000
 
 architecture:
   members:
@@ -40,13 +45,16 @@ style:
   reexports: all
   str_enum_values: explicit
   comments: forbid
+  module_logger_name: _LOG
   module_docstrings: forbid
   docstrings: interfaces
   docstring_readers: [pydantic.BaseModel]
+  attribute_docstring_readers: []
   navigation:
     namespace_types: [hueify.Hue, hueify.clip.ClipClient]
   ordering:
     constants_exempt: true
+    constants_first: true
 
 rules:
   api/deep-reexport: error
@@ -70,6 +78,8 @@ rules:
   complexity/duplicate-function: error
   complexity/duplicate-parameter-group: hint
   complexity/excess-attribute-depth: warning
+  complexity/excess-boolean-nesting: error
+  complexity/excess-boolean-terms: error
   complexity/excess-comprehension-steps: error
   complexity/excess-constructor-decisions: warning
   complexity/excess-constructor-parameters: error
@@ -110,12 +120,16 @@ rules:
   modeling/anonymous-tuple-record: error
   modeling/dataclass-field-mutation: error
   modeling/duplicate-class-name: error
+  modeling/excess-literal-key-lookups: error
   modeling/forbidden-class-affix: error
   modeling/implicit-duration-unit: error
   modeling/mutable-field-in-frozen-dataclass: error
+  modeling/parallel-mapping-fields: error
   modeling/parallel-record-fields: error
   modeling/prefer-error-name: error
+  modeling/prefer-str-enum-alias: error
   modeling/prefer-str-enum-discriminator: error
+  modeling/prefer-str-enum-dispatch: error
   modeling/str-enum-value-convention: error
 
   pydantic/prefer-secret-type: error
@@ -144,6 +158,8 @@ rules:
   typing/implicit-keyword-contract: error
   typing/literal-duplicates-enum: error
   typing/prefer-inline-type-parameters: error
+  typing/prefer-named-mapping-key: error
+  typing/prefer-narrow-string-parameter: error
   typing/prefer-unquoted-annotations: error
   typing/untyped-dict-field: error
   typing/untyped-dict-return: error

@@ -2,7 +2,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -342,7 +342,12 @@ class _Comparison:
                     self._rename(place, "hue_scenes", scene, scenes[scene], label)
 
     def _rename(
-        self, place: tuple[str, ...], kind: str, identifier: object, new: str, *within: str
+        self,
+        place: tuple[str, ...],
+        kind: Literal["hue_lamps", "zigbee", "hue_scenes"],
+        identifier: object,
+        new: str,
+        *within: str,
     ) -> None:
         old = self._names.get(str(identifier))
         if old is None or old == new:
@@ -473,7 +478,9 @@ class _Comparison:
         matches = []
         for name, target in self._targets.items():
             label = _slug(target.found.name if target.found else target.home.name or name, "")
-            if label and (key == label or (not separator and key.startswith(label + "_"))):
+            if not label:
+                continue
+            if key == label or (not separator and key.startswith(label + "_")):
                 matches.append(name)
         return matches[0] if len(matches) == 1 else None
 

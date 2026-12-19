@@ -1,13 +1,43 @@
 import argparse
 from datetime import date, datetime, time
+from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
 
+
+class Command(StrEnum):
+    SCHEMA = "schema"
+    HISTORY = "history"
+    CHECK = "check"
+    DISCOVER = "discover"
+    INIT = "init"
+    SYNC = "sync"
+    ASSIGN = "assign"
+    MOVE = "move"
+    IGNORE = "ignore"
+    DOCTOR = "doctor"
+    CALIBRATE = "calibrate"
+    SHOW = "show"
+    EXPLAIN = "explain"
+    SIMULATE = "simulate"
+    REPLAY = "replay"
+    RUN = "run"
+
+
+class HistoryAction(StrEnum):
+    EXPORT = "export"
+    EVENTS = "events"
+    REPORT = "report"
+    SNAPSHOT = "snapshot"
+    EXPLAIN = "explain"
+    FORGET = "forget"
+
+
 _ACTIONS = {
-    "assign": "assign a Zigbee sensor to a room",
-    "move": "move an assigned sensor to another room",
-    "ignore": "remove a sensor from automation and future proposals",
-    "doctor": "inspect all rooms against the hardware without writing",
+    Command.ASSIGN: "assign a Zigbee sensor to a room",
+    Command.MOVE: "move an assigned sensor to another room",
+    Command.IGNORE: "remove a sensor from automation and future proposals",
+    Command.DOCTOR: "inspect all rooms against the hardware without writing",
 }
 
 
@@ -24,22 +54,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="YAML file of your home (default: %(default)s)",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("schema", help="print the JSON Schema of the YAML file")
-    _history_options(commands.add_parser("history", help="query or erase the local event history"))
-    check = commands.add_parser("check", help="find mistakes in the YAML file")
-    listing = commands.add_parser("discover", help="list Zigbee sensors and optional Hue resources")
+    commands.add_parser(Command.SCHEMA, help="print the JSON Schema of the YAML file")
+    _history_options(
+        commands.add_parser(Command.HISTORY, help="query or erase the local event history")
+    )
+    check = commands.add_parser(Command.CHECK, help="find mistakes in the YAML file")
+    listing = commands.add_parser(
+        Command.DISCOVER, help="list Zigbee sensors and optional Hue resources"
+    )
     listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
-    setup = commands.add_parser("init", help="draft the YAML file from Zigbee and Hue")
+    setup = commands.add_parser(Command.INIT, help="draft the YAML file from Zigbee and Hue")
     _setup_options(setup)
-    update = commands.add_parser("sync", help="compare the rooms with Zigbee and Hue")
+    update = commands.add_parser(Command.SYNC, help="compare the rooms with Zigbee and Hue")
     _sync_options(update)
-    for action in ("assign", "move", "ignore", "doctor"):
-        _device_options(commands.add_parser(action, help=_ACTIONS[action]), action)
-    calibration = commands.add_parser("calibrate", help="measure daylight at the switch-on point")
+    for action, help_text in _ACTIONS.items():
+        _device_options(commands.add_parser(action, help=help_text), action)
+    calibration = commands.add_parser(
+        Command.CALIBRATE, help="measure daylight at the switch-on point"
+    )
     _calibration_options(calibration)
-    preview = commands.add_parser("show", help="show everything that applies to a room")
-    why = commands.add_parser("explain", help="read the current decision from MQTT")
-    visit = commands.add_parser("simulate", help="simulate an arrival offline")
+    preview = commands.add_parser(Command.SHOW, help="show everything that applies to a room")
+    why = commands.add_parser(Command.EXPLAIN, help="read the current decision from MQTT")
+    visit = commands.add_parser(Command.SIMULATE, help="simulate an arrival offline")
     for command in (listing, check, preview, why, visit, setup, update, calibration):
         command.add_argument("--json", action="store_true", help="emit structured JSON")
     for command in (preview, why, visit):
@@ -49,10 +85,10 @@ def build_parser() -> argparse.ArgumentParser:
     _visit_options(visit)
     _replay_options(
         commands.add_parser(
-            "replay", help="play a trace offline with a virtual clock and simulated lights"
+            Command.REPLAY, help="play a trace offline with a virtual clock and simulated lights"
         )
     )
-    live = commands.add_parser("run", help="run the service against a real MQTT broker")
+    live = commands.add_parser(Command.RUN, help="run the service against a real MQTT broker")
     live.add_argument(
         "--simulate-lights",
         action="store_true",
@@ -61,29 +97,33 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _device_options(parser: argparse.ArgumentParser, action: str) -> None:
+def _device_options(parser: argparse.ArgumentParser, action: Command) -> None:
     parser.add_argument("--json", action="store_true", help="emit structured JSON")
     parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
-    if action != "doctor":
+    if action != Command.DOCTOR:
         parser.add_argument("sensor", help="Zigbee2MQTT name or IEEE address")
         parser.add_argument("--dry-run", action="store_true", help="validate without saving")
-        if action != "ignore":
+        if action != Command.IGNORE:
             parser.add_argument("room", help="room key in the YAML file")
 
 
 def _history_options(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", required=True)
-    export = actions.add_parser("export", help="write replay JSONL to stdout")
-    events = actions.add_parser("events", help="list recorded events as JSONL")
+    export = actions.add_parser(HistoryAction.EXPORT, help="write replay JSONL to stdout")
+    events = actions.add_parser(HistoryAction.EVENTS, help="list recorded events as JSONL")
     report = actions.add_parser(
-        "report", help="count automatic shutoffs and corrections by ISO week"
+        HistoryAction.REPORT, help="count automatic shutoffs and corrections by ISO week"
     )
     report.add_argument("--within", type=int, default=20, metavar="SECONDS")
-    snapshot = actions.add_parser("snapshot", help="last known room and device states")
+    snapshot = actions.add_parser(HistoryAction.SNAPSHOT, help="last known room and device states")
     snapshot.add_argument("--at", type=datetime.fromisoformat, required=True)
-    related = actions.add_parser("explain", help="list related events for a durable event ID")
+    related = actions.add_parser(
+        HistoryAction.EXPLAIN, help="list related events for a durable event ID"
+    )
     related.add_argument("event_id", type=int)
-    forget = actions.add_parser("forget", help="delete recorded events, optionally for one room")
+    forget = actions.add_parser(
+        HistoryAction.FORGET, help="delete recorded events, optionally for one room"
+    )
     for action in (export, events, report):
         action.add_argument(
             "--from", dest="start", type=datetime.fromisoformat, required=action is export

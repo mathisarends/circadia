@@ -256,6 +256,25 @@ async def test_a_shared_scene_only_lights_the_lamps_at_the_spot() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("earlier", "later", "shadowed"),
+    [
+        ([], ["night"], True),
+        (["evening", "night"], ["night"], True),
+        (["night"], [], False),
+        (["night"], ["evening", "night"], False),
+    ],
+)
+def test_a_rule_is_shadowed_only_if_the_earlier_rule_covers_all_its_phases(
+    earlier: list[str], later: list[str], shadowed: bool
+) -> None:
+    rule = {"at": "sofa", "scene": "leselicht"}
+    entries = [{**rule, "phases": earlier}, {**rule, "phases": later}]
+    config = example("zones", {f"rooms/{ROOM}/rules": entries})
+    hints = [hint.message for hint in config.hints]
+    assert ("An earlier rule always wins over this one." in hints) is shadowed
+
+
 async def test_the_topmost_rule_of_the_current_phase_wins() -> None:
     config = example(
         "zones",

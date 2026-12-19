@@ -106,6 +106,17 @@ def test_a_sensor_goes_to_the_room_in_its_name_or_to_the_assigned_one() -> None:
     assert any(key.startswith("wohnzimmer.sensors.") for key in found(assigned))
 
 
+@pytest.mark.parametrize(
+    ("name", "assigned"),
+    [("Flur Garderobe", True), ("Flur/Garderobe", True), ("Flur West/Garderobe", False)],
+)
+def test_only_a_complete_room_name_matches_before_a_slash(name: str, assigned: bool) -> None:
+    data = inventory()
+    data["devices"].append({"name": name, "ieee": NEW_ADDRESS, "capabilities": ["occupancy"]})
+    proposals = found(compare(data))
+    assert list(proposals) == (["flur.sensors.garderobe"] if assigned else [])
+
+
 def test_hue_scenes_that_share_a_name_in_their_room_stay_out() -> None:
     data = inventory()
     data["scenes"].append({**data["scenes"][0], "hue_scene_id": NEW_ID})
