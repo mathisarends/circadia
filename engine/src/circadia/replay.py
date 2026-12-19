@@ -11,11 +11,11 @@ from circadia.adapters.journal import JsonLog
 from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
 from circadia.adapters.room_api import RequestDecoder
 from circadia.adapters.topics import MqttTopic
-from circadia.adapters.trace import TraceFrame, read_trace
 from circadia.adapters.zigbee import ZigbeeSensors, journal_rejected_payloads
 from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
 from circadia.domain import Event, LightAvailabilityEvent, ManualLightChangeEvent, TickEvent
+from circadia.traces.frames import TraceFrame, read_trace
 from circadia.wiring import assemble
 
 

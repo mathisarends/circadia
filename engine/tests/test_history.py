@@ -252,6 +252,7 @@ def test_export_scopes_the_inventory_and_replays_a_midday_range(
     assert [frame["at"] for frame in exported] == [0, 0, 0, 0, 11, 42, 42, 42, 49]
     assert exported[5]["connectivity"] == {"room": ROOM, "light": "ceiling", "online": False}
     assert exported[7]["manual"]["properties"] == ["power"]
+    assert exported[-1] == {"at": 49}
     trace_file = tmp_path / "trace.jsonl"
     trace_file.write_text(trace, encoding="utf-8")
     monkeypatch.setattr(sys, "argv", [*command, "replay", str(trace_file), "--start", start])
@@ -263,9 +264,12 @@ def test_export_scopes_the_inventory_and_replays_a_midday_range(
 @pytest.mark.parametrize(
     ("kind", "payload", "error"),
     [
-        ("devices", {"payload": {}, "retained": True}, "device list"),
-        ("zigbee", {"topic": "pir", "payload": {}, "retained": "false"}, "boolean retained"),
+        ("devices", {"payload": {}, "retained": True}, "valid list"),
+        ("zigbee", {"topic": "pir", "payload": {}, "retained": "false"}, "valid boolean"),
+        ("zigbee", {"topic": "pir", "payload": {}}, "valid boolean"),
         ("zigbee", {"topic": None, "payload": {}, "retained": False}, "topic"),
+        ("connectivity", {"light": "ceiling", "online": "false"}, "valid boolean"),
+        ("manual", {"light": "ceiling", "unexpected": True}, "unexpected"),
     ],
 )
 def test_export_rejects_malformed_recorded_messages(
@@ -276,6 +280,19 @@ def test_export_rejects_malformed_recorded_messages(
     store.append([Entry(START, ROOM, kind, json.dumps(payload))], purge_before=None)
     with pytest.raises(ValueError, match=error):
         list(history.export(START, START + timedelta(seconds=1)))
+
+
+def test_export_preserves_explicit_nulls_and_omits_unset_fields(tmp_path: Path) -> None:
+    history = History(home(tmp_path))
+    store = EventStore(tmp_path / "test.db")
+    manual = {"on": None, "properties": ["power", "brightness"]}
+    store.append([Entry(START, ROOM, "manual", json.dumps(manual))], purge_before=None)
+
+    frames = list(history.export(START, START + timedelta(seconds=1)))
+    assert frames == [
+        {"at": 0, "manual": {"room": ROOM, "on": None, "properties": ["brightness", "power"]}},
+        {"at": 1},
+    ]
 
 
 async def test_invalid_observation_records_a_gap_and_keeps_the_rest_of_the_batch(

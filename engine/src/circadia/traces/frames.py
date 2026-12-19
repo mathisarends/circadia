@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_serializer, model_validator
 
 
 class _ManualChange(BaseModel):
@@ -11,6 +11,10 @@ class _ManualChange(BaseModel):
     on: bool | None = None
     light: str | None = None
     properties: frozenset[str] = frozenset()
+
+    @field_serializer("properties", when_used="json")
+    def _sorted_properties(self, properties: frozenset[str]) -> list[str]:
+        return sorted(properties)
 
 
 class _Connectivity(BaseModel):
@@ -23,10 +27,10 @@ class _Connectivity(BaseModel):
 class TraceFrame(BaseModel):
     """A moment in the trace, with at most one thing that happens at it."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     at: int = Field(ge=0, strict=True)
     topic: str | None = None
-    payload: object = None
+    payload: JsonValue = None
     retained: bool = False
     manual: _ManualChange | None = None
     connectivity: _Connectivity | None = None

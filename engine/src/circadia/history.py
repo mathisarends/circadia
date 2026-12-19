@@ -6,9 +6,9 @@ from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue
 
-from circadia.adapters.history_replay import ExportFrame, export_trace
 from circadia.adapters.history_store import EventStore, RecordedEvent
 from circadia.config import Config
+from circadia.traces.export import export_trace
 
 
 class WeeklyReport(TypedDict):
@@ -107,9 +107,10 @@ class History:
 
     def export(
         self, start: datetime, end: datetime, room: str | None = None
-    ) -> Iterator[ExportFrame]:
+    ) -> Iterator[dict[str, JsonValue]]:
         _check_interval(start, end)
-        return export_trace(self._store, _utc(start), _utc(end), room)
+        frames = export_trace(self._store, _utc(start), _utc(end), room)
+        return (frame.model_dump(mode="json", exclude_unset=True) for frame in frames)
 
     def forget(self, room: str | None = None) -> int:
         return self._store.forget(room)

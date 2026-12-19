@@ -8,7 +8,6 @@ project:
 architecture:
   members:
     engine: {may_depend_on: []}
-  # Each library stays with the modules that translate it into Circadia's own types.
   importers:
     aiomqtt:
       only: [circadia.adapters.mqtt, circadia.adapters.diagnostics]
@@ -40,28 +39,15 @@ style:
   private_modules: forbid
   reexports: all
   str_enum_values: explicit
-  # The code explains itself: names, types and tests say what comments would.
   comments: forbid
   module_docstrings: forbid
-  # Docstrings are contracts of Protocols and abstract classes, and the help text
-  # of the YAML file: pydantic writes them into the JSON Schema for editors.
   docstrings: interfaces
   docstring_readers: [pydantic.BaseModel]
   navigation:
-    # Their attributes are endpoints, so hue.clip.lights.get() is one call.
     namespace_types: [hueify.Hue, hueify.clip.ClipClient]
   ordering:
     constants_exempt: true
 
-# Not enabled on purpose:
-# - tests/misplaced-test with a mirror layout: most tests drive the engine, the adapters
-#   and the configuration together and belong to a behavior, not to one module.
-# - pydantic/prefer-model: the TypedDicts describe JSON that Circadia writes.
-# - pydantic/forbidden-settings-default: localhost:1883 is the documented broker default.
-# - modeling/redundant-str-enum-value: str_enum_values asks for explicit values.
-# - dishka/redundant-provider: MqttSettings reads the environment in its factory.
-# - idioms/prefer-callable-instance: adapters implement protocols with named methods.
-# - complexity/excess-module-imports: runtime.py and replay.py assemble the whole engine.
 rules:
   api/deep-reexport: error
   api/foreign-reexport: error
