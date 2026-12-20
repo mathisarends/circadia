@@ -8,11 +8,14 @@ services:
     image: ghcr.io/koenkk/zigbee2mqtt:2.14.3
     restart: unless-stopped
     depends_on: [mosquitto]
-    devices:
-      - ${ZIGBEE_DEVICE:?set coordinator device by-id}:/dev/ttyZigbee
+    device_cgroup_rules:
+      - "c 166:* rmw"
+      - "c 188:* rmw"
     environment:
+      ZIGBEE2MQTT_CONFIG_SERIAL_PORT: /host${ZIGBEE_DEVICE:?set coordinator device by-id}
       ZIGBEE2MQTT_CONFIG_MQTT_USER: zigbee2mqtt
       ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${ZIGBEE_MQTT_PASSWORD:?set Zigbee2MQTT password}
       ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER: ${ZIGBEE_ADAPTER:?set coordinator adapter type}
     volumes:
       - ./local/zigbee2mqtt:/app/data
+      - /dev:/host/dev:ro

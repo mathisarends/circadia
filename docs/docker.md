@@ -58,6 +58,27 @@ docker compose up -d
 docker compose logs -f
 ```
 
+## Keep Zigbee2MQTT running when the coordinator is unplugged
+
+While Zigbee2MQTT is offline, Circadia leaves every light as it is. If Zigbee2MQTT gets the
+coordinator through a `devices:` entry, it stops when the stick is unplugged, and Docker
+cannot start it again until someone does it by hand. Give it a read-only view of the host's
+`/dev` instead, so that it keeps retrying until the stick is back:
+
+```yaml
+  zigbee2mqtt:
+    restart: unless-stopped
+    device_cgroup_rules:
+      - "c 166:* rmw"
+      - "c 188:* rmw"
+    environment:
+      ZIGBEE2MQTT_CONFIG_SERIAL_PORT: /host/dev/serial/by-id/usb-your-coordinator
+    volumes:
+      - /dev:/host/dev:ro
+```
+
+The two rules only let it open USB serial devices, `ttyACM*` and `ttyUSB*`.
+
 ## See which version runs
 
 ```sh

@@ -65,6 +65,12 @@ Start the full stack. From here on, Circadia controls real lights:
 docker compose -f compose.yml -f compose.hardware.yml up -d
 ```
 
+Zigbee2MQTT reaches the coordinator through a read-only view of the host's `/dev`, in which
+it may only open USB serial devices. If you unplug the coordinator, the container keeps
+restarting instead of giving up, and Zigbee2MQTT connects again within about a minute after
+you plug it back in. Circadia takes over the sensors as soon as they report. If `dmesg` shows
+`error -71` for the coordinator, the stick itself hangs; unplug it for a few seconds.
+
 To update later, change `CIRCADIA_VERSION`, run `git pull` for the Compose files and repeat
 this command. With `latest`, run `docker compose pull` first. Add `--build` to run the code
 of your checkout instead of a release.
@@ -102,3 +108,4 @@ Start with a single room:
 7. Test a seated person and a second person leaving. Record motion-to-light latency across multiple visits. Aim for 95% of responses within 300 ms, zero unexpected shutoffs, and two weeks without needing a switch. These are acceptance targets for a real installation.
 8. Use the Hue app or remote to turn off all lights during a visit. Check that `explain` reports `manual_off`. Move again and confirm that the lamps stay dark. Leave for longer than `turn_off_after` and return to check that the current scene takes over.
 9. With the room occupied, use a conventional wall switch and watch `unreachable_lights`. When the lamp reappears, check that the current lighting returns. Repeat after manually dimming one lamp and after a deliberate Hue off. Record any visible power-up flash or missed connectivity update.
+10. Unplug the Zigbee coordinator for a few seconds and plug it back in. Within about a minute, `explain` should stop reporting `bridge_offline`, and the room should go dark after `turn_off_after` once you leave.
