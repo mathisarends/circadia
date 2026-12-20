@@ -1,6 +1,20 @@
 # Replaying recordings
 
-You can write your own recordings, too. Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass. Zigbee2MQTT messages go through z2mify's decoder, as in the live service.
+Try the [hallway recording](../examples/hallway.jsonl) with a virtual clock
+and simulated lights. Replay uses the same [lighting rules](../engine/src/circadia/domain/decision.py)
+as the live service.
+
+```sh
+uv run circadia replay examples/hallway.jsonl
+```
+
+The light comes on 1 second into the recording. At 12 seconds, another
+movement restarts the 30-second countdown. The light goes out at 42 seconds.
+Add `--start 2026-12-12T20:30:00+01:00` to try the same visit in the evening.
+
+## Write a recording
+
+Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass. Zigbee2MQTT messages go through z2mify's decoder, as in the live service.
 
 To try out disturbances, a line can carry one of these instead of a message:
 
