@@ -23,14 +23,14 @@ defaults to 365 days. Changes to `history`, including removing it, require a
 restart. Omit the section to stop recording. This leaves an existing file in place.
 
 For the read-only container, mount a writable **directory** for the database
-and its SQLite WAL and shared-memory files. The [Compose override](../compose.history.yaml)
+and its SQLite WAL and shared-memory files. The [Compose override](../compose.history.yml)
 uses `./local/history` on the host and `/app/data/history` inside the engine container.
 For example, on a Raspberry Pi with the [hardware setup](raspberry-pi.md):
 
 ```sh
 sudo install -d -m 700 -o 10001 -g 10001 ./local/history
-docker compose -f compose.yaml -f compose.hardware.yaml -f compose.history.yaml up -d
-docker compose -f compose.yaml -f compose.hardware.yaml -f compose.history.yaml exec ambient-engine circadia history report
+docker compose -f compose.yml -f compose.hardware.yml -f compose.history.yml up -d
+docker compose -f compose.yml -f compose.hardware.yml -f compose.history.yml exec ambient-engine circadia history report
 ```
 
 Keep using the override on subsequent deployments. Treat the database and

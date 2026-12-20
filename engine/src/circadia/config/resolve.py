@@ -118,7 +118,7 @@ def read_text(path: Path) -> str:
     return path.read_bytes().decode("utf-8")
 
 
-def parse(text: str, file: str = "circadia.yaml") -> Config:
+def parse(text: str, file: str = "circadia.yml") -> Config:
     document = read_document(file, text)
     named, problems = look_up(document)
     home, layout = validate(Home, named)

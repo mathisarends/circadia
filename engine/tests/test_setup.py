@@ -23,7 +23,7 @@ def snapshot() -> dict[str, Any]:
 
 @pytest.fixture
 def home_path(tmp_path: Path, snapshot: dict[str, Any]) -> Path:
-    path = tmp_path / "home.yaml"
+    path = tmp_path / "home.yml"
     path.write_text(draft(snapshot, "Europe/Berlin", [], compact=True).text, encoding="utf-8")
     return path
 

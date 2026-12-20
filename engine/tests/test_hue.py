@@ -49,7 +49,7 @@ def lamp_id(config: Config, room: str, name: str) -> str:
 async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
     manual: dict[str, object], prop: str, restored: dict[str, object]
 ) -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     ceiling = lamp_id(config, "wohnzimmer", "decke")
     bridge = FakeBridge()
@@ -77,7 +77,7 @@ async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
 
 
 async def test_restoring_partial_manual_adjustments_targets_only_the_returned_lamp() -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     bridge = FakeBridge()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
@@ -104,7 +104,7 @@ async def test_restoring_partial_manual_adjustments_targets_only_the_returned_la
 
 
 async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps() -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     room = "wohnzimmer"
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     owner = {"rid": "00000000-0000-4000-8000-000000000050", "rtype": "device"}
@@ -169,7 +169,7 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
 
 
 async def test_changes_during_the_inventory_after_a_reconnect_are_kept() -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     bridge = FakeBridge()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
@@ -188,7 +188,7 @@ async def test_changes_during_the_inventory_after_a_reconnect_are_kept() -> None
 async def test_lights_are_followed_again_after_missing_too_many_events(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     bridge = FakeBridge()
     row: dict[str, object] = {
@@ -219,7 +219,7 @@ async def test_lights_are_followed_again_after_missing_too_many_events(
 
 
 async def test_a_rejected_key_is_tried_again() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     light = lamp_id(config, "hallway", "ceiling")
     bridge = FakeBridge()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
@@ -241,7 +241,7 @@ async def test_a_rejected_key_is_tried_again() -> None:
 async def test_per_lamp_scene_starts_together_and_uses_hue_milliseconds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     writes: dict[str, dict[str, object]] = {}
     started = asyncio.Event()
 
@@ -273,7 +273,7 @@ async def test_per_lamp_scene_starts_together_and_uses_hue_milliseconds(
 
 
 async def test_rest_command_and_own_vs_manual_stream_updates() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     light = lamp_id(config, "hallway", "ceiling")
     changes: list[tuple[str, ManualLightChangeEvent]] = []
     bridge = FakeBridge()
@@ -555,7 +555,7 @@ async def test_native_scene_recall_and_colored_light_feedback(hallway_with_scene
 
 @pytest.mark.parametrize("failure", ["device unreachable", "no answer"])
 async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(failure: str) -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     light = lamp_id(config, "hallway", "ceiling")
     changes: list[ManualLightChangeEvent] = []
 
@@ -578,7 +578,7 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(failure: st
 
 
 async def test_scene_removed_by_a_reload_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
         monkeypatch.setattr(type(hue.events), "connected", True)
         lights = HueLights(hue, config, virtual_clock())
@@ -591,14 +591,14 @@ async def test_connecting_without_credentials_names_the_variables(
 ) -> None:
     for key in ("HUE_BRIDGE_IP", "HUE_APP_KEY"):
         monkeypatch.delenv(key, raising=False)
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     with pytest.raises(ValueError, match="HUE_BRIDGE_IP and HUE_APP_KEY"):
         async with connect_hue(config, virtual_clock()):
             pytest.fail("Connected without credentials")
 
 
 async def test_a_moved_lamp_belongs_to_its_new_room_at_once() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     ceiling = lamp_id(config, "hallway", "ceiling")
     moved = example(
         "circadia",
@@ -628,7 +628,7 @@ async def test_a_moved_lamp_belongs_to_its_new_room_at_once() -> None:
 
 
 async def test_a_changed_plan_keeps_the_current_watch() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     ceiling = lamp_id(config, "hallway", "ceiling")
     bridge = FakeBridge()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
@@ -646,7 +646,7 @@ async def test_a_changed_plan_keeps_the_current_watch() -> None:
 
 
 async def test_a_failed_lamp_write_waits_for_the_rest_of_the_room() -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     failing = lamp_id(config, "wohnzimmer", "stehlampe")
     requested: list[str] = []
     release = asyncio.Event()

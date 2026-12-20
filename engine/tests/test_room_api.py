@@ -17,7 +17,7 @@ from circadia.domain import (
     SceneRequestedEvent,
 )
 
-CONFIG = Path("config/circadia.yaml")
+CONFIG = Path("config/circadia.yml")
 
 
 def test_nonretained_intent_and_schema() -> None:

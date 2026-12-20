@@ -52,7 +52,7 @@ def test_setting_an_entry_keeps_every_other_byte(
     place: str, value: object, before: str, after: str, newline: str
 ) -> None:
     text = TEXT.replace("\n", newline)
-    document = read_document("circadia.yaml", text).with_value(tuple(place.split("/")), value)
+    document = read_document("circadia.yml", text).with_value(tuple(place.split("/")), value)
     assert TEXT.count(before) == 1
     assert document.text == TEXT.replace(before, after).replace("\n", newline)
 
@@ -68,19 +68,19 @@ def test_setting_an_entry_keeps_every_other_byte(
     ],
 )
 def test_removing_an_entry_keeps_every_other_byte(place: str, removed: str) -> None:
-    document = read_document("circadia.yaml", TEXT).without(tuple(place.split("/")))
+    document = read_document("circadia.yml", TEXT).without(tuple(place.split("/")))
     assert document.text == TEXT.replace(removed, "")
 
 
 def test_removing_the_last_entry_leaves_an_empty_one() -> None:
-    document = read_document("circadia.yaml", TEXT).without(
+    document = read_document("circadia.yml", TEXT).without(
         ("rooms", "flur", "lamps", "wall", "hue")
     )
     assert document.text == TEXT.replace("wall:\n        hue: b\n", "wall: {}\n")
 
 
 def test_setting_an_entry_keeps_its_key_as_written() -> None:
-    document = read_document("circadia.yaml", '"06:30": bright\n').with_value(("06:30",), "dim")
+    document = read_document("circadia.yml", '"06:30": bright\n').with_value(("06:30",), "dim")
     assert document.text == '"06:30": dim\n'
 
 
@@ -97,7 +97,7 @@ def test_setting_an_entry_keeps_its_key_as_written() -> None:
     ],
 )
 def test_null_booleans_and_decimal_numbers_are_values(scalar: str, value: object) -> None:
-    assert read_document("circadia.yaml", f"key: {scalar}\n").data == {"key": value}
+    assert read_document("circadia.yml", f"key: {scalar}\n").data == {"key": value}
 
 
 @pytest.mark.parametrize(
@@ -105,7 +105,7 @@ def test_null_booleans_and_decimal_numbers_are_values(scalar: str, value: object
     ["06:30", "18:30", "off", "on", "yes", "True", "0x00158d0001a2b3c4", "007", "1e3", "2m"],
 )
 def test_times_words_and_addresses_stay_text_without_quotes(scalar: str) -> None:
-    assert read_document("circadia.yaml", f"22:00: {scalar}\n").data == {"22:00": scalar}
+    assert read_document("circadia.yml", f"22:00: {scalar}\n").data == {"22:00": scalar}
 
 
 @pytest.mark.parametrize(
@@ -119,30 +119,30 @@ def test_times_words_and_addresses_stay_text_without_quotes(scalar: str) -> None
     ],
 )
 def test_a_new_entry_goes_where_the_order_of_keys_puts_it(text: str, expected: str) -> None:
-    document = read_document("circadia.yaml", text).with_value(("b",), 2, ("a", "b", "c", "d"))
+    document = read_document("circadia.yml", text).with_value(("b",), 2, ("a", "b", "c", "d"))
     assert document.text == expected
 
 
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("a: 1\nb:\n  c: 2\n  c: 3\n", "circadia.yaml:4  b.c: This entry is already on line 3."),
-        ("a: [\n", "circadia.yaml:2  This is not valid YAML"),
-        ("- a\n", 'circadia.yaml:1  Expected entries such as "rooms:".'),
-        ("? [a, b]\n: 1\n", "circadia.yaml:1  Use plain text as a key."),
+        ("a: 1\nb:\n  c: 2\n  c: 3\n", "circadia.yml:4  b.c: This entry is already on line 3."),
+        ("a: [\n", "circadia.yml:2  This is not valid YAML"),
+        ("- a\n", 'circadia.yml:1  Expected entries such as "rooms:".'),
+        ("? [a, b]\n: 1\n", "circadia.yml:1  Use plain text as a key."),
     ],
 )
 def test_broken_yaml_names_the_line(text: str, message: str) -> None:
     with pytest.raises(ConfigError) as error:
-        read_document("circadia.yaml", text)
+        read_document("circadia.yml", text)
     assert str(error.value).startswith(message)
 
 
 def test_aliases_are_refused() -> None:
     with pytest.raises(ConfigError) as error:
-        read_document("circadia.yaml", "a: &shared {b: 1}\nc: *shared\n")
+        read_document("circadia.yml", "a: &shared {b: 1}\nc: *shared\n")
     assert str(error.value).startswith(
-        "circadia.yaml:2  This is not valid YAML: Aliases are not supported."
+        "circadia.yml:2  This is not valid YAML: Aliases are not supported."
     )
 
 
@@ -157,11 +157,11 @@ def test_rendered_text_reads_back_unchanged() -> None:
         "nothing": None,
         "deep": {"a": {"b": {"c": {"d": 1}}}},
     }
-    assert read_document("circadia.yaml", render(data)).data == data
+    assert read_document("circadia.yml", render(data)).data == data
 
 
 def test_saving_refuses_files_changed_in_the_meantime(tmp_path: Path) -> None:
-    path = tmp_path / "circadia.yaml"
+    path = tmp_path / "circadia.yml"
     path.write_bytes(b"a: 1\n")
     save(path, b"a: 1\n", "a: 2\n")
     assert path.read_bytes() == b"a: 2\n"

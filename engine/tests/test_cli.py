@@ -33,7 +33,7 @@ def test_version_names_the_release(
 def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = load(Path("config/zones.yaml"))
+    config = load(Path("config/zones.yml"))
     floor = str(config.rooms["wohnzimmer"].settings.lamps["stehlampe"].hue)
     ceiling = str(config.rooms["wohnzimmer"].settings.lamps["decke"].hue)
 
@@ -57,7 +57,7 @@ def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     monkeypatch.setattr(runtime, "read_room", read)
-    args = ["circadia", "--config", "config/zones.yaml", "explain", "wohnzimmer"]
+    args = ["circadia", "--config", "config/zones.yml", "explain", "wohnzimmer"]
     monkeypatch.setattr(sys, "argv", args)
     main()
     text = capsys.readouterr().out
@@ -104,7 +104,7 @@ def test_offline_tools(
     key: str,
     expected: object,
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["circadia", "--config", "config/ambient.yaml", *args])
+    monkeypatch.setattr(sys, "argv", ["circadia", "--config", "config/ambient.yml", *args])
     main()
     assert json.loads(capsys.readouterr().out)[key] == expected
 
@@ -112,7 +112,7 @@ def test_offline_tools(
 def test_show_prints_the_room_as_it_would_stand_in_the_file(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    args = ["circadia", "--config", "config/ambient.yaml", "show", "flur", "--date", "2026-12-12"]
+    args = ["circadia", "--config", "config/ambient.yml", "show", "flur", "--date", "2026-12-12"]
     monkeypatch.setattr(sys, "argv", args)
     main()
     shown = read_document("show", capsys.readouterr().out).data
@@ -145,7 +145,7 @@ def test_show_prints_the_room_as_it_would_stand_in_the_file(
 def test_show_names_the_lamps_that_a_rule_sets(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    args = ["circadia", "--config", "config/zones.yaml", "show", "wohnzimmer", "--json"]
+    args = ["circadia", "--config", "config/zones.yml", "show", "wohnzimmer", "--json"]
     monkeypatch.setattr(sys, "argv", args)
     main()
     rules = json.loads(capsys.readouterr().out)["rules"]
@@ -200,9 +200,9 @@ def test_check_reports_every_mistake_with_its_line(
         main()
     assert error.value.code == 2
     assert capsys.readouterr().err == (
-        'circadia.yaml:14  defaults.schedule.06:30: There is no scene "brigt". Did you mean '
+        'circadia.yml:14  defaults.schedule.06:30: There is no scene "brigt". Did you mean '
         '"bright"?\n'
-        "circadia.yaml:37  rooms.study.turn_off_after: Write a duration with its unit, for example "
+        "circadia.yml:37  rooms.study.turn_off_after: Write a duration with its unit, for example "
         "30s, 5m or 200ms.\n"
         "2 problems to fix.\n"
     )
@@ -212,15 +212,15 @@ def test_check_reports_every_mistake_with_its_line(
     report = json.loads(capsys.readouterr().out)
     assert not report["valid"]
     assert [(item["file"], item["line"], item["path"]) for item in report["problems"]] == [
-        ("circadia.yaml", 14, "defaults.schedule.06:30"),
-        ("circadia.yaml", 37, "rooms.study.turn_off_after"),
+        ("circadia.yml", 14, "defaults.schedule.06:30"),
+        ("circadia.yml", 37, "rooms.study.turn_off_after"),
     ]
 
 
 def test_a_missing_file_exits_with_the_next_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "circadia.yaml"
+    path = tmp_path / "circadia.yml"
     monkeypatch.setattr(sys, "argv", ["circadia", "--config", str(path), "check"])
     with pytest.raises(SystemExit) as error:
         main()

@@ -15,7 +15,7 @@ async def test_skipped_zigbee_entries_include_topic_without_payload(
 ) -> None:
     path = tmp_path / "invalid.jsonl"
     path.write_text('{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"bad":"secret"}]}')
-    await replay(load(Path("config/circadia.yaml")), path, datetime(2026, 1, 1, tzinfo=UTC))
+    await replay(load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, tzinfo=UTC))
     lines = capsys.readouterr().out.splitlines()
     record = json.loads(lines[0])
     assert record["kind"] == "invalid_payload" and record["topic"] == "zigbee2mqtt/bridge/devices"
@@ -25,7 +25,7 @@ async def test_skipped_zigbee_entries_include_topic_without_payload(
 def test_repeated_motion_extends_the_deadline_but_a_lux_update_does_not(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     motion = binary("occupancy", value_on="ON", value_off="OFF")
     device = {
         "friendly_name": "pir",
@@ -63,7 +63,7 @@ def test_motion_at_exact_deadline_precedes_timer(
     path = tmp_path / "trace.jsonl"
     path.write_text("\n".join(trace))
     asyncio.run(
-        replay(load(Path("config/circadia.yaml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
+        replay(load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
     )
     final = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert final == {
@@ -78,7 +78,7 @@ def test_motion_at_exact_deadline_precedes_timer(
 def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> None:
     asyncio.run(
         replay(
-            load(Path("config/circadia.yaml")),
+            load(Path("config/circadia.yml")),
             Path("examples/hallway.jsonl"),
             datetime.fromisoformat("2026-01-01T13:00:00+01:00"),
         )
@@ -119,7 +119,7 @@ def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> N
 def test_invalid_frame_is_located(tmp_path: Path, second_line: str, message: str) -> None:
     path = tmp_path / "trace.jsonl"
     path.write_text(f'{{"at":5}}\n{second_line}\n')
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     with pytest.raises(ValueError, match=message) as error:
         asyncio.run(replay(config, path, datetime(2026, 1, 1, 12, tzinfo=UTC)))
     assert str(error.value).startswith(f"{path}:2: ")
@@ -128,7 +128,7 @@ def test_invalid_frame_is_located(tmp_path: Path, second_line: str, message: str
 def test_disturbances_reach_the_engine(capsys: pytest.CaptureFixture[str]) -> None:
     asyncio.run(
         replay(
-            load(Path("config/circadia.yaml")),
+            load(Path("config/circadia.yml")),
             Path("examples/disturbances.jsonl"),
             datetime(2026, 1, 1, 12, tzinfo=UTC),
         )
@@ -156,7 +156,7 @@ async def test_switches_keep_the_first_visit_dark_and_restore_the_new_phase_on_r
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     await replay(
-        load(Path("config/ambient.yaml")),
+        load(Path("config/ambient.yml")),
         Path("examples/switches.jsonl"),
         datetime.fromisoformat("2026-12-12T22:58:00+01:00"),
     )
@@ -189,7 +189,7 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
     path = tmp_path / "trace.jsonl"
     path.write_text("\n".join(trace))
     asyncio.run(
-        replay(load(Path("config/circadia.yaml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
+        replay(load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
     )
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [
@@ -224,7 +224,7 @@ def test_light_recovers_from_disturbance(
 ) -> None:
     asyncio.run(
         replay(
-            load(Path("config/circadia.yaml")),
+            load(Path("config/circadia.yml")),
             Path(f"examples/{trace}.jsonl"),
             datetime(2026, 1, 1, 12, tzinfo=UTC),
         )

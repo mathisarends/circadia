@@ -26,7 +26,7 @@ HUE_APP_KEY=
 ```
 
 Inside a container `localhost` is the container itself, so give `MQTT_HOST` the address
-of the broker's machine. The second file is `compose.yaml`:
+of the broker's machine. The second file is `compose.yml`:
 
 ```yaml
 services:
@@ -42,11 +42,11 @@ services:
       - ./home:/app/config:ro
 ```
 
-Let Circadia draft your rooms from Hue and Zigbee2MQTT, then review `home/circadia.yaml`.
+Let Circadia draft your rooms from Hue and Zigbee2MQTT, then review `home/circadia.yml`.
 The [configuration guide](configuration.md) explains every entry.
 
 ```sh
-docker compose run --rm -T circadia init > home/circadia.yaml
+docker compose run --rm -T circadia init > home/circadia.yml
 docker compose run --rm circadia check
 ```
 
@@ -67,7 +67,7 @@ docker compose exec circadia circadia --version
 ## Update or go back
 
 Read the [release notes](https://github.com/mathisarends/circadia/releases), change the
-version in `compose.yaml` and check your file with the new version before you switch:
+version in `compose.yml` and check your file with the new version before you switch:
 
 ```sh
 docker compose run --rm circadia check
@@ -78,7 +78,7 @@ If something is wrong, put the previous version back and run `docker compose up 
 
 ## With a checkout of the repository
 
-The [Compose files](../compose.yaml) in the repository use the same engine image. Set
+The [Compose files](../compose.yml) in the repository use the same engine image. Set
 `CIRCADIA_VERSION` in `.env` to choose the release. To run your own changes instead, add
 `--build`:
 

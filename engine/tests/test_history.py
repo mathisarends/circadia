@@ -47,7 +47,7 @@ def clock() -> VirtualClock:
 
 
 def test_history_is_opt_in() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     with pytest.raises(ValueError, match="disabled"):
         History(config)
 

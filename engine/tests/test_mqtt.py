@@ -19,7 +19,7 @@ from circadia.application import Engine, RoomInbox
 from circadia.config import MqttSettings, load
 from circadia.domain import ZigbeeBridgeAvailabilityEvent
 
-CONFIG = load(Path("config/circadia.yaml"))
+CONFIG = load(Path("config/circadia.yml"))
 SETTINGS = MqttSettings(username="test", password=SecretStr("test"))
 
 

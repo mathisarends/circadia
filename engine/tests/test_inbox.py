@@ -20,7 +20,7 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
 )
 
-CONFIG = load(Path("config/circadia.yaml"))
+CONFIG = load(Path("config/circadia.yml"))
 
 
 class SlowLights(RecordingLights):

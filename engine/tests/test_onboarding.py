@@ -45,7 +45,7 @@ def test_import_matches_room_names_and_preserves_lamp_capabilities() -> None:
 def test_init_review_and_exclusive_output(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "my/home.yaml"
+    path = tmp_path / "my/home.yml"
     args = ["circadia", "init", "--inventory", str(INVENTORY), "--interactive", "--json"]
     monkeypatch.setattr(sys, "argv", [*args, "--output", str(path)])
     monkeypatch.setattr(sys, "stdin", io.StringIO("invalid\n1\n\n\n-\n"))

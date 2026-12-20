@@ -8,10 +8,10 @@ These steps use Docker Compose on Linux and were written with a Pi called `jarvi
 mkdir -p local/zigbee2mqtt local/home
 cp .env.example .env
 chmod 600 .env
-cp config/circadia.yaml local/home/
+cp config/circadia.yml local/home/
 ```
 
-Put your own devices in `local/home/circadia.yaml` and set `CIRCADIA_CONFIG_DIR=./local/home` in `.env`. If you already have MQTT, Zigbee2MQTT and Hue running, you can skip copying the example and [generate the file](configuration.md#generate-the-file) instead. If you only want to look around first, you can leave everything as it is.
+Put your own devices in `local/home/circadia.yml` and set `CIRCADIA_CONFIG_DIR=./local/home` in `.env`. If you already have MQTT, Zigbee2MQTT and Hue running, you can skip copying the example and [generate the file](configuration.md#generate-the-file) instead. If you only want to look around first, you can leave everything as it is.
 
 ## 2. Create the MQTT users
 
@@ -47,7 +47,7 @@ The broker is only reachable from the Pi itself. To let other machines connect, 
 Plug in the USB coordinator and copy the Zigbee2MQTT template. **Only do this during the first setup**, because the copied file will later hold your network key:
 
 ```sh
-cp deploy/zigbee2mqtt.yaml local/zigbee2mqtt/configuration.yaml
+cp deploy/zigbee2mqtt.yml local/zigbee2mqtt/configuration.yaml
 ```
 
 Then fill in the rest of `.env`:
@@ -62,7 +62,7 @@ Then fill in the rest of `.env`:
 Start the full stack. From here on, Circadia controls real lights:
 
 ```sh
-docker compose -f compose.yaml -f compose.hardware.yaml up -d
+docker compose -f compose.yml -f compose.hardware.yml up -d
 ```
 
 To update later, change `CIRCADIA_VERSION`, run `git pull` for the Compose files and repeat
@@ -81,7 +81,7 @@ For each sensor model, record its inventory entry, availability and telemetry wh
 ## 6. Take it for a walk
 
 After pairing, you can import the inventory from the host with
-`uv run --env-file .env circadia init --interactive --output local/discovered/circadia.yaml`.
+`uv run --env-file .env circadia init --interactive --output local/discovered/circadia.yml`.
 Review the draft, set `CIRCADIA_CONFIG_DIR=./local/discovered` in `.env` and
 recreate the engine with the same Compose files. At dusk,
 [calibrate daylight](configuration.md#calibrate-daylight) against that file.

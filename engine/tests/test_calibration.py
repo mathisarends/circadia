@@ -15,7 +15,7 @@ from circadia.cli import main
 from circadia.config import MqttSettings, load
 from circadia.preview import Visit, simulate
 
-AMBIENT = Path("config/ambient.yaml")
+AMBIENT = Path("config/ambient.yml")
 ROOM = "wohnzimmer"
 SENSOR = "0x0000000000000004"
 

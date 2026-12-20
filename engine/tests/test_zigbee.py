@@ -19,7 +19,7 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
 )
 
-CONFIG = load(Path("config/circadia.yaml"))
+CONFIG = load(Path("config/circadia.yml"))
 ROOMS = list(CONFIG.rooms)
 HALLWAY_MOTION = "0x0000000000000001"
 STUDY_PRESENCE = "0x0000000000000002"

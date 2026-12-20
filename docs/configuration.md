@@ -71,10 +71,10 @@ out of logs and version control. Check the [MQTT permissions](mqtt.md) for
 discovery and room state.
 
 ```sh
-uv run --env-file .env circadia init --interactive --output local/home/circadia.yaml
-uv run circadia --config local/home/circadia.yaml check
-uv run circadia --config local/home/circadia.yaml show wohnzimmer
-uv run --env-file .env circadia --config local/home/circadia.yaml run --simulate-lights
+uv run --env-file .env circadia init --interactive --output local/home/circadia.yml
+uv run circadia --config local/home/circadia.yml check
+uv run circadia --config local/home/circadia.yml show wohnzimmer
+uv run --env-file .env circadia --config local/home/circadia.yml run --simulate-lights
 ```
 
 Omitting `--output` prints the file for review. An existing file is never
@@ -102,10 +102,10 @@ privately or use [the sample inventory](../examples/inventory.json). The followi
 walkthrough needs neither credentials nor a running service.
 
 ```sh
-uv run circadia init --inventory examples/inventory.json --output local/demo/circadia.yaml
-uv run circadia --config local/demo/circadia.yaml calibrate wohnzimmer --lux 48 52 50 --apply
-uv run circadia --config local/demo/circadia.yaml simulate wohnzimmer --motion --at 20:30 --lux 50
-uv run circadia --config local/demo/circadia.yaml simulate wohnzimmer --motion --at 20:30 --lux 60
+uv run circadia init --inventory examples/inventory.json --output local/demo/circadia.yml
+uv run circadia --config local/demo/circadia.yml calibrate wohnzimmer --lux 48 52 50 --apply
+uv run circadia --config local/demo/circadia.yml simulate wohnzimmer --motion --at 20:30 --lux 50
+uv run circadia --config local/demo/circadia.yml simulate wohnzimmer --motion --at 20:30 --lux 60
 ```
 
 ## Manage a generated home
@@ -158,11 +158,11 @@ Use the YAML room key for assignments. These examples assume a paired sensor
 named Aqara FP1 and rooms with keys wohnzimmer and flur.
 
 ```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml doctor --json
-uv run --env-file .env circadia --config local/home/circadia.yaml assign "Aqara FP1" wohnzimmer --dry-run --json
-uv run --env-file .env circadia --config local/home/circadia.yaml assign "Aqara FP1" wohnzimmer --json
-uv run --env-file .env circadia --config local/home/circadia.yaml move "Aqara FP1" flur --json
-uv run --env-file .env circadia --config local/home/circadia.yaml ignore "Aqara FP1" --json
+uv run --env-file .env circadia --config local/home/circadia.yml doctor --json
+uv run --env-file .env circadia --config local/home/circadia.yml assign "Aqara FP1" wohnzimmer --dry-run --json
+uv run --env-file .env circadia --config local/home/circadia.yml assign "Aqara FP1" wohnzimmer --json
+uv run --env-file .env circadia --config local/home/circadia.yml move "Aqara FP1" flur --json
+uv run --env-file .env circadia --config local/home/circadia.yml ignore "Aqara FP1" --json
 ```
 
 - `assign` adds a new or ignored sensor. Repeating an assignment leaves the
@@ -197,10 +197,10 @@ sensors and Hue scenes, lamps that moved to another Hue room, new names and
 hardware that is gone. It only proposes. Nothing changes until you accept.
 
 ```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml sync
-uv run --env-file .env circadia --config local/home/circadia.yaml sync --interactive
-uv run --env-file .env circadia --config local/home/circadia.yaml sync --accept flur.lamps.spiegel
-uv run --env-file .env circadia --config local/home/circadia.yaml sync --ignore garage --accept all
+uv run --env-file .env circadia --config local/home/circadia.yml sync
+uv run --env-file .env circadia --config local/home/circadia.yml sync --interactive
+uv run --env-file .env circadia --config local/home/circadia.yml sync --accept flur.lamps.spiegel
+uv run --env-file .env circadia --config local/home/circadia.yml sync --ignore garage --accept all
 ```
 
 Each proposal has a key such as `flur.lamps.spiegel`. `--ignore` records a device
@@ -475,7 +475,7 @@ Mode names have no built-in sensors or integrations.
 
 ### External modes
 
-The [studio](../config/adaptive.yaml) maps states from a player, a
+The [studio](../config/adaptive.yml) maps states from a player, a
 computer and a bedtime routine to room modes. Send a [context intent](mqtt.md)
 on each change and repeat the active state before its `ttl` expires.
 
@@ -509,7 +509,7 @@ Use `explain` to see the winning source and deadline.
 
 This needs a sensor with `detects: daylight`. Check that switching the lamps on and
 off leaves its reading steady. Set `bright_above_lux` to the level at which the lamps
-should reach their bright end. The [studio](../config/adaptive.yaml) uses both.
+should reach their bright end. The [studio](../config/adaptive.yml) uses both.
 
 ```yaml
 adaptive:
@@ -543,7 +543,7 @@ lamp off.
 ### Light a part of the room
 
 Use rules if different lamps in one room should follow different detectors.
-[The complete example](../config/zones.yaml) has a sofa and a table. Both are
+[The complete example](../config/zones.yml) has a sofa and a table. Both are
 `spots`, each with a presence sensor.
 
 ```yaml
@@ -652,8 +652,8 @@ Pick a moment when you'd want light on entry, usually at dusk. Leave the lamps
 off. With Circadia running, use a second terminal and the same file.
 
 ```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml calibrate wohnzimmer
-uv run --env-file .env circadia --config local/home/circadia.yaml calibrate wohnzimmer --samples 3 --timeout 180 --apply
+uv run --env-file .env circadia --config local/home/circadia.yml calibrate wohnzimmer
+uv run --env-file .env circadia --config local/home/circadia.yml calibrate wohnzimmer --samples 3 --timeout 180 --apply
 ```
 
 The first command previews a single reading. The second takes a new measurement
@@ -689,11 +689,11 @@ delete that directory. Set `turn_off_after` by hand.
 ## Inspect and edit
 
 ```sh
-uv run circadia --config config/ambient.yaml check --json
-uv run circadia --config config/ambient.yaml show wohnzimmer --date 2026-12-12
-uv run circadia --config config/ambient.yaml simulate wohnzimmer --at 20:00 --motion --lux 14
-uv run circadia --config config/ambient.yaml simulate wohnzimmer --at 21:00 --presence --mode movie
-uv run --env-file .env circadia --config local/home/circadia.yaml explain wohnzimmer --json
+uv run circadia --config config/ambient.yml check --json
+uv run circadia --config config/ambient.yml show wohnzimmer --date 2026-12-12
+uv run circadia --config config/ambient.yml simulate wohnzimmer --at 20:00 --motion --lux 14
+uv run circadia --config config/ambient.yml simulate wohnzimmer --at 21:00 --presence --mode movie
+uv run --env-file .env circadia --config local/home/circadia.yml explain wohnzimmer --json
 uv run --env-file .env circadia discover --hue --json
 uv run circadia schema
 ```
@@ -711,7 +711,7 @@ uv run circadia schema
 
 Editors complete and check the file through the checked-in
 [schema](../config/circadia.schema.json). Put this in the first line. The path is
-relative to the YAML file, here `local/home/circadia.yaml`:
+relative to the YAML file, here `local/home/circadia.yml`:
 
 ```yaml
 # yaml-language-server: $schema=../../config/circadia.schema.json
