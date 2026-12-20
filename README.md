@@ -1,146 +1,147 @@
-# Circadia
+# 💡 Circadia
 
-**Presence-aware lighting that follows the time of day.**
+![CI](https://github.com/mathisarends/circadia/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/python-3.13-blue)
+![License](https://img.shields.io/badge/license-MIT-informational)
 
-Circadia is a small Python service for your home network. It reads Zigbee motion and presence sensors through [Zigbee2MQTT](https://www.zigbee2mqtt.io/), with [z2mify](https://github.com/mathisarends/z2mify), and controls Philips Hue lights. When you enter a room that isn't bright enough, it turns on the scene scheduled for that time of day. When you leave, it turns the lights off.
+Circadia controls your Philips Hue lights using motion and presence sensors
+from [Zigbee2MQTT](https://www.zigbee2mqtt.io/). Walk into the hallway after
+dinner and you get warm light. After midnight, the same movement brings up
+a dim night light. In bright daylight, the lamps stay off.
 
-The [engine](engine/) reads a YAML file describing your home. You can try your lighting
-rules offline with the CLI before connecting any hardware.
+## Quickstart
 
-## How it works
-
-```mermaid
-flowchart LR
-    sensors[Zigbee sensors] --> z2m[Zigbee2MQTT]
-    z2m --> mqtt[MQTT broker]
-    mqtt <--> circadia[Circadia]
-    circadia <--> hue[Hue Bridge]
-    hue <--> lights[Lights]
-```
-
-| When | Circadia |
-| --- | --- |
-| Someone enters | Turns on the scheduled scene, unless there is enough daylight. |
-| Someone stays | Keeps the light on while a presence sensor detects them. With motion sensors only, each movement restarts the countdown. |
-| The schedule changes | Switches a lit, occupied room to the next scene. |
-| You get up in the morning | An optional ramp starts the first visit of the day with the light of the night and brightens it over a few minutes. |
-| A TV, desk or bedtime routine reports a state | An optional room mode lasts until release, expiry or the end of the visit. |
-| Clouds or blinds change the daylight | An independent sensor can gradually adjust brightness and white temperature. |
-| Two people use different parts of a room | Optional rules light the sofa or the table. The room schedule covers the other lamps. |
-| The room is empty | Turns the light off after a timeout. A room can dim the lamps first, so that any movement brings the light back in time. |
-| You change one lamp in Hue | Keeps that lamp as you set it while the other lamps follow the plan. Vacancy or an optional duration releases it. |
-| You switch off the room in Hue | Keeps it dark during the visit. The next visit follows the current plan. |
-| A lamp loses power and Hue reports it back online | Rechecks the room after the lamps settle. A manual choice still has priority. |
-| A sensor goes offline | Another online detector can still light the room. A missing presence sensor blocks automatic lights-out. |
-| The Zigbee bridge goes offline | Cancels shutdown timers. After recovery the room needs fresh evidence of vacancy from its presence sensors. |
-| You light a room known to be empty | Allows at least the longer of `turn_off_after` and `pause_for` for the manual choice. |
-| You move a lamp, replace a sensor or rename a room | `circadia sync` compares your rooms with Hue and Zigbee2MQTT and proposes the changes. The running service adopts them without a restart. |
-
-The rules live in one synchronous function, `decide` in [decision.py](engine/src/circadia/domain/decision.py): current state and event in, next state and light command out. The live service and the offline replay both use it.
-
-## Try it without hardware
-
-You need [uv](https://docs.astral.sh/uv/).
+You'll need [uv](https://docs.astral.sh/uv/). Simulate a visit to the hallway
+at 20:30 with a sensor reading of 24 lux. This works offline without hardware.
 
 ```sh
 git clone https://github.com/mathisarends/circadia.git
 cd circadia
-uv run --locked --package ambient-light-engine --no-dev circadia replay examples/hallway.jsonl
+uv sync --locked
+uv run circadia simulate hallway --motion --at 20:30 --lux 24 --date 2026-12-12
 ```
 
-This replays a hallway visit with simulated lights and a virtual clock. The light turns on when someone enters at 1 s, stays on when they move again at 12 s, and turns off 30 seconds later. Use `--start` to run it at another time of day, or [write your own recording](docs/replay.md).
-
-## Simulate a visit
-
-[The ambient example](config/ambient.yaml) has a different light for each lamp, local sunset and a movie mode. These commands work offline:
-
-```sh
-uv run circadia --config config/ambient.yaml check
-uv run circadia --config config/ambient.yaml show wohnzimmer --date 2026-12-12
-uv run circadia --config config/ambient.yaml simulate wohnzimmer --motion --at 20:30 --lux 12
-uv run circadia --config config/ambient.yaml simulate wohnzimmer --presence --at 20:30 --mode movie --json
-uv run circadia --config config/ambient.yaml simulate flur --motion --at 23:30 --lux 4
+```text
+hallway  /  2026-12-12T20:30:00+01:00
+Apply scene             warm
+Daylight                24.0 lx (threshold 150 lx)
+The room is occupied. Follow the schedule.
 ```
 
-Each simulation starts with the lights off. Use `--motion` or `--presence` to choose the
-sensor type. For timeouts, overrides and sequences across a visit, use [replay](docs/replay.md).
+Change `--at` to `23:30` and Circadia picks `dim`. Keep the original time and
+try `--lux 200` to see why it skips the evening scene.
 
-The [switch replay](docs/replay.md#try-both-kinds-of-switch) demonstrates a manual Hue off, a wall switch cutting power and a second visit after the night phase begins.
+## Choose the light for each time of day
 
-Try [two people sharing a ceiling lamp](docs/replay.md#two-people-in-one-room) with the
-[zone example](config/zones.yaml). The sofa gets reading light after ten seconds.
-The dining table takes priority for the ceiling lamp while someone sits there.
-
-```sh
-uv run circadia --config config/zones.yaml check
-uv run circadia --config config/zones.yaml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
-```
-
-Try [playback, a missing stop signal and changing daylight](docs/replay.md#external-modes-and-changing-daylight)
-with the [studio example](config/adaptive.yaml). Both recordings run offline.
-
-```sh
-uv run circadia --config config/adaptive.yaml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00
-uv run circadia --config config/adaptive.yaml replay examples/daylight.jsonl --start 2026-12-12T20:00:00+01:00
-```
-
-## Configure your rooms
-
-Your home is one YAML file. `circadia init` puts the rooms first and keeps
-hardware details and stable IDs at the bottom. Here is the part you edit.
+In the [example home](config/circadia.yaml), three scenes cover the whole
+day. Brightness and warmth both run from 0 to 100, with warmth ranging
+from cool white to warm white.
 
 ```yaml
-rooms:
-  wohnzimmer:
-    hue_room: Wohnzimmer
-    profile: living
-    sensors: [Wohnzimmer/Eingang, Wohnzimmer/Sofa]
-  flur:
-    hue_room: Flur
-    profile: hallway
-    sensors: [Flur/PIR]
-```
-
-Use [room profiles and sensor commands](docs/configuration.md#manage-a-generated-home)
-to change the setup.
-
-The explicit layout also works. Here is a complete hand-written file.
-
-```yaml
-timezone: Europe/Berlin
-
-scenes:                         # both values run from 0 to 100
+scenes:
   bright: {brightness: 85, warmth: 20}
   warm: {brightness: 45, warmth: 63}
+  dim: {brightness: 10, warmth: 87}
 
-defaults:                       # every room follows this unless it says otherwise
+defaults:
   schedule:
     06:30: bright
     18:30: warm
-
-rooms:
-  hallway:
-    name: Hallway
-    dark_below_lux: 80          # circadia calibrate measures this for you
-    lamps:
-      ceiling: {hue: Hallway Ceiling}          # the name in the Hue app
-    sensors:
-      door: {zigbee: hallway/door, detects: motion}   # the name in Zigbee2MQTT
-
-    turn_off_after: 30s
-
-ids:                            # circadia init and sync keep this list
-  hue_lamps:
-    Hallway Ceiling: 00000000-0000-4000-8000-000000000001
-  zigbee:
-    hallway/door: "0x0000000000000001"
+    23:00: dim
+  turn_off_after: 2m
 ```
 
-Already have Hue rooms and paired Zigbee sensors? Let Circadia write this file. Set
-the MQTT and Hue credentials in a private `.env` file as described in
-[first setup](docs/configuration.md#generate-the-file). The following commands
-read your inventory, ask you to review the suggested sensor assignments and create
-a new file. They never send lighting commands.
+Each room inherits these settings. The hallway only needs 30 seconds, so it
+overrides `turn_off_after`. Run `uv run circadia show hallway` to see the
+schedule, lamps and sensors together.
+
+If you're still in the room at 23:00, the lights change to `dim`. You can
+also [start the evening at sunset](docs/configuration.md#schedule) or
+[brighten the lights gradually on your first morning visit](docs/configuration.md#wake-up-slowly).
+
+## Replay a visit
+
+What happens if you walk back through the hallway before the light goes out?
+Replay [two motion reports](examples/hallway.jsonl) with a virtual clock.
+
+```sh
+uv run circadia replay examples/hallway.jsonl --start 2026-12-12T20:30:00+01:00
+```
+
+Replay and the live service use the same [lighting rules](engine/src/circadia/domain/decision.py).
+The light comes on 1 second into the recording. At 12 seconds, another
+movement restarts the 30-second countdown. The light goes out at 42 seconds.
+
+With a presence sensor, you can sit still. The countdown only starts when
+the sensor reports that you've left. If the sensor goes offline, Circadia
+[waits for a fresh reading](docs/configuration.md#daylight-and-failures)
+before switching off.
+
+## Control individual lamps
+
+In the [living room example](config/ambient.yaml), the evening scene lights
+the floor lamp and the lamp behind the TV. Switch to `movie` mode and only
+the TV light stays on, at 10% brightness.
+
+```sh
+uv run circadia --config config/ambient.yaml simulate wohnzimmer --presence --at 20:30 --lux 12 --mode movie
+```
+
+```text
+Apply scene             kino
+Mode                    movie
+Daylight                12.0 lx (threshold 100 lx)
+The active mode chooses the scene.
+```
+
+You can [link a mode to playback](docs/replay.md#external-modes-and-changing-daylight)
+so a short pause keeps the lights low. Or give the sofa and dining table
+[separate lighting rules](docs/replay.md#two-people-in-one-room). If both
+need the same ceiling lamp, the first matching rule wins.
+
+## Set up your rooms
+
+Circadia can build a home file from your Hue rooms and Zigbee2MQTT sensors.
+Try it with the [sample inventory](examples/inventory.json) to see the YAML
+it generates.
+
+```sh
+uv run circadia init --inventory examples/inventory.json
+```
+
+You can edit the rooms at the top of the file and leave the device IDs to
+Circadia. For example, add `profile: hallway` to the room called `flur` to
+shorten its timeout from two minutes to 30 seconds.
+
+```yaml
+rooms:
+  flur:
+    hue_room: Flur
+    dark_below_lux: 100
+    profile: hallway
+    sensors: [Flur/Tür]
+```
+
+See [room profiles and sensor assignments](docs/configuration.md#manage-a-generated-home)
+for the other timeouts and how to move a sensor to another room.
+
+## Connect your own lights
+
+Circadia runs on your home network. It reads sensor reports from your MQTT
+broker with [z2mify](https://github.com/mathisarends/z2mify) and sends light
+commands to your Hue Bridge. To run a [release](https://github.com/mathisarends/circadia/releases)
+on a PC or Raspberry Pi, follow the [Docker guide](docs/docker.md). The
+commands below use the checkout from the quickstart.
+
+Group your lamps into rooms in Hue and pair your sensors in Zigbee2MQTT.
+Copy [.env.example](.env.example) to `.env` and fill in `MQTT_USERNAME`,
+`MQTT_PASSWORD`, `HUE_BRIDGE_IP` and `HUE_APP_KEY`. If your broker runs
+elsewhere, set `MQTT_HOST` and `MQTT_PORT` too. The
+[setup guide](docs/configuration.md#generate-the-file) covers Hue pairing
+and MQTT permissions.
+
+Circadia reads your Hue rooms and suggests a room for each sensor. Review
+the matches, then try the result with live sensors and simulated lights.
 
 ```sh
 uv run --env-file .env circadia init --interactive --output local/home/circadia.yaml
@@ -148,56 +149,40 @@ uv run circadia --config local/home/circadia.yaml check
 uv run --env-file .env circadia --config local/home/circadia.yaml run --simulate-lights
 ```
 
-For a hardware-free preview, run `uv run circadia init --inventory examples/inventory.json`.
+To control real lights, stop the service and run the last command again
+without `--simulate-lights`.
 
-After a new lamp, a moved sensor or a renamed room,
-[compare your rooms with the hardware](docs/configuration.md#keep-up-with-your-hardware)
-and accept what fits.
-
-```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml sync
-```
-
-When the daylight in a room reaches the point where you'd like the lights to come on,
-[calibrate that room](docs/configuration.md#calibrate-daylight) from a second terminal.
-
-```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml calibrate wohnzimmer
-```
-
-To write the file by hand, start from [config/circadia.yaml](config/circadia.yaml).
-`check` finds mistakes and suggests fixes, `show hallway` prints everything that
-applies to a room. Scenes per lamp, Hue scenes, modes and rules for parts of a room are
-covered in the [configuration guide](docs/configuration.md).
-
-## Run it
-
-Every [release](https://github.com/mathisarends/circadia/releases) includes an engine image
-for PCs and the Raspberry Pi. To run it without cloning this repository,
-[follow the Docker guide](docs/docker.md). `circadia --version` shows what you run.
-
-The commands below use a checkout.
-
-To keep a local event timeline, count quick returns after lights-out or replay a day
-from your home, enable [event history](docs/history.md). Recording is off by default.
-
-Copy `.env.example` to `.env` and set `MQTT_USERNAME` and `MQTT_PASSWORD`. The broker defaults to `localhost:1883`; set `MQTT_HOST` and `MQTT_PORT` to change it. Start with simulated lights:
-
-```sh
-uv run --env-file .env circadia --config local/home/circadia.yaml run --simulate-lights
-```
-
-To control real lights, also set `HUE_BRIDGE_IP` and `HUE_APP_KEY` and drop `--simulate-lights`.
-
-With the broker available, run `uv run --env-file .env circadia discover --hue` to list hardware and `uv run --env-file .env circadia --config local/home/circadia.yaml explain hallway` to inspect a running room. Both support `--json`. For a full setup with Docker Compose, follow the [Raspberry Pi guide](docs/raspberry-pi.md). To read room states or send requests from another client, see the [MQTT reference](docs/mqtt.md).
+Turn up a reading lamp in Hue and the other lamps keep following the
+schedule. Switch off the whole room and it stays dark for the rest of your
+visit. By default, the next visit follows the schedule again. You can
+[change how long a manual choice lasts](docs/configuration.md#manual-control-and-wall-switches)
+or [replay a visit with a wall switch](docs/replay.md#try-both-kinds-of-switch).
 
 > [!NOTE]
-> Manual-change detection and response times still need to be verified on physical lights.
+> Manual change detection and response times still need testing on physical lights.
 
-## Contributing
+## Fine-tune a room
 
-Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+At dusk, leave the lamps off until you'd like them to come on. With Circadia
+running, open a second terminal and replace `hallway` with your room ID.
 
-## License
+```sh
+uv run --env-file .env circadia --config local/home/circadia.yaml explain hallway
+uv run --env-file .env circadia --config local/home/circadia.yaml calibrate hallway
+```
 
-[MIT](LICENSE)
+`explain` shows the latest decision. `calibrate` previews a daylight threshold.
+Add `--apply` to [take a new reading and save it](docs/configuration.md#calibrate-daylight).
+
+Wondering why a lamp went out earlier? Enable [local event history](docs/history.md)
+to see the last sensor report, Circadia's decision and the response from Hue
+together. Recording is off by default.
+
+Moved a lamp or replaced a sensor? [Review the changes](docs/configuration.md#keep-up-with-your-hardware)
+and choose which ones to save. The running service picks them up automatically.
+
+```sh
+uv run --env-file .env circadia --config local/home/circadia.yaml sync --interactive
+```
+
+[Configuration](docs/configuration.md) · [MQTT API](docs/mqtt.md) · [Raspberry Pi setup](docs/raspberry-pi.md) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
