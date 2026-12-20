@@ -4,6 +4,8 @@ version: 4
 project:
   workspace: uv
   test_roots: [tests]
+  exclude:
+    local/**: Git ignores this folder, where Zigbee2MQTT requires the name configuration.yaml.
 
 extensions: [.smelt/rules/*.py]
 
@@ -52,6 +54,7 @@ style:
   docstrings: interfaces
   docstring_readers: [pydantic.BaseModel]
   attribute_docstring_readers: []
+  file_naming: {yaml_extension: yml}
   navigation:
     namespace_types: [hueify.Hue, hueify.clip.ClipClient]
   ordering:
@@ -109,6 +112,7 @@ rules:
 
   layout/callee-before-caller: error
   layout/definition-order: error
+  layout/file-name-convention: error
   layout/misplaced-module-logger: error
   layout/misplaced-private-constant: error
   layout/misplaced-static-helper: error

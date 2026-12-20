@@ -11,7 +11,7 @@ type Entries = Mapping[str, object]
 def edited(name: str, entries: Entries | None = None) -> str:
     """Return the text after setting entries such as rooms/flur/max_age. None removes one."""
     document = read_document(
-        "circadia.yaml", (Path("config") / f"{name}.yaml").read_text(encoding="utf-8")
+        "circadia.yml", (Path("config") / f"{name}.yml").read_text(encoding="utf-8")
     )
     for path, value in (entries or {}).items():
         place = tuple(path.split("/"))
@@ -25,6 +25,6 @@ def example(name: str, entries: Entries | None = None) -> Config:
 
 def write_example(folder: Path, name: str, entries: Entries | None = None) -> Path:
     """Write a file that the test may change, and return its path."""
-    path = folder / "circadia.yaml"
+    path = folder / "circadia.yml"
     path.write_text(edited(name, entries), encoding="utf-8", newline="")
     return path

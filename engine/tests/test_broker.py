@@ -241,7 +241,7 @@ def test_context_source_and_expiry_reach_explain(
     monkeypatch.setenv("MQTT_PORT", str(broker))
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    config = load(Path("config/adaptive.yaml"))
+    config = load(Path("config/adaptive.yml"))
 
     async def probe() -> Explanation:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
@@ -286,7 +286,7 @@ def test_diagnostics_read_the_broker_without_light_writes(
         "PASSWORD": "test",
     }.items():
         monkeypatch.setenv("MQTT_" + key, value)
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     address = config.rooms["wohnzimmer"].settings.sensors["eingang"].zigbee
 
     async def probe() -> Explanation:
@@ -373,7 +373,7 @@ def test_hue_inventory_to_plan_and_live_calibration(
 
     monkeypatch.setattr(httpx2.AsyncClient, "send", send)
 
-    path = tmp_path / "circadia.yaml"
+    path = tmp_path / "circadia.yml"
 
     async def exercise_setup() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:

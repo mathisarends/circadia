@@ -23,7 +23,7 @@ from circadia.domain import (
     decide,
 )
 
-EXAMPLE = Path("config/ambient.yaml")
+EXAMPLE = Path("config/ambient.yml")
 ROOM = "wohnzimmer"
 
 

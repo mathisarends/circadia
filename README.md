@@ -11,7 +11,7 @@ daylight, the lamps stay off.
 
 ## Quickstart
 
-With [uv](https://docs.astral.sh/uv/), you can try the [example home](config/circadia.yaml)
+With [uv](https://docs.astral.sh/uv/), you can try the [example home](config/circadia.yml)
 without hardware. Simulate someone walking into the hallway at 20:30.
 
 ```sh
@@ -52,7 +52,7 @@ defaults:
   the lights go out 30 seconds after the last movement.
 - **Study** — A [presence sensor](docs/configuration.md#rooms-lamps-and-sensors)
   keeps the desk lamp on while you sit still.
-- **Living room** — In [movie mode](config/ambient.yaml), only the lamp behind
+- **Living room** — In [movie mode](config/ambient.yml), only the lamp behind
   the TV stays on, at 10% brightness.
 
 ## Connect your lights
