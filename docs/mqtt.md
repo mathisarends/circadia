@@ -38,7 +38,7 @@ matching Hue feedback under this ID. Requests without one work as before.
 | `{"action":"mode","mode":null}` | Return to the room schedule |
 | `{"action":"context","source":"tv","state":"playing"}` | Report a named external state to the room. The configured mapping selects or releases a temporary mode |
 
-For the [ambient example](../config/ambient.yaml), send mode changes to `circadia/rooms/wohnzimmer/intent`. An explicit mode lasts until another mode request, removal from the configuration or service restart. It clears pending context signals and ignores new ones until released.
+For the [ambient example](../config/ambient.yml), send mode changes to `circadia/rooms/wohnzimmer/intent`. An explicit mode lasts until another mode request, removal from the configuration or service restart. It clears pending context signals and ignores new ones until released.
 
 For [temporary modes](configuration.md#external-modes) send non-retained JSON to
 `circadia/rooms/studio/intent`. A client or integration translates device events

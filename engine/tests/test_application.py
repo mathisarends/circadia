@@ -43,7 +43,7 @@ class FaultyLights(RecordingLights):
 
 
 async def test_failed_scene_request_is_retried_once_the_lights_are_back() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     room = "hallway"
     policy = config.policies()[room]
     clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
@@ -68,7 +68,7 @@ async def test_failed_scene_request_is_retried_once_the_lights_are_back() -> Non
 
 
 async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     room = "hallway"
     policy = config.policies()[room]
     clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
@@ -102,7 +102,7 @@ async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
 async def test_failed_writes_retry_while_sensor_is_online(
     sensor_stays_online: bool, light_on: bool | None, commands: list[LightCommand]
 ) -> None:
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     room = "hallway"
     policy = config.policies()[room]
     sensor = next(iter(policy.sensors))
@@ -150,7 +150,7 @@ async def test_failed_writes_retry_while_sensor_is_online(
 def hallway_engine() -> tuple[Engine, VirtualClock, FaultyLights]:
     clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
     lights = FaultyLights()
-    config = load(Path("config/circadia.yaml"))
+    config = load(Path("config/circadia.yml"))
     engine = Engine(config.policies(), clock, lights, Publisher(), JsonLog(clock))
     return engine, clock, lights
 
@@ -227,7 +227,7 @@ async def test_rooms_come_and_go_without_disturbing_the_others() -> None:
     await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.broadcast(TickEvent())
     assert engine.states == {"hallway": before}
-    engine.update_policies(load(Path("config/circadia.yaml")).policies(), changed_scenes={})
+    engine.update_policies(load(Path("config/circadia.yml")).policies(), changed_scenes={})
     assert engine.states["study"] == State()
     await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True))

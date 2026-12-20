@@ -1,6 +1,20 @@
 # Replaying recordings
 
-You can write your own recordings, too. Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass. Zigbee2MQTT messages go through z2mify's decoder, as in the live service.
+Try the [hallway recording](../examples/hallway.jsonl) with a virtual clock
+and simulated lights. Replay uses the same [lighting rules](../engine/src/circadia/domain/decision.py)
+as the live service.
+
+```sh
+uv run circadia replay examples/hallway.jsonl
+```
+
+The light comes on 1 second into the recording. At 12 seconds, another
+movement restarts the 30-second countdown. The light goes out at 42 seconds.
+Add `--start 2026-12-12T20:30:00+01:00` to try the same visit in the evening.
+
+## Write a recording
+
+Each line is a JSON object with `at` (whole seconds, in order) and, if a message arrives at that moment, `topic` and `payload`. Add `"retained": true` to mark a retained message. A line with only `at` lets time pass. Zigbee2MQTT messages go through z2mify's decoder, as in the live service.
 
 To try out disturbances, a line can carry one of these instead of a message:
 
@@ -22,10 +36,10 @@ The output is one JSON event per line, with a summary of successful light comman
 ## Two people in one room
 
 ```sh
-uv run circadia --config config/zones.yaml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
+uv run circadia --config config/zones.yml replay examples/zones.jsonl --start 2026-12-12T20:00:00+01:00
 ```
 
-The [zone example](../config/zones.yaml) uses two presence sensors. Follow the
+The [zone example](../config/zones.yml) uses two presence sensors. Follow the
 [recording](../examples/zones.jsonl) in seconds from the start.
 
 | Second | What changes |
@@ -48,11 +62,11 @@ with manual choices in `lamp_rules`.
 
 ## External modes and changing daylight
 
-Use the [studio example](../config/adaptive.yaml) for both recordings.
+Use the [studio example](../config/adaptive.yml) for both recordings.
 
 ```sh
-uv run circadia --config config/adaptive.yaml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00
-uv run circadia --config config/adaptive.yaml replay examples/daylight.jsonl --start 2026-12-12T20:00:00+01:00
+uv run circadia --config config/adaptive.yml replay examples/context.jsonl --start 2026-12-12T20:00:00+01:00
+uv run circadia --config config/adaptive.yml replay examples/daylight.jsonl --start 2026-12-12T20:00:00+01:00
 ```
 
 In [the TV recording](../examples/context.jsonl) a retained signal at 2 s
@@ -71,7 +85,7 @@ The final long pause exercises the maximum reading age.
 ## Try both kinds of switch
 
 ```sh
-uv run circadia --config config/ambient.yaml replay examples/switches.jsonl --start 2026-12-12T22:58:00+01:00
+uv run circadia --config config/ambient.yml replay examples/switches.jsonl --start 2026-12-12T22:58:00+01:00
 ```
 
 In [this living room recording](../examples/switches.jsonl), the first visit starts just before the night phase. At 5 seconds someone switches the room off in Hue. The floor lamp loses power and comes back online at 20 seconds. Circadia confirms off at 21 seconds even though the sofa is occupied.

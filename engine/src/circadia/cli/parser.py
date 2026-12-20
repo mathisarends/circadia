@@ -50,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         type=Path,
         metavar="FILE",
-        default=Path("config/circadia.yaml"),
+        default=Path("config/circadia.yml"),
         help="YAML file of your home (default: %(default)s)",
     )
     commands = parser.add_subparsers(dest="command", required=True)

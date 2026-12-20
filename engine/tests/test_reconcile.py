@@ -127,7 +127,7 @@ def test_hue_scenes_that_share_a_name_in_their_room_stay_out() -> None:
 
 @pytest.fixture
 def path(tmp_path: Path) -> Path:
-    drafted = tmp_path / "circadia.yaml"
+    drafted = tmp_path / "circadia.yml"
     text = draft(inventory(), "Europe/Berlin", []).text
     drafted.write_text(text, encoding="utf-8", newline="")
     return drafted

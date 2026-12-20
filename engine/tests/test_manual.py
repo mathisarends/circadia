@@ -32,7 +32,7 @@ from circadia.domain import (
 )
 
 ROOM = "wohnzimmer"
-HOME = load(Path("config/ambient.yaml"))
+HOME = load(Path("config/ambient.yml"))
 SOFA = HOME.rooms[ROOM].settings.sensors["sofa"].zigbee
 TABLE = HOME.rooms[ROOM].settings.sensors["esstisch"].zigbee
 DOOR = HOME.rooms[ROOM].settings.sensors["eingang"].zigbee

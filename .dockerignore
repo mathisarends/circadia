@@ -8,6 +8,6 @@ engine/**
 !engine/src/circadia/**
 !config/
 !config/circadia.schema.json
-!config/circadia.yaml
-!config/ambient.yaml
+!config/circadia.yml
+!config/ambient.yml
 **/__pycache__/

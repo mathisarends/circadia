@@ -19,7 +19,7 @@ def problems(text: str) -> list[str]:
 
 @pytest.mark.parametrize("name", ["circadia", "ambient", "zones", "adaptive"])
 def test_bundled_configurations_automate_every_room(name: str) -> None:
-    config = load(Path("config") / f"{name}.yaml")
+    config = load(Path("config") / f"{name}.yml")
     assert config.rooms.keys() == config.home.rooms.keys()
     assert all(room.policy.lights and room.policy.sensors for room in config.rooms.values())
 
@@ -118,26 +118,26 @@ def test_all_mistakes_show_up_at_once_with_their_lines() -> None:
     )
     text = text.replace('color: "#FF914D"}\n      kino:', "color: #FF914D\n      }\n      kino:")
     assert problems(text) == [
-        'circadia.yaml:14  scenes.warm.brightnes: There is no setting "brightnes" here. Did you '
+        'circadia.yml:14  scenes.warm.brightnes: There is no setting "brightnes" here. Did you '
         'mean "brightness"?',
-        'circadia.yaml:44  rooms.wohnzimmer.schedule.evening: There is no scene "abendrod". Did '
+        'circadia.yml:44  rooms.wohnzimmer.schedule.evening: There is no scene "abendrod". Did '
         'you mean "abendrot"?',
-        "circadia.yaml:51  rooms.wohnzimmer.scenes.abendrot.tv_licht.color: The value is missing. "
+        "circadia.yml:51  rooms.wohnzimmer.scenes.abendrot.tv_licht.color: The value is missing. "
         'Write the color in quotes, for example "#FF914D".',
-        "circadia.yaml:60  rooms.flur.max_age: Write a duration with its unit, for example 30s, 5m "
+        "circadia.yml:60  rooms.flur.max_age: Write a duration with its unit, for example 30s, 5m "
         "or 200ms.",
     ]
 
 
 def test_a_missing_file_is_named(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="There is no .*circadia.yaml. Run circadia init"):
-        load(tmp_path / "circadia.yaml")
+    with pytest.raises(ValueError, match="There is no .*circadia.yml. Run circadia init"):
+        load(tmp_path / "circadia.yml")
     with pytest.raises(ValueError, match="is a folder. Use the YAML file in it."):
         load(tmp_path)
 
 
 def test_reading_the_file_keeps_its_line_endings(tmp_path: Path) -> None:
-    path = tmp_path / "circadia.yaml"
+    path = tmp_path / "circadia.yml"
     path.write_bytes(b"timezone: UTC\r\nrooms: {}\r\n")
     assert read_text(path) == "timezone: UTC\r\nrooms: {}\r\n"
 
@@ -265,7 +265,7 @@ def test_a_schedule_of_solar_phases_needs_a_fixed_time() -> None:
 
 
 def test_the_phase_clock_is_shared_by_rooms_with_other_scenes() -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     phase_at = config.phase_clock()
     assert phase_at(datetime(2026, 12, 12, 12)) == "day"
     assert phase_at(datetime(2026, 12, 12, 17)) == "evening"
@@ -281,7 +281,7 @@ def test_comments_and_layout_do_not_count_as_a_change() -> None:
 
 
 def test_named_phases_follow_local_sunset_and_room_times() -> None:
-    config = load(Path("config/ambient.yaml"))
+    config = load(Path("config/ambient.yml"))
     living = config.policies()["wohnzimmer"]
     winter = living.schedule_on(date(2026, 12, 12))
     summer = living.schedule_on(date(2026, 6, 21))
