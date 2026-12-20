@@ -196,9 +196,13 @@ async def test_without_warn_the_lamps_fade_out_at_once() -> None:
 @pytest.mark.parametrize(
     ("entries", "seconds"),
     [
-        ({}, {"wohnzimmer": 0, "flur": 0}),
-        ({"defaults/transitions/warn": "20s"}, {"wohnzimmer": 20, "flur": 20}),
-        ({"rooms/flur/transitions/warn": "15s"}, {"wohnzimmer": 0, "flur": 15}),
+        pytest.param({}, {"wohnzimmer": 0, "flur": 0}, id="unset"),
+        pytest.param(
+            {"defaults/transitions/warn": "20s"}, {"wohnzimmer": 20, "flur": 20}, id="default"
+        ),
+        pytest.param(
+            {"rooms/flur/transitions/warn": "15s"}, {"wohnzimmer": 0, "flur": 15}, id="one_room"
+        ),
     ],
 )
 def test_only_rooms_that_set_warn_dim_first(entries: Entries, seconds: dict[str, float]) -> None:

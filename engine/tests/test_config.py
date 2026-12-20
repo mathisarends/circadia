@@ -240,12 +240,19 @@ def test_hints_name_what_is_probably_not_intended() -> None:
     assert "An earlier rule always wins over this one." in hints
 
 
-@pytest.mark.parametrize("skipped", [{"evening": "skip"}, {"evening": "warm", "22:00": "skip"}])
-def test_every_phase_needs_a_scene_unless_the_room_skips_it(skipped: dict[str, str]) -> None:
-    config = example("ambient", {"rooms/flur/schedule": skipped})
-    policy = config.policies()["flur"]
-    evening = datetime(2026, 12, 12, 22, 30)
-    assert policy.scene_at(evening) == ("hell" if skipped["evening"] == "skip" else "warm")
+@pytest.mark.parametrize(
+    ("schedule", "scene"),
+    [
+        pytest.param({"evening": "skip"}, "hell", id="phase"),
+        pytest.param({"evening": "warm", "22:00": "skip"}, "warm", id="fixed_time"),
+    ],
+)
+def test_a_skipped_entry_keeps_the_scene_before_it(schedule: dict[str, str], scene: str) -> None:
+    policy = example("ambient", {"rooms/flur/schedule": schedule}).policies()["flur"]
+    assert policy.scene_at(datetime(2026, 12, 12, 22, 30)) == scene
+
+
+def test_every_phase_needs_a_scene_in_every_room() -> None:
     [first, second] = problems(edited("ambient", {"phases/lunch": "12:00"}))
     assert "wohnzimmer.schedule.lunch: There is no scene for the phase lunch" in first
     assert "flur.schedule.lunch: There is no scene for the phase lunch" in second

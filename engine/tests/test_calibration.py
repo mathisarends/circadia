@@ -129,9 +129,18 @@ async def test_live_ineligible_reading_never_writes(
     assert path.read_bytes() == original
 
 
-@pytest.mark.parametrize("values", [[0], [-4], [float("inf")], [float("nan")], [1, 50, 100]])
-async def test_unreliable_measurements_are_rejected(values: list[float]) -> None:
-    with pytest.raises(ValueError, match="daylight|Daylight|finite"):
+@pytest.mark.parametrize(
+    ("values", "error"),
+    [
+        pytest.param([0], "No useful daylight", id="dark"),
+        pytest.param([-4], "finite, non-negative", id="negative"),
+        pytest.param([float("inf")], "finite, non-negative", id="infinite"),
+        pytest.param([float("nan")], "finite, non-negative", id="not_a_number"),
+        pytest.param([1, 50, 100], "changed too much", id="unsteady"),
+    ],
+)
+async def test_unreliable_measurements_are_rejected(values: list[float], error: str) -> None:
+    with pytest.raises(ValueError, match=error):
         await calibrate(AMBIENT, ROOM, readings=values, samples=1, timeout_seconds=1, apply=False)
 
 

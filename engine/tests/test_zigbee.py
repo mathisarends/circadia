@@ -505,7 +505,13 @@ async def test_live_decoder_failures_are_journaled_once_per_session(fake: FakeZ2
     assert rooms.errors == ["Expecting value"] * 2
 
 
-@pytest.mark.parametrize("invalid", [{"illuminance": False}, {"battery": None}])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        pytest.param({"illuminance": False}, id="illuminance"),
+        pytest.param({"battery": None}, id="battery"),
+    ],
+)
 async def test_invalid_optional_field_preserves_movement(
     fake: FakeZ2M, invalid: dict[str, object]
 ) -> None:
