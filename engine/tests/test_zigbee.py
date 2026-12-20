@@ -395,7 +395,7 @@ async def test_timed_out_replay_discards_activity_from_the_failed_session(
     fake: FakeZ2M, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rooms = Rooms()
-    z2m = fake.client(sync_timeout=0.2)
+    z2m = fake.client(sync_timeout_seconds=0.2)
     sensors = ZigbeeSensors(CONFIG, rooms.deliver, rooms, z2m)
     z2m.on(None, sensors.handle)
     echo = fake.handle_client_publish
@@ -480,7 +480,7 @@ async def test_invalid_readings_are_noted_and_skipped(fake: FakeZ2M, payload: by
 
 
 @pytest.mark.parametrize("payload", [b'{"illuminance":NaN}', b"[]", b"not json"])
-async def test_payloads_that_z2mify_drops_never_reach_the_rooms(
+async def test_payloads_that_z2mify_skips_are_journaled_but_never_reach_the_rooms(
     fake: FakeZ2M, payload: bytes
 ) -> None:
     rooms = Rooms()
@@ -488,7 +488,7 @@ async def test_payloads_that_z2mify_drops_never_reach_the_rooms(
         fake.publish("zigbee2mqtt/pir", payload)
         await fake.settle()
     assert rooms.reports() == []
-    assert rooms.notes == []
+    assert rooms.notes == [("invalid_payload", "")]
 
 
 async def test_live_decoder_failures_are_journaled_once_per_session(fake: FakeZ2M) -> None:
@@ -502,7 +502,7 @@ async def test_live_decoder_failures_are_journaled_once_per_session(fake: FakeZ2
             await rooms.until(lambda: bool(rooms.reports()))
             assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True))]
     assert rooms.notes == [("invalid_payload", "")] * 2
-    assert rooms.errors == ["Expecting value"] * 2
+    assert rooms.errors == ["Expecting value: line 1 column 1 (char 0)"] * 2
 
 
 @pytest.mark.parametrize(

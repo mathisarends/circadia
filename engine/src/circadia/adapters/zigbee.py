@@ -3,9 +3,7 @@ import logging
 from collections import deque
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from contextvars import ContextVar
 from datetime import UTC, datetime
-from json import JSONDecodeError
 from math import isfinite
 
 from z2mify import (
@@ -23,6 +21,7 @@ from z2mify import (
     DeviceAdded,
     DeviceRemoved,
     Illuminance,
+    MessageSkipped,
     Occupancy,
     Presence,
     Resynced,
@@ -48,7 +47,6 @@ _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _TICK_INTERVAL_SECONDS = 0.5
 _MAX_HELD_REPORTS = 256
-_TASK_HANDLER = ContextVar[logging.Handler | None]("zigbee_diagnostics", default=None)
 
 
 class ZigbeeSensors:
@@ -87,6 +85,8 @@ class ZigbeeSensors:
                 self._set_availability(device, online=False)
             case BridgeStateChanged(online=online) if not self.resyncing:
                 self._set_bridge(online=online)
+            case MessageSkipped(topic=topic, error=error):
+                self._journal.record("invalid_payload", "", topic=topic, error=error)
             case ConnectionLost(reason=reason):
                 self._journal.record("zigbee_disconnected", "", error=reason)
                 self._held_reports.clear()
@@ -211,7 +211,7 @@ class ZigbeeLink:
             self._sensors = sensors
             z2m.on(None, sensors.handle)
             try:
-                with journal_rejected_payloads(self._journal):
+                with muted_z2mify_logs():
                     async with z2m:
                         await _check_deadlines(z2m, sensors, tick, self._journal)
             except Z2MError as error:
@@ -222,37 +222,14 @@ class ZigbeeLink:
 
 
 @contextmanager
-def journal_rejected_payloads(journal: Journal) -> Generator[None]:
+def muted_z2mify_logs() -> Generator[None]:
     logger = logging.getLogger("z2mify")
-    handler = _RejectedPayloads(journal)
-    token = _TASK_HANDLER.set(handler)
+    handler = logging.NullHandler()
     logger.addHandler(handler)
     try:
         yield
     finally:
         logger.removeHandler(handler)
-        _TASK_HANDLER.reset(token)
-        handler.close()
-
-
-class _RejectedPayloads(logging.Handler):
-    def __init__(self, journal: Journal) -> None:
-        super().__init__(logging.WARNING)
-        self._journal = journal
-
-    def emit(self, record: logging.LogRecord) -> None:
-        if _TASK_HANDLER.get() is not self:
-            return
-        match record.name, record.msg, record.args:
-            case "z2mify.decoder", "Skipping malformed payload on %s: %s", (topic, error):
-                reason = error.msg if isinstance(error, JSONDecodeError) else type(error).__name__
-            case "z2mify.registry", "Skipping malformed device entry: %s", _:
-                topic, reason = "zigbee2mqtt/bridge/devices", "Malformed device entry"
-            case "z2mify.registry", "Skipping malformed group entry: %s", _:
-                topic, reason = "zigbee2mqtt/bridge/groups", "Malformed group entry"
-            case _:
-                return
-        self._journal.record("invalid_payload", "", topic=topic, error=reason)
 
 
 async def _check_deadlines(

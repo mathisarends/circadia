@@ -17,7 +17,7 @@ Retained sensor readings and retained requests are ignored, so old messages can'
 
 Grant Circadia read and write access to `z2mify/sync/circadia-zigbee`. About twice a second, z2mify sends a unique, non-retained message on this topic. When the broker echoes it, Circadia has queued the preceding sensor reports and idle rooms can check their deadlines. If the echo takes longer than five seconds, Circadia logs `zigbee_sync_timeout`, skips the check and tries again. A retained message or an echo from an earlier connection cannot release a check.
 
-Circadia queues up to 256 live reports while z2mify replays a session. If the replay marker times out, z2mify retries the connection and Circadia discards the old queue.
+Circadia queues up to 256 live reports while z2mify replays a session. If the replay marker times out, z2mify retries the connection and Circadia discards the old queue. If the broker has never echoed a message, for example because the ACL lacks the topic, z2mify ends the replay after five seconds instead and Circadia handles the queued reports. Deadline checks still need the echo.
 
 `circadia discover` uses its own client ID and needs read/write access to `z2mify/sync/circadia-discover`. `circadia explain` needs read access to `circadia/status` and the room state. Update existing broker policies from [the supplied ACL](../deploy/mosquitto.acl) when enabling these commands.
 
@@ -87,16 +87,16 @@ For compatibility, the state also includes `ready`, `off_at` and `override_until
 
 ## Logs
 
-With z2mify 0.7, a broker disconnect includes the connection error in
+A broker disconnect includes the connection error in
 `zigbee_disconnected`. Circadia waits for `Resynced` before using retained
 availability. A bridge-only reconnect may skip unchanged availability reports,
 so rooms recover the last published device status and wait for fresh activity.
 See [z2mify's reconnect behavior](https://github.com/mathisarends/z2mify/issues/25).
 
 Both replay and the service journal `invalid_payload` for malformed messages.
-Messages rejected by the decoder carry a topic and error with an empty room.
-Invalid sensor fields carry the room and sensor ID. The decoder reports skipped
-messages [through logging](https://github.com/mathisarends/z2mify/issues/26).
+Messages that z2mify skips carry a topic and error with an empty room. This
+includes malformed entries and exposes in the device list. Invalid sensor fields
+carry the room and sensor ID.
 
 The service writes its events and diagnostics to stdout as JSON lines, and Compose rotates them. To save them for a closer look:
 
