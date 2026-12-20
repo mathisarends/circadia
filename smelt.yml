@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.29.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.30.0/smelt.schema.json
 version: 4
 
 project:
@@ -94,6 +94,7 @@ rules:
   complexity/forbidden-nested-conditional: error
   complexity/inline-call-argument: error
   complexity/inline-constructor-receiver: error
+  complexity/repeated-numeric-factor: error
   complexity/unused-definition: error
 
   docs/excess-instruction-words: {severity: error, max: 400}
@@ -105,7 +106,9 @@ rules:
   idioms/conditional-dict-unpacking: error
   idioms/duplicate-narrowing-assert: error
   idioms/fallback-on-falsy-value: error
+  idioms/inline-dict-lookup: error
   idioms/loop-invariant-collection: error
+  idioms/prefer-explicit-else: error
   idioms/prefer-match-type-dispatch: error
   idioms/redundant-getattr: error
   idioms/redundant-name-alias: error
