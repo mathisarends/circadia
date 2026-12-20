@@ -5,6 +5,8 @@ project:
   workspace: uv
   test_roots: [tests]
 
+extensions: [.smelt/rules/*.py]
+
 docs:
   budgets:
     README.md: 1500
@@ -131,6 +133,11 @@ rules:
   modeling/prefer-str-enum-discriminator: error
   modeling/prefer-str-enum-dispatch: error
   modeling/str-enum-value-convention: error
+
+  project/monotonic-clock-in-application: error
+  project/monotonic-clock-in-domain: error
+  project/wall-clock-in-application: error
+  project/wall-clock-in-domain: error
 
   pydantic/prefer-secret-type: error
 
