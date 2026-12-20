@@ -31,7 +31,7 @@ of the broker's machine. The second file is `compose.yml`:
 ```yaml
 services:
   circadia:
-    image: ghcr.io/mathisarends/circadia-engine:0.1.0
+    image: ghcr.io/mathisarends/circadia-engine:0.2.0
     command: ["run"]
     restart: unless-stopped
     read_only: true
