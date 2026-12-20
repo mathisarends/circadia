@@ -77,7 +77,7 @@ regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
-[smelt.yml](smelt.yml) defines the code rules and which modules may import each library. [engine/smelt.yml](engine/smelt.yml) defines the layers and the libraries each of them may use. Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
+[smelt.yml](smelt.yml) defines the code rules and which modules may import each library. [engine/smelt.yml](engine/smelt.yml) defines the layers and the libraries each of them may use. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine. Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 
 Never commit credentials, network keys or private device data. `.env` and `local/` are ignored by Git. Remove private data from recordings before using them as fixtures.
 

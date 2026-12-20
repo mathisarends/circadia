@@ -46,14 +46,24 @@ def clock() -> VirtualClock:
     return VirtualClock(START, ZoneInfo("Europe/Berlin"))
 
 
-def test_history_is_opt_in_and_keep_is_in_whole_days(tmp_path: Path) -> None:
+def test_history_is_opt_in() -> None:
     config = load(Path("config/circadia.yaml"))
     with pytest.raises(ValueError, match="disabled"):
         History(config)
-    for keep in ("0d", "1.5d", 3, "7"):
-        with pytest.raises(ValueError, match="keep"):
-            example("circadia", {"history": {"path": "test.db", "keep": keep}})
-    assert not (tmp_path / "test.db").exists()
+
+
+@pytest.mark.parametrize(
+    "keep",
+    [
+        pytest.param("0d", id="zero"),
+        pytest.param("1.5d", id="fraction"),
+        pytest.param(3, id="number"),
+        pytest.param("7", id="missing_unit"),
+    ],
+)
+def test_keep_is_in_whole_days(keep: object) -> None:
+    with pytest.raises(ValueError, match="keep"):
+        example("circadia", {"history": {"path": "test.db", "keep": keep}})
 
 
 async def test_batch_is_off_loop_and_flushes_on_exit(
