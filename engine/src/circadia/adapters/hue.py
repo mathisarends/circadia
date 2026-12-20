@@ -21,7 +21,6 @@ from hueify.clip.models import (
     ColorState,
     ColorTemperatureState,
     DimmingState,
-    DynamicsState,
     LightUpdate,
     OnState,
     ResourceType,
@@ -30,6 +29,7 @@ from hueify.clip.models import (
 from pydantic import ValidationError
 
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
+from circadia.adapters.hue_fade import fade_over
 from circadia.adapters.hue_targets import HueTargets
 from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, Journal, LightUnavailable, correlated
@@ -196,7 +196,7 @@ class HueLights:
                 return
             for key, action in actions.items():
                 if key in eligible:
-                    fade = DynamicsState(duration=round(seconds * 1000))
+                    fade = fade_over(seconds)
                     targets[key] = action.model_copy(update={"dynamics": fade})
         else:
             for key in eligible:
@@ -396,12 +396,12 @@ async def _await_whole_batch(writes: Iterable[Awaitable[None]]) -> None:
 def _brightness_only(percent: float, seconds: float) -> LightUpdate:
     return LightUpdate(
         dimming=DimmingState(brightness=percent),
-        dynamics=DynamicsState(duration=round(seconds * 1000)),
+        dynamics=fade_over(seconds),
     )
 
 
 def _update(setting: Setting, seconds: float, levels: Levels | None = None) -> LightUpdate:
-    dynamics = DynamicsState(duration=round(seconds * 1000))
+    dynamics = fade_over(seconds)
     if setting.brightness == 0:
         return LightUpdate(on=OnState(on=False), dynamics=dynamics)
     brightness = levels.brightness if levels else setting.brightness

@@ -9,7 +9,6 @@ from hueify.clip.models import (
     ColorState,
     ColorTemperatureState,
     DimmingState,
-    DynamicsState,
     Light,
     LightEvent,
     LightUpdate,
@@ -18,6 +17,7 @@ from hueify.clip.models import (
 )
 
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
+from circadia.adapters.hue_fade import fade_over
 from circadia.application import Clock, Journal
 from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
 
@@ -104,7 +104,7 @@ class Reachability:
         if saved is None or saved.is_on is None:
             return None
         desired = saved.model_copy() if saved.is_on else LightUpdate(on=OnState(on=False))
-        desired.dynamics = DynamicsState(duration=round(seconds * 1000))
+        desired.dynamics = fade_over(seconds)
         return desired
 
     def update(self, event: ZigbeeConnectivityEvent, report: _Report) -> None:
