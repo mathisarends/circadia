@@ -49,6 +49,7 @@ circadia history report --within 20
 Times need a UTC offset. Ranges include the start and exclude the end.
 `events` prints one JSON object per line, ordered by UTC time then durable event ID.
 Use an ID from this output with `explain` to see the same room's related events.
+
 A request can carry a unique [correlation ID](mqtt.md#what-you-can-ask-for).
 Otherwise the engine assigns one. A command records an attempt with its reason.
 A failed write produces `light_error`. An observed Hue update marked `echo`
@@ -79,9 +80,11 @@ Use the same start time for both commands. The export seeds Zigbee discovery
 and availability, then includes readings, intents, manual adjustments and
 connectivity changes. A final frame advances idle timers to the end of the range.
 Hue echoes, commands and recorded decisions stay out of the replay so the new
-engine can make its own decisions. Use a matching set of device aliases and
-scene names. Replay starts with fresh timers and uses whole seconds. To include
-a visit that began before the range, move the start earlier. See [replay](replay.md).
+engine can make its own decisions.
+
+Use a matching set of device aliases and scene names. Replay starts with fresh
+timers and uses whole seconds. To include a visit that began before the range,
+move the start earlier. See [replay](replay.md).
 
 ## Retention and deletion
 

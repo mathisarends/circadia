@@ -64,11 +64,13 @@ privacy, replay and deletion. Changes to these settings need a service restart.
 Start with sensors already paired to Zigbee2MQTT and lights grouped into rooms
 on the Hue Bridge. Copy [the environment template](../.env.example) to `.env`
 and set `MQTT_USERNAME`, `MQTT_PASSWORD`, `HUE_BRIDGE_IP` and `HUE_APP_KEY`.
-Set `MQTT_HOST` and `MQTT_PORT` for a remote broker. If you need a Hue key,
-run `uv run python -c "from hueify.onboarding import setup; setup()"` in a
-private terminal and follow the link-button prompt. Keep the printed values
-out of logs and version control. Check the [MQTT permissions](mqtt.md) for
-discovery and room state.
+Set `MQTT_HOST` and `MQTT_PORT` for a remote broker.
+
+If you need a Hue key, run
+`uv run python -c "from hueify.onboarding import setup; setup()"` in a private
+terminal and follow the link-button prompt. Keep the printed values out of logs
+and version control. Check the [MQTT permissions](mqtt.md) for discovery and
+room state.
 
 ```sh
 uv run --env-file .env circadia init --interactive --output local/home/circadia.yml
@@ -427,9 +429,11 @@ rooms:
 The first visit after the phase `day` begins starts with the light of the night, the
 scene scheduled just before `day`. Over the next ten minutes the bridge brightens the
 lamps to the scheduled scene. A later visit continues where the ramp is by then, so
-the light never jumps back. After the ramp, visits get the scheduled scene at once.
-Each ramp needs a night before it. After a restart during the day, the day keeps its
-light until the next morning.
+the light never jumps back.
+
+After the ramp, visits get the scheduled scene at once. Each ramp needs a night
+before it. After a restart during the day, the day keeps its light until the next
+morning.
 
 Both scenes need one white light for all lamps, and the scheduled one must be
 brighter. Otherwise the light comes at once. `check` points out a scene for the phase
@@ -532,13 +536,14 @@ The controller smooths observations exponentially over `interval` (default `10s`
 minimum `2s`). It keeps approaching the last reading until that reading exceeds
 `max_age`, so a sensor may go quiet once its value settles. Choose a `max_age`
 longer than the sensor's reporting interval. Changes smaller than
-`adaptive_step_lux` accumulate before moving the target. During a phase, updates
-are limited to five brightness points and 150 K per interval. They fade over up to
-five seconds. Phase changes respect the new settings and fade over at least five
-seconds. On stale or missing data the controller holds the last confirmed levels
-within those limits. A new visit without a fresh reading starts at `dark`. Reloaded
-settings continue from the confirmed levels. Increasing daylight never switches a
-lamp off.
+`adaptive_step_lux` accumulate before moving the target.
+
+During a phase, updates are limited to five brightness points and 150 K per
+interval. They fade over up to five seconds. Phase changes respect the new settings
+and fade over at least five seconds. On stale or missing data the controller holds
+the last confirmed levels within those limits. A new visit without a fresh reading
+starts at `dark`. Reloaded settings continue from the confirmed levels. Increasing
+daylight never switches a lamp off.
 
 ### Light a part of the room
 
@@ -566,11 +571,13 @@ alone. With a scene for all rooms it sets the lamps at its own spot.
 
 The room's normal occupancy and daylight checks still govern entry. Any active
 detector at the spot starts the timer for `after` (default zero). Repeated reports
-preserve the start time while the spot remains occupied. A motion detector counts
-until it reports clear or `turn_off_after` passes since its last motion. For someone
-sitting still, use a presence sensor. The last person leaving starts the usual room
-countdown without flashing back to the schedule. Omit `phases` for all times. They
-follow the shared phases, even when a room has its own schedule.
+preserve the start time while the spot remains occupied.
+
+A motion detector counts until it reports clear or `turn_off_after` passes since
+its last motion. For someone sitting still, use a presence sensor. The last person
+leaving starts the usual room countdown without flashing back to the schedule. Omit
+`phases` for all times. They follow the shared phases, even when a room has its own
+schedule.
 
 Circadia uses the first applicable choice for each lamp:
 
@@ -595,15 +602,18 @@ Hue can report a group change as several individual updates. Circadia protects
 each reported lamp, without guessing whether they came from one gesture. A
 confirmed all-off, an unscoped adjustment, a single-lamp room or an explicit
 MQTT scene or off request applies to the whole room. These choices replace
-individual holds and take priority over automatic changes. Adjusting a lamp
-during a deliberate room choice keeps room control manual. Send
+individual holds and take priority over automatic changes.
+
+Adjusting a lamp during a deliberate room choice keeps room control manual. Send
 `{"action":"clear_override"}` to the [room intent topic](mqtt.md) to release
 all choices early. Use `explain` to inspect the lamps and release conditions.
 
 With `turn_off_after: 5m`, all presence sensors must report clear and the room
 must remain empty for five minutes. Returning during those five minutes keeps
 the override. With motion detectors alone, the timer runs from the last
-motion. Once the visit ends, the next entry uses the current mode or phase
+motion.
+
+Once the visit ends, the next entry uses the current mode or phase
 and the daylight rule. A room-specific `manual_override: 30m` would also
 expire the choice after 30 minutes while occupied, including a manual off.
 Keep `until_empty` for rooms where an off choice must last the whole visit.
@@ -660,6 +670,7 @@ The first command previews a single reading. The second takes a new measurement
 and saves it as `dark_below_lux` and `hysteresis_lux` of the room. Choose a
 sample count and timeout in seconds that fit your sensor's reporting interval.
 Use `--json` on either command for structured output.
+
 The sensor must report while the lights are off. In simulated mode, make sure
 the physical lamps are also off. A newly started service may still have unknown
 light state. Let one visit and its fade-out finish, then wait for a fresh lux
@@ -675,6 +686,7 @@ Circadia chooses the first integer above the median because the entry comparison
 is strict. It estimates hysteresis as the largest of 1 lx, 10% of the median and
 three median absolute deviations, rounded up. A zero median or deviation above
 25% of the median calls for a new measurement. These are starting heuristics.
+
 For 48, 52 and 50 lx, entry triggers below 51 lx. Once dark, the room counts as
 bright again at 57 lx. This does not turn off the lamps during an occupied visit.
 

@@ -28,8 +28,8 @@ from hueify.clip.models import (
 )
 from pydantic import ValidationError
 
+from circadia.adapters.fade import fade_over
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
-from circadia.adapters.hue_fade import fade_over
 from circadia.adapters.hue_targets import HueTargets
 from circadia.adapters.reachability import Reachability
 from circadia.application import Clock, Journal, LightUnavailable, correlated

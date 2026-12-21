@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.30.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.31.0/smelt.schema.json
 version: 4
 
 project:
@@ -10,9 +10,16 @@ project:
 extensions: [.smelt/rules/*.py]
 
 docs:
+  markdown: [README.md, CONTRIBUTING.md, "docs/**/*.md"]
   budgets:
     README.md: 1500
     CONTRIBUTING.md: 1000
+    docs/configuration.md: 5500
+    docs/docker.md: 600
+    docs/history.md: 1000
+    docs/mqtt.md: 1500
+    docs/raspberry-pi.md: 1200
+    docs/replay.md: 1000
 
 architecture:
   members:
@@ -98,6 +105,8 @@ rules:
   complexity/unused-definition: error
 
   docs/excess-instruction-words: {severity: error, max: 400}
+  docs/excess-paragraph-words: {severity: error, max: 80}
+  docs/missing-document-budget: error
 
   fastapi/missing-route-contract: error
   fastapi/redundant-router-name: error
@@ -115,6 +124,8 @@ rules:
 
   layout/callee-before-caller: error
   layout/definition-order: error
+  layout/duplicate-module-prefix: error
+  layout/excess-module-name-parts: error
   layout/file-name-convention: error
   layout/misplaced-module-logger: error
   layout/misplaced-private-constant: error
@@ -147,6 +158,7 @@ rules:
   project/wall-clock-in-domain: error
 
   pydantic/prefer-secret-type: error
+  pydantic/type-adapter-naming-convention: error
 
   tests/bundled-exception-cases: error
   tests/duplicate-test-double: error
