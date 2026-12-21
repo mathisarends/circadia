@@ -17,16 +17,12 @@ type Respond = Callable[[httpx2.Request], Awaitable[httpx2.Response]]
 type Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
 
 _RESOURCES = "/clip/v2/resource/"
-_UNUSED_ID = "00000000-0000-4000-8000-0000000000ff"
+_SETTLED_MARKER_ID = "00000000-0000-4000-8000-0000000000ff"
+_END_OF_STREAM = b""
 
 
 class FakeBridge(httpx2.AsyncBaseTransport):
-    """Serve an inventory and one event stream, and accept every write.
-
-    Pass `respond` to answer all requests other than those for the inventory and the stream.
-    """
-
-    def __init__(self, respond: Respond | None = None) -> None:
+    def __init__(self, respond_to_other_requests: Respond | None = None) -> None:
         self.inventory: dict[str, list[dict[str, object]]] = {
             "light": [],
             "room": [],
@@ -43,7 +39,7 @@ class FakeBridge(httpx2.AsyncBaseTransport):
             reconnect=ReconnectPolicy(initial_backoff=0.01),
             transport=self,
         )
-        self._respond = respond or self._accept
+        self._respond = respond_to_other_requests or self._accept_write
         self._chunks: asyncio.Queue[bytes] = asyncio.Queue()
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
@@ -63,7 +59,6 @@ class FakeBridge(httpx2.AsyncBaseTransport):
     async def follow(
         self, config: Config, clock: Clock, report: Report
     ) -> AsyncGenerator[HueLights]:
-        """Run the adapter. The block starts once it has read the inventory."""
         async with self.hue, asyncio.TaskGroup() as tasks:
             lights = HueLights(self.hue, config, clock)
             following = tasks.create_task(lights.follow(report))
@@ -72,22 +67,18 @@ class FakeBridge(httpx2.AsyncBaseTransport):
             following.cancel()
 
     def report(self, kind: str, resource: str, **changes: object) -> None:
-        """Send a change to everyone who follows the event stream."""
         message = [{"type": "update", "data": [{"id": resource, "type": kind, **changes}]}]
         self._chunks.put_nowait(f"data: {json.dumps(message)}\n\n".encode())
 
     def disconnect(self) -> None:
-        """Close the event stream after the changes sent so far. The client reconnects."""
-        self._chunks.put_nowait(b"")
+        self._chunks.put_nowait(_END_OF_STREAM)
 
     async def settle(self) -> None:
-        """Wait until the adapter has handled every change sent so far."""
-        # Changes wait for the inventory, so an unrelated one marks the end of both.
-        self.report("bridge_home", _UNUSED_ID)
+        self.report("bridge_home", _SETTLED_MARKER_ID)
         await asyncio.wait_for(self._chunks.join(), 5)
         await until(lambda: not self.hue.events.pending_events)
 
-    async def _accept(self, request: httpx2.Request) -> httpx2.Response:
+    async def _accept_write(self, request: httpx2.Request) -> httpx2.Response:
         assert request.method == "PUT"
         kind, resource = request.url.path.removeprefix(_RESOURCES).split("/")
         self.writes.append((resource, json.loads(request.content)))
@@ -96,7 +87,6 @@ class FakeBridge(httpx2.AsyncBaseTransport):
     async def _events(self) -> AsyncGenerator[bytes]:
         while chunk := await self._chunks.get():
             yield chunk
-            # The client asks for more once it has passed this change on.
             self._chunks.task_done()
         self._chunks.task_done()
 

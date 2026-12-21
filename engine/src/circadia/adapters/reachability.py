@@ -16,8 +16,8 @@ from hueify.clip.models import (
     ZigbeeConnectivityEvent,
 )
 
+from circadia.adapters.fade import fade_over
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
-from circadia.adapters.hue_fade import fade_over
 from circadia.application import Clock, Journal
 from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
 
