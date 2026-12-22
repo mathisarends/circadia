@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.32.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.33.0/smelt.schema.json
 version: 4
 
 project:
@@ -168,6 +168,7 @@ rules:
   tests/echoed-expectation: error
   tests/elapsed-time-assertion: error
   tests/fixture-shadowing: error
+  tests/forbidden-test-import: error
   tests/independent-case-loop: {severity: error, exception_loops: true}
   tests/inline-cleanup: error
   tests/missing-await-assertion: error
@@ -194,6 +195,7 @@ rules:
   typing/prefer-inline-type-parameters: error
   typing/prefer-named-mapping-key: error
   typing/prefer-narrow-string-parameter: error
+  typing/prefer-self-return: error
   typing/prefer-unquoted-annotations: error
   typing/untyped-dict-field: error
   typing/untyped-dict-return: error
@@ -212,3 +214,9 @@ ignore:
   - rule: tests/nondeterministic-data
     paths: [engine/tests/test_broker.py, engine/tests/test_calibration.py]
     reason: Calibration accepts only readings that are fresh by the wall clock, as the running service stamps them.
+  - rule: pydantic/mutable-field-in-frozen-model
+    paths:
+      - engine/src/circadia/config/behavior.py
+      - engine/src/circadia/config/compact.py
+      - engine/src/circadia/config/home.py
+    reason: The dicts mirror the YAML file. Nothing writes to them after loading, because every change edits the file and parses it again.
