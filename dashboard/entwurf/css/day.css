@@ -1,0 +1,315 @@
+.day {
+  position: absolute;
+  inset: auto 0 0;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 0 24px 16px;
+}
+.playback {
+  position: absolute;
+  bottom: 100%;
+  left: 24px;
+  z-index: 3;
+  display: flex;
+  gap: 10px;
+  transition:
+    opacity 0.15s,
+    transform 0.25s;
+}
+.crowded .playback,
+.pulling .playback {
+  opacity: 0;
+}
+.crowded .playback {
+  pointer-events: none;
+}
+
+.track {
+  position: relative;
+  touch-action: none;
+}
+.track > canvas {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+.track .halo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+}
+
+.phase-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  overflow: hidden;
+  padding: 2px 3px;
+  color: #ffffff9c;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 6px #000;
+  white-space: nowrap;
+  cursor: text;
+  transition: color 0.2s;
+  translate: -50% 0;
+}
+.phase-name.here {
+  color: var(--text);
+}
+
+.phase-edge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  margin-left: -13px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.phase-edge::after {
+  content: "";
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 6px;
+  height: 24px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #ffffff9c;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.phase-edge:hover::after,
+.phase-edge.held::after {
+  background: #fff;
+  transform: scale(1.35, 1.15);
+}
+
+.phase-fade-end {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.phase-fade-end::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 2px solid #ffffffc4;
+  border-radius: 50%;
+  background: #171a27;
+  transition: inset 0.15s;
+}
+.phase-fade-end:hover::after,
+.phase-fade-end.held::after {
+  inset: 5px;
+}
+
+.phase-point {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.phase-point.open {
+  z-index: 7;
+}
+.phase-point > i {
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #fff, var(--light) 72%);
+  box-shadow:
+    0 0 0 3px #0d0f18,
+    0 0 0 4.5px #ffffff9c,
+    0 0 22px 2px var(--light);
+  transition:
+    inset 0.15s,
+    box-shadow 0.15s;
+}
+.phase-point:hover > i,
+.phase-point.here > i {
+  box-shadow:
+    0 0 0 3px #0d0f18,
+    0 0 0 5.5px #fff,
+    0 0 26px 4px var(--light);
+}
+.phase-point:hover > i {
+  inset: 9px;
+}
+.phase-point.first > i {
+  animation: call 2.2s ease-in-out infinite;
+}
+@keyframes call {
+  50% {
+    inset: 7px;
+  }
+}
+
+.ribbon {
+  position: relative;
+  height: 26px;
+}
+.ribbon canvas {
+  display: block;
+  width: 100%;
+  border-radius: 13px;
+}
+.ribbon input {
+  position: absolute;
+  inset: -9px 0;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.ribbon:focus-within .clock {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.clock {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  border-radius: 50%;
+  background: #ece9de;
+  box-shadow:
+    inset -7px -3px 0 0 #b9bccd,
+    0 0 20px #cfd6ff80;
+  color: #1b1d2b;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  transition:
+    background 0.4s,
+    box-shadow 0.4s;
+}
+.clock.sun {
+  background: #ffe39a;
+  box-shadow:
+    inset 0 0 0 0 #ffd36a,
+    0 0 28px 6px #ffd36ab3;
+}
+
+.times {
+  position: relative;
+  height: 34px;
+  margin-top: 9px;
+}
+.phase-time {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 34px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ffffff12;
+  color: #ffffffd0;
+  font-weight: 620;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.phase-time::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% - 5px);
+  left: calc(50% + var(--tick, 0px));
+  width: 2px;
+  height: 9px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #ffffff8c;
+}
+.phase-time:hover,
+.phase-time.held {
+  background: #ffffff30;
+  color: #fff;
+}
+.phase-time svg {
+  width: 14px;
+  height: 14px;
+  fill: #ffd36a;
+  stroke: #ffd36a;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.split {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1.5px dashed #ffffff85;
+  border-radius: 50%;
+  color: #fff;
+}
+.split::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.stage .split svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.split:hover {
+  border-style: solid;
+  background: var(--text);
+  color: var(--text-dark);
+}
+
+.bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  text-shadow:
+    0 1px 12px #000,
+    0 0 4px #000;
+  white-space: nowrap;
+}
+.bubble b {
+  font-size: 25px;
+  line-height: 1.1;
+}
+.bubble small {
+  color: #ffffffe0;
+  font-size: 14px;
+  font-weight: 560;
+}
+.bubble small:empty {
+  display: none;
+}

@@ -1,0 +1,73 @@
+@media (max-width: 620px) {
+  .top {
+    gap: 10px;
+    padding: 14px;
+  }
+  .title {
+    gap: 4px;
+  }
+  .title h1 {
+    font-size: 21px;
+  }
+  .top .pill,
+  .playback .pill {
+    padding: 0 15px;
+  }
+  .changes {
+    position: absolute;
+    top: 72px;
+    right: 14px;
+  }
+  .home .changes {
+    top: 14px;
+    margin-right: 0;
+  }
+
+  .tray,
+  .home .tray {
+    top: auto;
+    right: 14px;
+    bottom: calc(var(--day-height, 220px) + 12px);
+    display: flex;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    gap: 10px;
+    width: 214px;
+    min-height: 46px;
+  }
+  .tray .pill {
+    justify-content: center;
+    width: 46px;
+    padding: 0;
+  }
+  .tray .pill span {
+    display: none;
+  }
+
+  .day {
+    padding: 0 14px 10px;
+  }
+  .playback {
+    left: 14px;
+    gap: 8px;
+  }
+  .ringed .playback,
+  .ringed .tray {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ringed .tray .pill {
+    pointer-events: none;
+  }
+  .phase-edge::after {
+    display: none;
+  }
+  .phase-name {
+    font-size: 12.5px;
+  }
+  .phase-time {
+    min-width: 36px;
+    padding: 0;
+    font-size: 13.5px;
+  }
+}
