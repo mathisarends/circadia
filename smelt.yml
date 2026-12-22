@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.31.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.32.0/smelt.schema.json
 version: 4
 
 project:
@@ -140,10 +140,12 @@ rules:
   modeling/anonymous-tuple-record: error
   modeling/dataclass-field-mutation: error
   modeling/duplicate-class-name: error
+  modeling/duplicate-str-enum: error
   modeling/excess-literal-key-lookups: error
   modeling/forbidden-class-affix: error
   modeling/implicit-duration-unit: error
   modeling/mutable-field-in-frozen-dataclass: error
+  modeling/mutually-exclusive-boolean-parameters: error
   modeling/parallel-mapping-fields: error
   modeling/parallel-record-fields: error
   modeling/prefer-error-name: error
@@ -157,6 +159,7 @@ rules:
   project/wall-clock-in-application: error
   project/wall-clock-in-domain: error
 
+  pydantic/mutable-field-in-frozen-model: error
   pydantic/prefer-secret-type: error
   pydantic/type-adapter-naming-convention: error
 
@@ -184,6 +187,7 @@ rules:
   tests/vacuous-assertion: error
 
   typing/deprecated-async-contextmanager-return: error
+  typing/duplicate-annotated-type: error
   typing/duplicate-literal-type: error
   typing/implicit-keyword-contract: error
   typing/literal-duplicates-enum: error
