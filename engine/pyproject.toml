@@ -14,7 +14,7 @@ dependencies = [
     "pydantic-settings>=2,<3",
     "pyyaml>=6,<7",
     "tzdata>=2025.2",
-    "z2mify>=0.9,<0.10",
+    "z2mify>=0.10,<0.11",
 ]
 
 [project.scripts]
