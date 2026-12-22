@@ -168,6 +168,7 @@ rules:
   tests/echoed-expectation: error
   tests/elapsed-time-assertion: error
   tests/fixture-shadowing: error
+  tests/forbidden-test-import: error
   tests/independent-case-loop: {severity: error, exception_loops: true}
   tests/inline-cleanup: error
   tests/missing-await-assertion: error
@@ -194,6 +195,7 @@ rules:
   typing/prefer-inline-type-parameters: error
   typing/prefer-named-mapping-key: error
   typing/prefer-narrow-string-parameter: error
+  typing/prefer-self-return: error
   typing/prefer-unquoted-annotations: error
   typing/untyped-dict-field: error
   typing/untyped-dict-return: error
