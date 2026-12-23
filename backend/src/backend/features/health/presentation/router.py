@@ -1,8 +1,9 @@
 from fastapi_canon import Inject, Router
 
 from backend.features.health.application import ReadinessCheck
-from backend.features.health.presentation.errors import SERVICE_NOT_READY_ERROR
-from backend.features.health.presentation.schema import HealthResponse, ReadinessResponse
+
+from .errors import SERVICE_NOT_READY_ERROR
+from .schema import HealthResponse, ReadinessResponse
 
 health_router = Router(namespace="system", tags=["system"])
 

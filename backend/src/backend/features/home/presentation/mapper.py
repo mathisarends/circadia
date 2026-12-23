@@ -1,7 +1,8 @@
 from pydantic import TypeAdapter
 
 from backend.features.home.domain import Home
-from backend.features.home.presentation.schema import HomeSchema
+
+from .schema import HomeSchema
 
 _HOME_ADAPTER = TypeAdapter(Home)
 

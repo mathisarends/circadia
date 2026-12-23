@@ -1,9 +1,10 @@
 from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.home.application import HomeService
-from backend.features.home.presentation.errors import HOME_NOT_FOUND_ERROR, INCONSISTENT_HOME_ERROR
-from backend.features.home.presentation.mapper import to_home, to_home_schema
-from backend.features.home.presentation.schema import HomeSchema
+
+from .errors import HOME_NOT_FOUND_ERROR, INCONSISTENT_HOME_ERROR
+from .mapper import to_home, to_home_schema
+from .schema import HomeSchema
 
 home_router = Router(prefix="/home", namespace="home", tags=["home"])
 

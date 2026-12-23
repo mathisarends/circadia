@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import NamedTuple
 
-from backend.features.home.domain.devices import Device, Lamp, Sensor
-from backend.features.home.domain.light import RoomLight
+from .devices import Device, Lamp, Sensor
+from .light import RoomLight
 
 
 class Point(NamedTuple):

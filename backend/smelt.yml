@@ -52,3 +52,8 @@ rules:
   api/missing-facade-export: error
   architecture/composition-root-leak: error
   architecture/cross-feature-import: error
+
+ignore:
+  - rule: pydantic/forbidden-settings-default
+    paths: [src/backend/env.py, src/backend/platform/database/settings.py]
+    reason: Local development, tests and the contract export run without any configuration.

@@ -12,6 +12,7 @@ members = [
 dev = [
     { name = "amqtt", specifier = ">=0.12.2,<0.13" },
     { name = "fastapi-canon", extras = ["codegen"], specifier = ">=0.42,<0.43" },
+    { name = "house-policy", git = "https://github.com/mathisarends/smelt?subdirectory=policies&tag=v0.33.0" },
     { name = "httpx2", specifier = ">=2.17,<3" },
     { name = "pylint", specifier = ">=3.3" },
     { name = "pytest", specifier = ">=9,<10" },
@@ -433,6 +434,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/e7/85/7c366e69d84c17bb7
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/22/e85faf23bd72a92d1921e37d674ca56eb298a3c8be31fdecef0ff2b3aaac/h2-4.4.1-py3-none-any.whl", hash = "sha256:0e25f1462b23c9cb82d9eb02e28bc706dac2a68cb457c6a0d74d63c8a2a5d0e6", size = 62636, upload-time = "2026-08-03T11:44:59.164Z" },
 ]
+
+[[package]]
+name = "house-policy"
+version = "0.1.0"
+source = { git = "https://github.com/mathisarends/smelt?subdirectory=policies&tag=v0.33.0#bff9830e4ebeb3771b3cb1c47317352bf416e13a" }
 
 [[package]]
 name = "hpack"

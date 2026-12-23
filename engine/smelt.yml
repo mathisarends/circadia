@@ -35,7 +35,42 @@ architecture:
       modules: [circadia.cli]
       may_depend_on: [configuration, execution]
 
+style:
+  imports:
+    value: {style: absolute}
+    reason: The engine names every import in full.
+  module_logger_name:
+    value: _LOG
+    reason: The engine marks its module loggers as private constants.
+  docstring_readers:
+    value: [pydantic.BaseModel]
+    reason: The editor schema of the YAML file shows the docstrings of the config models.
+  type_dispatch:
+    value: {style: match, min_branches: 3}
+    reason: The engine uses match from three types on and isinstance below that.
+  navigation:
+    value: {namespace_types: [hueify.Hue, hueify.clip.ClipClient]}
+    reason: The Hue client groups its resources in namespaces.
+
+rules:
+  complexity/excess-module-imports: {severity: "off", reason: "The decision, the runtime and the CLI each bring many small modules together."}
+  complexity/excess-positional-parameters: {severity: warning, max: 5, reason: The engine has always allowed five.}
+  dishka/redundant-provider: {severity: "off", reason: Settings are read in a factory because Dishka cannot autowire them.}
+  idioms/prefer-callable-instance: {severity: "off", reason: Engine classes name their one operation.}
+  pydantic/prefer-model: {severity: "off", reason: Domain types are dataclasses. The traces turn the rule on below.}
+
 overrides:
   - match: circadia.traces
     rules:
       pydantic/prefer-model: error
+
+ignore:
+  - rule: meta/uncovered-package-facade
+    paths: [src/circadia/adapters/__init__.py]
+    reason: Callers import each adapter from its own module; the package has no facade.
+  - rule: pydantic/forbidden-settings-default
+    paths: [src/circadia/config/settings.py]
+    reason: A broker on the same machine and the standard MQTT port need no configuration.
+  - rule: tests/excess-patches
+    paths: [tests/test_cli.py]
+    reason: One test runs the command twice with different arguments and answers for the broker.

@@ -82,7 +82,7 @@ regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
-[smelt.yml](smelt.yml) defines the code rules and which modules may import each library. [engine/smelt.yml](engine/smelt.yml) and [backend/smelt.yml](backend/smelt.yml) define the layers and the libraries each of them may use. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
+[smelt.yml](smelt.yml) extends the [House Policy](https://github.com/mathisarends/smelt/tree/v0.33.0/policies) and defines which modules may import each library. Update its tag in [pyproject.toml](pyproject.toml) together with `smelt-cli`. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
 
 Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 

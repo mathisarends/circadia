@@ -1,3 +1,3 @@
-from backend.features.health.infrastructure.di import HealthProvider
+from .di import HealthProvider
 
 __all__ = ["HealthProvider"]

@@ -3,10 +3,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import chain
 
-from backend.features.home.domain.devices import Device
-from backend.features.home.domain.errors import InconsistentHomeError
-from backend.features.home.domain.light import Phase
-from backend.features.home.domain.rooms import Door, Room
+from .devices import Device
+from .errors import InconsistentHomeError
+from .light import Phase
+from .rooms import Door, Room
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,7 +2,8 @@ from pydantic import TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.features.home.domain import Home, HomeRepository
-from backend.features.home.infrastructure.orm import HomeRow
+
+from .orm import HomeRow
 
 _ONLY_HOME_ID = 1
 _HOME_ADAPTER = TypeAdapter(Home)

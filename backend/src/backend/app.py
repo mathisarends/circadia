@@ -5,14 +5,12 @@ from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.logging import Logging, RequestLogging
 from starlette.middleware import Middleware
 
-from backend.env import EnvSettings
-from backend.features.health.feature import feature as health_feature
-from backend.features.health.presentation import health_router
-from backend.features.home.feature import feature as home_feature
-from backend.platform.database.di import create_database
-from backend.platform.database.settings import DatabaseSettings
-
-_FEATURES = (health_feature, home_feature)
+from .env import EnvSettings
+from .features.health.feature import feature as health_feature
+from .features.health.presentation import health_router
+from .features.home.feature import feature as home_feature
+from .platform.database.di import create_database
+from .platform.database.settings import DatabaseSettings
 
 
 def create_app() -> FastAPI:
@@ -34,7 +32,7 @@ def _composition(env: EnvSettings) -> Composition:
     )
     return Composition(
         service="circadia-backend",
-        features=_FEATURES,
+        features=[health_feature, home_feature],
         integrations=AppIntegrations(database=create_database(DatabaseSettings())),
         errors=ErrorOptions(type_base="https://github.com/mathisarends/circadia/problems"),
         logging=Logging(

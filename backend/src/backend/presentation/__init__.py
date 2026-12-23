@@ -1,3 +1,3 @@
-from backend.presentation.schema import Schema
+from .schema import Schema
 
 __all__ = ["Schema"]

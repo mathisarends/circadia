@@ -1,3 +1,3 @@
-from backend.features.health.domain.errors import ServiceNotReadyError
+from .errors import ServiceNotReadyError
 
 __all__ = ["ServiceNotReadyError"]

@@ -1,6 +1,9 @@
 [tool.uv.workspace]
 members = ["backend", "engine"]
 
+[tool.uv.sources]
+house-policy = { git = "https://github.com/mathisarends/smelt", tag = "v0.33.0", subdirectory = "policies" }
+
 [dependency-groups]
 dev = [
     "pytest>=9,<10",
@@ -12,6 +15,7 @@ dev = [
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
     "smelt-cli==0.33.0",
+    "house-policy",
     "fastapi-canon[codegen]>=0.42,<0.43",
     "httpx2>=2.17,<3",
 ]

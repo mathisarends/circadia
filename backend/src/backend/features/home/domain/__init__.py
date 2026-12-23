@@ -1,9 +1,9 @@
-from backend.features.home.domain.devices import Device, Lamp, LampKind, Sensor
-from backend.features.home.domain.errors import HomeNotFoundError, InconsistentHomeError
-from backend.features.home.domain.home import Home
-from backend.features.home.domain.light import Light, Phase, RoomLight, SunEvent
-from backend.features.home.domain.repository import HomeRepository
-from backend.features.home.domain.rooms import Door, Point, Room, RoomType, ViewAngle
+from .devices import Device, Lamp, LampKind, Sensor
+from .errors import HomeNotFoundError, InconsistentHomeError
+from .home import Home
+from .light import Light, Phase, RoomLight, SunEvent
+from .repository import HomeRepository
+from .rooms import Door, Point, Room, RoomType, ViewAngle
 
 __all__ = [
     "Device",

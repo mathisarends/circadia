@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from backend.features.home.domain.home import Home
+from .home import Home
 
 
 class HomeRepository(ABC):
