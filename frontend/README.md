@@ -1,8 +1,7 @@
 # Circadia frontend
 
 The flat as a 3D floor plan, with its light course over the day. Built with
-[Lit](https://lit.dev/), TypeScript, Vite and Three.js, and ported from the
-[draft](../dashboard/entwurf/).
+[Lit](https://lit.dev/), TypeScript, Vite and Three.js.
 
 Nothing is connected yet. Lamps, sensors and the live state are simulated, and changes are
 kept in the browser.
