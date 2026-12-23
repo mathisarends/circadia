@@ -2,18 +2,19 @@ import { provide } from "@lit/context";
 import { css, html, LitElement } from "lit";
 import { customElement, query } from "lit/decorators.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { wrapMinutes } from "../core/clock";
+import { timeInSkyPicture, wrapMinutes } from "../core/clock";
 import { colorAt, mixColors, rgba, SKY_LOW_COLORS, SKY_TOP_COLORS, type Rgb } from "../core/colors";
 import { screenPointOf } from "../gestures/drag";
 import { Shortcuts } from "../gestures/shortcuts";
 import { WheelZoom } from "../gestures/wheel-zoom";
 import { CameraRig } from "../scene/camera-rig";
-import { Studio } from "../studio/studio";
+import type { Studio } from "../studio/studio";
 import "./day";
 import type { Day } from "./day";
 import "./header";
 import type { Header } from "./header";
 import "./marks";
+import "./notice";
 import "./scene";
 import type { SceneElement } from "./scene";
 import "./tray";
@@ -63,17 +64,21 @@ export class App extends LitElement {
     }
   `;
 
-  @provide({ context: studioContext }) readonly studio = new Studio();
-  @provide({ context: rigContext }) readonly rig = new CameraRig(this.studio);
+  @provide({ context: studioContext }) readonly studio: Studio;
+  @provide({ context: rigContext }) readonly rig: CameraRig;
   @query("circadia-scene") private readonly scene!: SceneElement;
   @query("circadia-header") private readonly header!: Header;
   @query("circadia-day") private readonly day!: Day;
-  private readonly shortcuts = new Shortcuts(this.studio, this.rig);
-  private readonly wheelZoom = new WheelZoom(this.studio, this.rig);
+  private readonly shortcuts: Shortcuts;
+  private readonly wheelZoom: WheelZoom;
   private drawnAt = performance.now();
 
-  constructor() {
+  constructor(studio: Studio) {
     super();
+    this.studio = studio;
+    this.rig = new CameraRig(studio);
+    this.shortcuts = new Shortcuts(studio, this.rig);
+    this.wheelZoom = new WheelZoom(studio, this.rig);
     this.studio.subscribe(() => this.requestUpdate());
     this.addEventListener("wheel", (event) => this.wheelZoom.roll(event), { passive: false });
     this.addEventListener("pointermove", this.followMouse);
@@ -89,7 +94,7 @@ export class App extends LitElement {
   }
 
   override render() {
-    const time = wrapMinutes(this.studio.shownTime);
+    const time = timeInSkyPicture(wrapMinutes(this.studio.shownTime));
     const sky = {
       "--sky-inner": rgba(mixColors(NIGHT_INNER, colorAt(SKY_LOW_COLORS, time), 0.34)),
       "--sky-outer": rgba(mixColors(NIGHT_OUTER, colorAt(SKY_TOP_COLORS, time), 0.26)),
@@ -100,6 +105,7 @@ export class App extends LitElement {
         <div class="shade"></div>
         <circadia-marks .measureObstacle=${this.measureObstacle}></circadia-marks>
         <circadia-header></circadia-header>
+        <circadia-notice></circadia-notice>
         <circadia-tray aria-label="Neue Geräte, Türen und Räume"></circadia-tray>
         <circadia-day aria-label="Der Lichtverlauf"></circadia-day>
       </main>

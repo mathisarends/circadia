@@ -454,6 +454,17 @@
           "description": "A room timeout between defaults and explicit room settings.",
           "title": "Profile"
         },
+        "light": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PhaseLight"
+          },
+          "description": "The light of each phase. Takes the place of its entry in the schedule.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Light",
+          "type": "object"
+        },
         "rules": {
           "default": [],
           "description": "For each lamp the topmost matching rule wins.",
@@ -696,6 +707,97 @@
       "maximum": 100,
       "minimum": 0,
       "type": "number"
+    },
+    "Phase": {
+      "additionalProperties": false,
+      "description": "A part of the day that every room shares.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/PhaseStart",
+          "description": "A local time, sunrise or sunset."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The name people read.",
+          "title": "Name"
+        },
+        "fade": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the light takes to change. Overrides phase_change of the rooms."
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "title": "Phase",
+      "type": "object"
+    },
+    "PhaseLight": {
+      "additionalProperties": false,
+      "description": "The light of a room during a phase, with the lamps that differ from it.",
+      "properties": {
+        "brightness": {
+          "$ref": "#/$defs/Percent",
+          "description": "0 is off, 100 is full brightness."
+        },
+        "warmth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "White light, from 0 (cold daylight) to 100 (candlelight)."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colored light instead of warmth."
+        },
+        "lamps": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Light"
+          },
+          "description": "Lamps of this room with a light of their own.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Lamps",
+          "type": "object"
+        }
+      },
+      "required": [
+        "brightness"
+      ],
+      "title": "PhaseLight",
+      "type": "object"
     },
     "PhaseStart": {
       "pattern": "^sunrise$|^sunset$|^([01][0-9]|2[0-3]):[0-5][0-9]$",
@@ -983,8 +1085,17 @@
     },
     "phases": {
       "additionalProperties": {
-        "$ref": "#/$defs/PhaseStart"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Phase"
+          },
+          {
+            "$ref": "#/$defs/PhaseStart",
+            "description": "A local time, sunrise or sunset."
+          }
+        ]
       },
+      "description": "When each part of the day begins, as evening: sunset or with a fade.",
       "propertyNames": {
         "$ref": "#/$defs/Name"
       },

@@ -1,0 +1,10 @@
+[codegen]
+version = 2
+app = "backend.main:app"
+contracts = "schema"
+
+[codegen.targets.frontend]
+generator = "app-sdk"
+language = "typescript"
+output = "frontend/src/api/generated"
+package-name = "@circadia/api"

@@ -132,7 +132,7 @@ class Engine:
                     if old.context.mode != state.context.mode
                     else event
                 )
-                command = with_transition(command, policy, state, trigger)
+                command = with_transition(command, policy, state, trigger, local)
                 state = await self._write_light(room, policy, state, command, now=now)
                 if room not in self.states:
                     return

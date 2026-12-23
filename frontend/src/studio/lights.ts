@@ -35,8 +35,10 @@ export class Lights {
   }
 
   pictured(room: Room, lamp: Lamp): SwitchedLight {
-    const { player, live, home } = this.studio;
+    const { player, live, home, link } = this.studio;
     if (player.previewTime !== null || live.room === room) return { ...this.draft(room, lamp), isOn: true };
+    const reported = link.reportedLight(lamp);
+    if (reported) return reported;
     const light = courseLight(
       home.appliedPhases,
       (phaseId) => lightIn(room.applied[phaseId], room, lamp),

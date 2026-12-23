@@ -24,7 +24,7 @@ docs:
 
 architecture:
   members:
-    backend: {may_depend_on: []}
+    backend: {may_depend_on: [engine]}
     engine: {may_depend_on: []}
   importers:
     aiomqtt:
@@ -34,18 +34,15 @@ architecture:
       only: [circadia.config.sun]
       reason: Sunset and sunrise only move the configured schedule.
     dishka:
-      only: [circadia.wiring, backend.features.health.infrastructure.di, backend.features.home.infrastructure.di]
+      only: [circadia.wiring, backend.features.home.infrastructure.di]
       reason: One module assembles the engine and one each backend feature; nothing else knows the container.
     hue:
       dependencies: [hueify, httpx2]
       only: [circadia.adapters.**]
       reason: The Hue adapters turn bridge resources into lights and events.
     pydantic_settings:
-      only: [circadia.config.settings, backend.env, backend.platform.database.settings]
+      only: [circadia.config.settings, backend.env]
       reason: Settings are read from the environment in dedicated modules.
-    sqlmodel:
-      only: [backend.features.home.infrastructure.orm]
-      reason: Tables are defined in orm modules; repositories query them with SQLAlchemy.
     yaml:
       only: [circadia.config.documents]
       reason: One module reads and edits the YAML file, keeping comments and line numbers.
@@ -67,6 +64,9 @@ rules:
   docs/missing-document-budget: error
 
 ignore:
+  - rule: meta/uncovered-package-facade
+    paths: [engine/src/circadia/__init__.py]
+    reason: Callers import from the engine module that owns the name; the package has no facade.
   - rule: modeling/missing-dataclass-option
     paths: [engine/src/circadia/reconcile.py]
     reason: _ProposedRoom collects the lamps, sensors and scenes of a room while the proposals are made.

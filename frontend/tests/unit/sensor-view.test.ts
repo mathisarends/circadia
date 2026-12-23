@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contains } from "../../src/home/room-geometry";
-import { SAMPLE_HOME } from "../../src/home/sample-home";
+import { SAMPLE_HOME } from "../../src/demo/sample-home";
 import { seenFloorStrips } from "../../src/home/sensor-view";
 import { sensorPlaceOn, wallSidesOf } from "../../src/home/wall-sides";
 

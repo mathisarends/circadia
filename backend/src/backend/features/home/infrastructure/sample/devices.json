@@ -1,0 +1,36 @@
+{
+  "devices": [
+    {
+      "name": "Präsenzsensor",
+      "ieee": "0x0000000000000001",
+      "capabilities": [
+        "presence",
+        "illuminance"
+      ]
+    },
+    {
+      "name": "Türsensor",
+      "ieee": "0x0000000000000002",
+      "capabilities": [
+        "occupancy",
+        "illuminance"
+      ]
+    },
+    {
+      "name": "Flursensor",
+      "ieee": "0x0000000000000003",
+      "capabilities": [
+        "occupancy",
+        "illuminance"
+      ]
+    },
+    {
+      "name": "Neuer Sensor",
+      "ieee": "0x0000000000000004",
+      "capabilities": [
+        "occupancy",
+        "illuminance"
+      ]
+    }
+  ]
+}

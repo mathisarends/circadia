@@ -13,9 +13,10 @@ test("a label renames and removes its room", async ({ home }) => {
   await home.settle();
   const removed = await home.state();
   expect(removed.rooms.map(({ name }) => name)).toEqual(["Büro", "Flur"]);
-  expect(removed.spare).toHaveLength(6);
+  expect(removed.spare.map(({ id }) => id)).toEqual(["n2"]);
   await home.undo();
   expect((await home.room("schlafzimmer")).lamps).toHaveLength(4);
+  expect((await home.state()).waitingRooms).toEqual([]);
 });
 
 test("Delete removes what is under the mouse", async ({ home }) => {
@@ -27,7 +28,7 @@ test("Delete removes what is under the mouse", async ({ home }) => {
 
   await home.hover(await home.floor(1.2, 1), 80);
   await home.key("Delete");
-  expect(await counts()).toEqual({ ...untouched, rooms: 2, spare: 6 });
+  expect(await counts()).toEqual({ ...untouched, rooms: 2, spare: 1 });
   await home.key("Control+z");
   await home.settle();
   for (const id of ["b2", "s3"]) {
@@ -76,4 +77,20 @@ test("inside a room the pen renames, the bin removes, and the last room stays", 
     for (let round = 0; round < 3; round++) studio.arranging.removeRoom(studio.home.rooms.at(-1)!);
   });
   expect((await home.state()).rooms).toHaveLength(1);
+});
+
+test("a removed room waits in the tray with its light and its devices", async ({ home }) => {
+  const before = await home.room("schlafzimmer");
+  await home.hover(await home.floor(1.2, 1), 80);
+  await home.key("Delete");
+  await home.settle();
+
+  await home.press(home.button("Schlafzimmer hinzufügen"));
+  await home.settle();
+
+  const { rooms, waitingRooms, spare } = await home.state();
+  const bedroom = rooms.find(({ id }) => id === "schlafzimmer")!;
+  expect(bedroom).toMatchObject({ name: "Schlafzimmer", applied: before.applied, lamps: [] });
+  expect(waitingRooms).toEqual([]);
+  expect(spare.map(({ id }) => id).sort()).toEqual(["b1", "b2", "b3", "b4", "n1", "n2"]);
 });

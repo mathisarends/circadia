@@ -1,11 +1,17 @@
-from typing import Annotated
+from enum import StrEnum
+from typing import Annotated, Literal
 
 from pydantic import Field
 
-from backend.features.home.domain import LampKind, Point, RoomType, SunEvent, ViewAngle
+from backend.features.home.domain import (
+    MINUTES_PER_DAY,
+    LampKind,
+    Point,
+    RoomType,
+    SunEvent,
+    ViewAngle,
+)
 from backend.presentation import Schema
-
-_MINUTES_PER_DAY = 1440
 
 _Id = Annotated[str, Field(min_length=1)]
 _Percent = Annotated[float, Field(ge=0, le=100)]
@@ -14,9 +20,9 @@ _Length = Annotated[float, Field(gt=0)]
 
 class PhaseSchema(Schema):
     id: _Id
-    name: str
-    start: float = Field(ge=0, lt=_MINUTES_PER_DAY, description="Minutes after midnight")
-    fade: float = Field(ge=0, le=_MINUTES_PER_DAY, description="Minutes")
+    name: _Id
+    start: float = Field(ge=0, lt=MINUTES_PER_DAY, description="Minutes after midnight")
+    fade: float = Field(ge=0, le=MINUTES_PER_DAY, description="Minutes")
     sun: SunEvent | None = None
 
 
@@ -32,6 +38,7 @@ class RoomLightSchema(LightSchema):
 class LampSchema(Schema):
     id: _Id
     name: str
+    room_id: _Id = Field(description="The room of the lamp in Hue")
     kind: LampKind
     x: float
     z: float
@@ -40,7 +47,7 @@ class LampSchema(Schema):
 class SensorSchema(Schema):
     id: _Id
     name: str
-    battery: _Percent
+    room_id: _Id | None
     x: float
     y: float
     z: float
@@ -67,19 +74,102 @@ class FloorSchema(Schema):
 
 class RoomSchema(FloorSchema):
     id: _Id
-    name: str
+    name: _Id
     type: RoomType
     view_angle: ViewAngle
-    hold_seconds: float = Field(ge=0)
+    hold_seconds: float = Field(gt=0)
     lamps: list[LampSchema]
     sensors: list[SensorSchema]
     applied: dict[_Id, RoomLightSchema]
     wants_door: bool
 
 
+class WaitingRoomSchema(Schema):
+    id: _Id
+    name: str
+    hold_seconds: float
+    applied: dict[_Id, RoomLightSchema]
+
+
+class SunTimesSchema(Schema):
+    rise: float
+    set: float
+
+
 class HomeSchema(Schema):
+    sun: SunTimesSchema | None = Field(
+        description="Minutes after midnight today, or null when the home has no location"
+    )
     phases: list[PhaseSchema]
     rooms: list[RoomSchema]
-    occupied_room_id: _Id
     doors: list[DoorSchema]
-    spare: list[LampSchema | SensorSchema]
+    spare: list[LampSchema | SensorSchema] = Field(description="Found, but not placed yet")
+    waiting_rooms: list[WaitingRoomSchema] = Field(description="Hue rooms without a floor plan")
+
+
+class HomeChangeSchema(Schema):
+    phases: list[PhaseSchema] | None = None
+    rooms: dict[_Id, RoomSchema | None] = Field(
+        default_factory=dict, description="Changed rooms. Null takes a room off the floor plan."
+    )
+    doors: list[DoorSchema] | None = None
+
+
+class LampStateSchema(Schema):
+    id: _Id
+    is_on: bool
+    light: LightSchema
+
+
+class SensorStateSchema(Schema):
+    id: _Id
+    is_active: bool
+    battery: _Percent
+
+
+class EventType(StrEnum):
+    SNAPSHOT = "snapshot"
+    HOME = "home"
+    LAMP = "lamp"
+    SENSOR = "sensor"
+
+
+class SnapshotEvent(Schema):
+    type: Literal[EventType.SNAPSHOT] = EventType.SNAPSHOT
+    minute: float = Field(description="Minutes after midnight at the home")
+    home: HomeSchema
+    lamps: list[LampStateSchema]
+    sensors: list[SensorStateSchema]
+
+
+class HomeChangedEvent(Schema):
+    type: Literal[EventType.HOME] = EventType.HOME
+    home: HomeSchema
+
+
+class LampChangedEvent(Schema):
+    type: Literal[EventType.LAMP] = EventType.LAMP
+    lamp: LampStateSchema
+
+
+class SensorChangedEvent(Schema):
+    type: Literal[EventType.SENSOR] = EventType.SENSOR
+    sensor: SensorStateSchema
+
+
+type HomeEventSchema = Annotated[
+    SnapshotEvent | HomeChangedEvent | LampChangedEvent | SensorChangedEvent,
+    Field(discriminator="type"),
+]
+
+
+class PreviewHeldEvent(Schema):
+    room_id: _Id
+
+
+class LampSwitchSchema(Schema):
+    is_on: bool
+
+
+class RejectionSchema(Schema):
+    reason: str

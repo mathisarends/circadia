@@ -1,4 +1,4 @@
-import { highestBy, lowestBy, newId } from "../core/collections";
+import { freeId, highestBy, lowestBy } from "../core/collections";
 import { clamp, roundToMillimeter, roundToTenCentimeters } from "../core/numbers";
 import { TINY } from "./cells";
 import {
@@ -149,15 +149,18 @@ export function wayInside(rooms: readonly Room[], door: DoorPlace): Point {
 
 const lengthOf = (spot: DoorSpot) => spot.to - spot.from;
 
-function newDoorIn(spot: DoorSpot | undefined): Door | null {
+function newDoorIn({ doors }: FloorPlan, spot: DoorSpot | undefined): Door | null {
   if (!spot) return null;
-  return { id: newId("tuer"), ...placeInSpot(spot, clamp(spot.middle, spot.from, spot.to)) };
+  return { id: freeId("tuer", doors), ...placeInSpot(spot, clamp(spot.middle, spot.from, spot.to)) };
 }
 
 function suggestedDoor(plan: FloorPlan, room: Room) {
   const spots = doorSpots(plan).filter((spot) => spot.rooms.length === 2 && spot.rooms.includes(room));
   const hall = hallOf(plan);
-  return newDoorIn(highestBy(spots, (spot) => (spot.rooms.includes(hall) ? 100 : 0) + lengthOf(spot)));
+  return newDoorIn(
+    plan,
+    highestBy(spots, (spot) => (spot.rooms.includes(hall) ? 100 : 0) + lengthOf(spot)),
+  );
 }
 
 export function giveMissingDoors(plan: FloorPlan) {
@@ -177,5 +180,8 @@ export function mostUsefulDoor(plan: FloorPlan, room: Room | null) {
     if (!second) return 100;
     return areConnected(plan, first, second) ? 0 : 200;
   };
-  return newDoorIn(highestBy(spots, (spot) => usefulness(spot) + lengthOf(spot)));
+  return newDoorIn(
+    plan,
+    highestBy(spots, (spot) => usefulness(spot) + lengthOf(spot)),
+  );
 }

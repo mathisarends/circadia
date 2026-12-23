@@ -2,11 +2,20 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, WithJsonSchema
-from pydantic_core import PydanticCustomError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
+    WithJsonSchema,
+)
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema, PydanticCustomError, core_schema
 
 _NAME = "^[a-z][a-z0-9_-]*$"
 _CLOCK = "^([01][0-9]|2[0-3]):[0-5][0-9]$"
@@ -93,6 +102,26 @@ class Model(BaseModel):
                 value = _merge(value, getattr(self, name))
             inherited[name] = value
         return self.model_copy(update=inherited)
+
+
+@dataclass(frozen=True, slots=True)
+class Shorthand:
+    key: str
+
+    def __get_pydantic_core_schema__(
+        self, source: object, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        return core_schema.no_info_before_validator_function(self._expand, handler(source))
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        in_full = handler(schema)
+        properties = handler.resolve_ref_schema(in_full)["properties"]
+        return {"anyOf": [in_full, properties[self.key]]}
+
+    def _expand(self, value: object) -> object:
+        return {self.key: value} if isinstance(value, str) else value
 
 
 def is_clock(value: str) -> bool:

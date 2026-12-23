@@ -1,4 +1,3 @@
-import { forgetHome } from "../home/storage";
 import type { CameraRig } from "../scene/camera-rig";
 import type { Studio } from "../studio/studio";
 import type { ScreenPoint } from "./drag";
@@ -43,14 +42,10 @@ export class Shortcuts {
   private actionFor(event: KeyboardEvent): Action | undefined {
     const hasControl = event.ctrlKey || event.metaKey;
     if (event.altKey || event.repeat) return undefined;
-    if (event.shiftKey) return !hasControl && event.key === "Z" ? this.startOver : undefined;
+    if (event.shiftKey)
+      return !hasControl && event.key === "Z" ? () => this.studio.link.startOver() : undefined;
     return (hasControl ? this.controlKeys : this.plainKeys)[event.key.toLowerCase()];
   }
-
-  private readonly startOver = () => {
-    forgetHome();
-    location.reload();
-  };
 
   private get floorUnderMouse() {
     return this.mousePoint && this.rig.projection.floorPointAt(this.mousePoint);

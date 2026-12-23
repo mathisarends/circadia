@@ -1,42 +1,66 @@
 from collections import Counter
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from itertools import chain
+from typing import Self
 
 from .devices import Device
-from .errors import InconsistentHomeError
-from .light import Phase
-from .rooms import Door, Room
+from .errors import HomeRejectedError
+from .light import Phase, SunTimes
+from .rooms import Door, Room, RoomId, WaitingRoom
+
+
+@dataclass(frozen=True, slots=True)
+class HomeChange:
+    phases: tuple[Phase, ...] | None = None
+    rooms: Mapping[RoomId, Room | None] = field(default_factory=dict)
+    doors: tuple[Door, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Home:
     phases: tuple[Phase, ...]
     rooms: tuple[Room, ...]
-    occupied_room_id: str
     doors: tuple[Door, ...]
-    spare: tuple[Device, ...]
+    spare: tuple[Device, ...] = ()
+    waiting_rooms: tuple[WaitingRoom, ...] = ()
+    sun: SunTimes | None = None
 
     def __post_init__(self) -> None:
         _require_unique_ids("phase", self.phases)
-        _require_unique_ids("room", self.rooms)
+        _require_unique_ids("room", (*self.rooms, *self.waiting_rooms))
         _require_unique_ids("door", self.doors)
         _require_unique_ids("device", self._devices)
-        _require_occupied_room(self.occupied_room_id, self.rooms)
+        _require_lamps_in_their_rooms(self.rooms)
 
     @property
     def _devices(self) -> tuple[Device, ...]:
         placed = chain.from_iterable(room.devices for room in self.rooms)
         return (*placed, *self.spare)
 
+    def with_change(self, change: HomeChange) -> Self:
+        rooms = {room.id: room for room in self.rooms} | dict(change.rooms)
+        return replace(
+            self,
+            phases=self.phases if change.phases is None else change.phases,
+            rooms=tuple(room for room in rooms.values() if room is not None),
+            doors=self.doors if change.doors is None else change.doors,
+            spare=(),
+            waiting_rooms=(),
+        )
 
-def _require_unique_ids(kind: str, things: Iterable[Phase | Room | Door | Device]) -> None:
+
+def _require_unique_ids(
+    kind: str, things: Iterable[Phase | Room | WaitingRoom | Door | Device]
+) -> None:
     uses = Counter(thing.id for thing in things)
     repeated = sorted(thing_id for thing_id, count in uses.items() if count > 1)
     if repeated:
-        raise InconsistentHomeError(f"Each {kind} needs its own id, repeated: {repeated}")
+        raise HomeRejectedError(f"Each {kind} needs its own id, repeated: {repeated}")
 
 
-def _require_occupied_room(room_id: str, rooms: Iterable[Room]) -> None:
-    if all(room.id != room_id for room in rooms):
-        raise InconsistentHomeError(f"There is no occupied room {room_id!r}")
+def _require_lamps_in_their_rooms(rooms: Iterable[Room]) -> None:
+    for room in rooms:
+        for lamp in room.lamps:
+            if lamp.room_id != room.id:
+                raise HomeRejectedError(f"Hue keeps {lamp.name} in another room than {room.name}")

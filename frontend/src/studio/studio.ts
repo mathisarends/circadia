@@ -2,14 +2,15 @@ import { clockNow } from "../core/clock";
 import { Observable } from "../core/observable";
 import type { ActiveDrag, ScreenPoint } from "../gestures/drag";
 import { Home, type Undo } from "../home/home";
-import { loadHome, saveHome } from "../home/storage";
 import { isLamp, type Device, type Phase } from "../home/types";
 import { phaseIndexAt } from "../light/course";
 import { Arranging } from "./arranging";
+import type { HomeLink } from "./home-link";
 import { LightEditor } from "./light-editor";
 import { Lights } from "./lights";
 import { LiveRoom } from "./live-room";
 import { Navigation } from "./navigation";
+import { Notices } from "./notices";
 import { PhaseEditor } from "./phase-editor";
 import { Player } from "./player";
 import { Simulation } from "./simulation";
@@ -18,22 +19,9 @@ import type { View } from "./view";
 const CLOCK_MOVES_EVERY_MS = 1000;
 
 export class Studio extends Observable {
-  readonly home = new Home(loadHome());
-  readonly view: View = {
-    level: "home",
-    room: this.home.hall,
-    lamp: null,
-    hoveredLamp: null,
-    hoveredSensor: null,
-    hoveredDoor: null,
-    focusedDoor: null,
-    hoveredRoom: null,
-    phaseId: null,
-    hoveredPhaseId: null,
-    renamingRoom: null,
-    renamingPhaseId: null,
-    highlight: null,
-  };
+  readonly home: Home;
+  readonly view: View;
+  readonly notices = new Notices(this);
   readonly hints = { lightWasChanged: false, lampWasTapped: false };
   readonly player = new Player(this);
   readonly live = new LiveRoom(this);
@@ -42,12 +30,34 @@ export class Studio extends Observable {
   readonly phaseEditor = new PhaseEditor(this);
   readonly navigation = new Navigation(this);
   readonly arranging = new Arranging(this);
-  readonly simulation = new Simulation(this);
+  readonly simulation: Simulation;
   drag: ActiveDrag | null = null;
   blinking: { device: Device; since: number } | null = null;
   measureDropZone: () => DOMRect = () => new DOMRect();
   private readonly undoSteps: Undo[] = [];
   private clockMovedAt = 0;
+
+  constructor(readonly link: HomeLink) {
+    super();
+    this.home = new Home(link.savedHome);
+    this.view = {
+      level: "home",
+      room: this.home.hall,
+      lamp: null,
+      hoveredLamp: null,
+      hoveredSensor: null,
+      hoveredDoor: null,
+      focusedDoor: null,
+      hoveredRoom: null,
+      phaseId: null,
+      hoveredPhaseId: null,
+      renamingRoom: null,
+      renamingPhaseId: null,
+      highlight: null,
+    };
+    this.simulation = new Simulation(this);
+    link.start(this);
+  }
 
   get isAtHome() {
     return this.view.level === "home";
@@ -98,14 +108,23 @@ export class Studio extends Observable {
   }
 
   undo() {
-    const { home, view, navigation } = this;
     this.undoSteps.pop()?.();
+    this.keepViewInHome();
+    this.save();
+  }
+
+  forgetUndoSteps() {
+    this.undoSteps.length = 0;
+  }
+
+  keepViewInHome() {
+    const { home, view, navigation } = this;
     if (!home.rooms.includes(view.room)) {
       view.room = home.rooms[0];
       if (!this.isAtHome) navigation.showHome();
     }
     if (view.lamp && !home.roomOf(view.lamp)) view.lamp = null;
-    this.save();
+    if (home.phaseIndexOf(view.phaseId) < 0) view.phaseId = null;
   }
 
   applyDraft() {
@@ -114,7 +133,7 @@ export class Studio extends Observable {
   }
 
   save() {
-    saveHome(this.home.toSaved());
+    this.link.save();
     this.changed();
   }
 
@@ -128,6 +147,7 @@ export class Studio extends Observable {
     this.player.advance(now);
     this.live.advance(now);
     this.simulation.advance(now);
+    this.link.advance(now);
     if (now - this.clockMovedAt > CLOCK_MOVES_EVERY_MS) {
       this.clockMovedAt = now;
       this.changed();

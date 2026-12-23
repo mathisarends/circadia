@@ -1,3 +1,0 @@
-from fastapi_canon.integrations.database import run_alembic_environment
-
-run_alembic_environment()

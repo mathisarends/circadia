@@ -1,1 +1,2 @@
 schema/** text eol=lf
+frontend/src/api/generated/** text eol=lf linguist-generated

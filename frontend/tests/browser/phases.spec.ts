@@ -1,4 +1,4 @@
-import { SUN } from "../../src/core/clock";
+import { sun } from "../../src/core/clock";
 import { DESKTOP, expect, test, type HomePage } from "./home-page";
 
 test.use(DESKTOP);
@@ -35,7 +35,7 @@ test("points, edges and times change the course", async ({ home }) => {
   expect(slower.start).toBe(wider.start);
   expect(slower.fade).toBeGreaterThan(wider.fade);
 
-  await home.drag(home.phaseTime(2), [(await widthBetween(home, slower.start, SUN.set)) + 3, 0]);
+  await home.drag(home.phaseTime(2), [(await widthBetween(home, slower.start, sun.set)) + 3, 0]);
   expect((await home.state()).phases[2].sun).toBe("set");
 });
 

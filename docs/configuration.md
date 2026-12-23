@@ -357,6 +357,31 @@ Three words are reserved:
 
 Not every day has a sunrise or sunset everywhere. Include one fixed time.
 
+### Light per phase
+
+Give a room its light directly, without naming a scene. Lamps under `lamps` differ
+from the rest of the room. A new lamp gets the light of the room.
+
+```yaml
+phases:
+  day: 06:30
+  evening: {at: 18:30, name: Abend, fade: 75m}
+rooms:
+  arbeitszimmer:
+    light:
+      evening:
+        brightness: 45
+        warmth: 60
+        lamps:
+          leselampe: {brightness: 20, warmth: 80}
+```
+
+`light` takes the place of an inherited schedule entry, and other phases keep theirs. A
+room cannot set the same phase in both. States and logs call this scene `light.evening`.
+
+A phase is a start, or `at` with a `name` for people and a `fade`. The fade says how long
+the change into this phase takes and overrides `phase_change` of the rooms.
+
 ### Defaults and rooms
 
 A room inherits every setting below that it doesn't write itself, level by level. Here

@@ -1,0 +1,85 @@
+# A made-up home for trying Circadia without any devices.
+timezone: Europe/Berlin
+location: {latitude: 52.52, longitude: 13.405}
+
+phases:
+  morgen: {at: 06:30, fade: 45m}
+  tag: {at: 09:00, fade: 1h}
+  abend: {at: 18:30, fade: 75m}
+  nacht: {at: 22:30, fade: 30m}
+
+defaults:
+  turn_on_when: always
+
+rooms:
+  arbeitszimmer:
+    hue_room: Arbeitszimmer
+    sensors: [Präsenzsensor]
+    turn_off_after: 15m
+    light:
+      morgen: {brightness: 50, warmth: 48}
+      tag: {brightness: 92, warmth: 12}
+      abend: {brightness: 45, warmth: 60}
+      nacht: {brightness: 10, warmth: 87}
+  flur:
+    hue_room: Flur
+    sensors: [Türsensor, Flursensor]
+    turn_off_after: 90s
+    light:
+      morgen: {brightness: 35, warmth: 63}
+      tag: {brightness: 85, warmth: 20}
+      abend: {brightness: 34, warmth: 72}
+      nacht: {brightness: 10, warmth: 87}
+  schlafzimmer:
+    hue_room: Schlafzimmer
+    sensors: []
+    turn_off_after: 5m
+    light:
+      morgen: {brightness: 40, warmth: 62}
+      tag: {brightness: 65, warmth: 36}
+      abend: {brightness: 28, warmth: 82}
+      nacht: {brightness: 5, warmth: 95}
+
+# circadia init and sync keep the rest of the file.
+hardware:
+  rooms:
+    Arbeitszimmer:
+      lamps:
+        deckenlampe: {hue: Deckenlampe}
+        schreibtisch: {hue: Schreibtisch}
+        leselampe: {hue: Leselampe}
+    Flur:
+      lamps:
+        hinten: {hue: Hinten}
+        vorn: {hue: Vorn}
+    Schlafzimmer:
+      lamps:
+        deckenlampe: {hue: Deckenlampe (Schlafzimmer)}
+        links: {hue: Links}
+        rechts: {hue: Rechts}
+        kommode: {hue: Kommode}
+        stehlampe: {hue: Stehlampe}
+  sensors:
+    Präsenzsensor: {alias: praesenz, detects: presence}
+    Türsensor: {alias: tuer, detects: motion}
+    Flursensor: {alias: flur, detects: motion}
+ids:
+  hue_rooms:
+    Arbeitszimmer: 00000000-0000-4000-8000-000000000101
+    Flur: 00000000-0000-4000-8000-000000000102
+    Schlafzimmer: 00000000-0000-4000-8000-000000000103
+  hue_lamps:
+    Deckenlampe: 00000000-0000-4000-8000-000000000001
+    Schreibtisch: 00000000-0000-4000-8000-000000000002
+    Leselampe: 00000000-0000-4000-8000-000000000003
+    Hinten: 00000000-0000-4000-8000-000000000004
+    Vorn: 00000000-0000-4000-8000-000000000005
+    Deckenlampe (Schlafzimmer): 00000000-0000-4000-8000-000000000006
+    Links: 00000000-0000-4000-8000-000000000007
+    Rechts: 00000000-0000-4000-8000-000000000008
+    Kommode: 00000000-0000-4000-8000-000000000009
+    Stehlampe: 00000000-0000-4000-8000-000000000010
+  zigbee:
+    Präsenzsensor: "0x0000000000000001"
+    Türsensor: "0x0000000000000002"
+    Flursensor: "0x0000000000000003"

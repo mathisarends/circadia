@@ -1,0 +1,65 @@
+{
+  "files": [
+    ".canon-app-sdk.json",
+    "package.json",
+    "src/client.ts",
+    "src/context.ts",
+    "src/features/health.ts",
+    "src/features/home.ts",
+    "src/features/preview.ts",
+    "src/features/simulation.ts",
+    "src/index.ts",
+    "src/models.ts",
+    "src/runtime/auth.ts",
+    "src/runtime/http-errors.ts",
+    "src/runtime/http.ts",
+    "src/runtime/problem.ts",
+    "src/runtime/rpc/client.ts",
+    "src/runtime/rpc/core.ts",
+    "src/runtime/rpc/endpoints.ts",
+    "src/runtime/rpc/errors.ts",
+    "src/runtime/rpc/index.ts",
+    "src/runtime/rpc/models.ts",
+    "src/runtime/rpc/namespaces/home.ts",
+    "src/runtime/rpc/namespaces/index.ts",
+    "src/runtime/rpc/namespaces/preview.ts",
+    "src/runtime/rpc/problem.ts",
+    "src/runtime/rpc/routes.ts",
+    "src/runtime/rpc/transport.ts",
+    "tsconfig.json"
+  ],
+  "operations": {
+    "http:home.get": {
+      "route": "GET /api/v1/home",
+      "client": "home.get"
+    },
+    "http:simulation.switch_lamp": {
+      "route": "PUT /api/v1/simulation/lamps/{lamp_id}",
+      "client": "simulation.switchLamp"
+    },
+    "http:simulation.leave_room": {
+      "route": "POST /api/v1/simulation/rooms/{room_id}/leave",
+      "client": "simulation.leaveRoom"
+    },
+    "http:simulation.report_motion": {
+      "route": "POST /api/v1/simulation/sensors/{sensor_id}/motion",
+      "client": "simulation.reportMotion"
+    },
+    "http:health.get": {
+      "route": "GET /health",
+      "client": "health.get"
+    },
+    "rpc:home.change": {
+      "client": "home.change"
+    },
+    "rpc:preview.show": {
+      "client": "preview.show"
+    },
+    "rpc:home.watch": {
+      "client": "home.watch"
+    },
+    "rpc:preview.hold": {
+      "client": "preview.hold"
+    }
+  }
+}

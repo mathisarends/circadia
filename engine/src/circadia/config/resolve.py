@@ -2,17 +2,26 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, time
+from datetime import date, datetime, time
 from pathlib import Path
 from uuid import UUID
 from zoneinfo import available_timezones
 
 from circadia.config.behavior import AdaptiveRange, Behavior, Light, Rule
 from circadia.config.documents import Document, read_document
-from circadia.config.home import Home, HomeRoom, Sensor
+from circadia.config.home import Home, HomeRoom, Sensor, light_scenes
 from circadia.config.names import look_up
 from circadia.config.problems import ConfigError, Place, Problem, dotted, suggest, validate
-from circadia.config.sun import Start, schedules
+from circadia.config.sun import (
+    EntryClock,
+    Start,
+    entry_clock,
+    phase_clock,
+    phase_starts,
+    schedules,
+    start_of,
+    sun_times,
+)
 from circadia.config.types import is_clock
 from circadia.domain import (
     HANDS_OFF,
@@ -28,7 +37,6 @@ from circadia.domain import (
     Transitions,
     WakeUp,
     ZoneRule,
-    scheduled_at,
 )
 
 _PROFILE_DELAYS = {
@@ -66,7 +74,7 @@ class HueScene:
 
 
 type Recipe = Mapping[UUID, Setting]
-type PhaseClock = Callable[[time | datetime], str | None]
+type _FadeClock = Callable[[time | datetime], float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +95,15 @@ class Config:
     def timezone(self) -> str:
         return self.home.timezone
 
+    def settings_for(self, room: str) -> HomeRoom:
+        return _inherited(self.home, room)
+
+    def phase_starts(self, day: date) -> dict[str, time]:
+        return phase_starts(self.home, day)
+
+    def sun_times(self, day: date) -> dict[str, time]:
+        return sun_times(self.home, day)
+
     def policies(self) -> dict[str, Policy]:
         return {name: room.policy for name, room in self.rooms.items()}
 
@@ -99,8 +116,8 @@ class Config:
     def lamp_names(self, room: str) -> dict[str, str]:
         return {str(lamp.hue): name for name, lamp in self.rooms[room].settings.lamps.items()}
 
-    def phase_clock(self) -> PhaseClock:
-        return _phase_clock(self.home)
+    def phase_clock(self) -> EntryClock:
+        return phase_clock(self.home)
 
     def same_as(self, other: Config) -> bool:
         return self.home == other.home
@@ -146,11 +163,11 @@ class _Resolver:
         self._home = home
         self._mistakes = mistakes
         self._hints = _Mistakes(mistakes.document, [])
-        self._phase_at = _phase_clock(home)
+        self._phase_at = phase_clock(home)
 
     def resolve(self) -> Config:
         self._check_equipment()
-        self._checkschedules()
+        self._check_schedules()
         for name, light in self._home.scenes.items():
             self._check_scene_name(("scenes", name))
             self._check_light(("scenes", name), light)
@@ -204,7 +221,7 @@ class _Resolver:
             message = f'"{spot}" is missing in the spots of this room.'
             self._mistakes.add(place, suggest(message, spot, room.spots))
 
-    def _checkschedules(self) -> None:
+    def _check_schedules(self) -> None:
         home = self._home
         if home.timezone not in available_timezones():
             message = f'There is no timezone "{home.timezone}".'
@@ -212,7 +229,8 @@ class _Resolver:
                 ("timezone",), suggest(message, home.timezone, available_timezones())
             )
         starts: dict[str, str] = {}
-        for phase, start in home.phases.items():
+        for phase, settings in home.phases.items():
+            start = settings.at
             if starts.setdefault(start, phase) != phase:
                 self._mistakes.add(("phases", phase), f"{starts[start]} starts at the same time.")
             if not is_clock(start) and home.location is None:
@@ -224,12 +242,8 @@ class _Resolver:
 
     def _room(self, name: str) -> Room | None:
         place = ("rooms", name)
-        own = self._home.rooms[name]
-        defaults = self._home.defaults
-        if own.profile:
-            profile = Behavior.model_validate({"turn_off_after": _PROFILE_DELAYS[own.profile]})
-            defaults = profile.inherit(defaults)
-        room = own.inherit(defaults)
+        self._check_phase_lights(place, self._home.rooms[name])
+        room = _inherited(self._home, name)
         scenes = self._scenes(place, room)
         missing = None
         if not room.lamps:
@@ -249,6 +263,28 @@ class _Resolver:
             return None
         return Room(room.name or name, room, scenes, policy)
 
+    def _check_phase_lights(self, place: Place, room: HomeRoom) -> None:
+        for phase, light in room.light.items():
+            where = (*place, "light", phase)
+            if phase not in self._home.phases:
+                message = f'There is no phase "{phase}".'
+                self._mistakes.add(where, suggest(message, phase, self._home.phases))
+            if phase in room.schedule:
+                self._mistakes.add(
+                    (*place, "schedule", phase), f"light already sets {phase}. Remove one of them."
+                )
+            self._check_light(where, light)
+            for alias, own_light in light.lamps.items():
+                lamp = room.lamps.get(alias)
+                if lamp is None:
+                    message = f'There is no lamp "{alias}" in this room.'
+                    self._mistakes.add(
+                        (*where, "lamps", alias), suggest(message, alias, room.lamps)
+                    )
+                else:
+                    fixed = lamp.tone == "fixed"
+                    self._check_light((*where, "lamps", alias), own_light, fixed=fixed)
+
     def _scenes(self, place: Place, room: HomeRoom) -> dict[str, Recipe | HueScene]:
         scenes: dict[str, Recipe | HueScene] = {
             OFF: {lamp.hue: _LAMP_OFF for lamp in room.lamps.values()}
@@ -257,6 +293,11 @@ class _Resolver:
             scenes[name] = {
                 lamp.hue: _setting(light, fixed=lamp.tone == "fixed")
                 for lamp in room.lamps.values()
+            }
+        for name, light in light_scenes(room).items():
+            scenes[name] = {
+                lamp.hue: _setting(light.lamps.get(alias, light), fixed=lamp.tone == "fixed")
+                for alias, lamp in room.lamps.items()
             }
         for name, lights in room.scenes.items():
             where = (*place, "scenes", name)
@@ -333,6 +374,7 @@ class _Resolver:
                 room.transitions.phase_change,
                 room.transitions.warn,
                 frozenset(name for name, recipe in scenes.items() if _is_faint(recipe)),
+                self._fade_clock(room),
             ),
             rules=RoomRules(
                 zones=rules,
@@ -377,11 +419,10 @@ class _Resolver:
             self._check_scene(where, scene, scenes, {HANDS_OFF, _SKIP})
             if scene == _SKIP:
                 continue
-            start = phases.get(key, key)
-            if is_clock(start):
-                start = time.fromisoformat(start)
+            written_start = phases[key].at if key in phases else key
+            start = start_of(written_start)
             if start in starts:
-                self._mistakes.add(where, f"Another entry also starts at {phases.get(key, key)}.")
+                self._mistakes.add(where, f"Another entry also starts at {written_start}.")
             starts[start] = scene
         written = self._mistakes.document.lines
         for phase in phases.keys() - room.schedule.keys():
@@ -400,6 +441,22 @@ class _Resolver:
                 else "The schedule is empty. Add entries such as 22:00: reading.",
             )
         return starts
+
+    def _fade_clock(self, room: HomeRoom) -> _FadeClock | None:
+        phases = self._home.phases
+        fades = {name: phase.fade for name, phase in phases.items() if phase.fade is not None}
+        if not fades:
+            return None
+        entries: dict[Start, str] = {}
+        for key, scene in room.schedule.items():
+            if scene != _SKIP:
+                entries[start_of(phases[key].at if key in phases else key)] = key
+        entry_at = entry_clock(entries, self._home)
+
+        def fade_at(local: time | datetime) -> float:
+            return fades.get(entry_at(local) or "", room.transitions.phase_change)
+
+        return fade_at
 
     def _rules(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, Recipe | HueScene]
@@ -600,13 +657,10 @@ def _kelvin(warmth: float) -> int:
     return round(1_000_000 / mired)
 
 
-def _phase_clock(home: Home) -> PhaseClock:
-    starts: dict[Start, str] = {}
-    for phase, start in home.phases.items():
-        starts[time.fromisoformat(start) if is_clock(start) else start] = phase
-    fixed, calendar = schedules(starts, home)
-
-    def phase_at(local: time | datetime) -> str | None:
-        return scheduled_at(local, fixed, calendar)
-
-    return phase_at
+def _inherited(home: Home, name: str) -> HomeRoom:
+    own = home.rooms[name]
+    defaults = home.defaults
+    if own.profile:
+        profile = Behavior.model_validate({"turn_off_after": _PROFILE_DELAYS[own.profile]})
+        defaults = profile.inherit(defaults)
+    return own.inherit(defaults).with_scheduled_light(home.phases)

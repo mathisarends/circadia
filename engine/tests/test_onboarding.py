@@ -143,5 +143,5 @@ def test_init_previews_live_discovery_without_a_config(
     main()
     config = parse(capsys.readouterr().out)
     assert tuple(config.rooms) == ("flur", "wohnzimmer")
-    assert config.home.phases["evening"] == "sunset"
+    assert config.home.phases["evening"].at == "sunset"
     assert config.home.location and config.home.location.latitude == 52.52

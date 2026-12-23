@@ -150,7 +150,7 @@ export class SensorMark extends MarkElement {
           @keydown=${(event: KeyboardEvent) => handleDeviceKey(studio, sensor, event, this.tap)}
         ></button>
         <div class="card">
-          <span>${state === "ok" ? `${sensor.name} ${sensor.battery} %` : REPAIR_TEXT[state]}</span>
+          <span>${state === "ok" ? this.stateText : REPAIR_TEXT[state]}</span>
           ${
             state === "dead"
               ? html`<button @click=${() => simulation.changeBattery()}>Batterie gewechselt</button>`
@@ -159,6 +159,11 @@ export class SensorMark extends MarkElement {
         </div>
       </div>
     `;
+  }
+
+  private get stateText() {
+    const { name, battery } = this.sensor;
+    return battery === null ? name : `${name} ${Math.round(battery)} %`;
   }
 
   private readonly press = (event: PointerEvent) => {

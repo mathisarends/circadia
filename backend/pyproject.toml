@@ -1,19 +1,18 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "HTTP API that keeps the home a Circadia frontend shows"
+description = "API that keeps the home a Circadia frontend shows"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 license = "MIT"
 dependencies = [
+    "ambient-light-engine",
     "dishka>=1.10,<2",
     "fastapi>=0.165,<1",
-    "fastapi-canon[migrations,sqlite,sqlmodel]>=0.42,<0.43",
+    "fastapi-canon>=0.43,<0.44",
     "pydantic>=2.11.2,<3",
     "pydantic-settings>=2,<3",
-    "sqlalchemy[asyncio]>=2.0.38,<3",
-    "sqlmodel>=0.0.22,<0.1",
-    "uvicorn>=0.35,<1",
+    "uvicorn[standard]>=0.35,<1",
 ]
 
 [build-system]
@@ -23,8 +22,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/backend"]
 
-[tool.fastapi-canon.database]
-target = "backend.main:app"
+[tool.uv.sources]
+ambient-light-engine = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

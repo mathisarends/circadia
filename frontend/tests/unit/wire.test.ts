@@ -1,0 +1,112 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { HomeSchema } from "../../src/api/generated/src";
+import { changeBetween, planOf, savedHomeFrom } from "../../src/api/wire";
+import { freeId } from "../../src/core/collections";
+import { SAMPLE_HOME } from "../../src/demo/sample-home";
+import { Home } from "../../src/home/home";
+
+let home: Home;
+let fromBackend: HomeSchema;
+
+beforeEach(() => {
+  const plan = planOf(new Home(SAMPLE_HOME));
+  fromBackend = {
+    sun: { rise: 465, set: 960 },
+    phases: plan.phases,
+    rooms: Object.values(plan.rooms),
+    doors: plan.doors,
+    spare: [],
+    waitingRooms: [],
+  };
+  home = new Home(savedHomeFrom(fromBackend));
+});
+
+const roomNamed = (name: string) => home.rooms.find((room) => room.name === name)!;
+
+describe("sending changes", () => {
+  it("sends nothing for a home that was only received", () => {
+    const received = planOf(home);
+
+    home.adopt(savedHomeFrom(structuredClone(fromBackend)));
+
+    expect(changeBetween(received, planOf(home))).toBeNull();
+  });
+
+  it("sends only the rooms, phases and doors that differ", () => {
+    const before = planOf(home);
+    roomNamed("Flur").name = "Diele";
+    home.doors.pop();
+
+    const change = changeBetween(before, planOf(home))!;
+
+    expect(Object.keys(change).sort()).toEqual(["doors", "rooms"]);
+    expect(Object.keys(change.rooms!)).toEqual(["flur"]);
+    expect(change.doors).toHaveLength(2);
+  });
+
+  it("sends light only after it was applied", () => {
+    const before = planOf(home);
+    roomNamed("Flur").draft.tag.brightness = 12;
+    expect(changeBetween(before, planOf(home))).toBeNull();
+
+    home.applyDraft();
+
+    expect(changeBetween(before, planOf(home))!.rooms!.flur!.applied.tag.brightness).toBe(12);
+  });
+
+  it("names a room that left the plan", () => {
+    const before = planOf(home);
+    home.letWait(roomNamed("Schlafzimmer"));
+
+    expect(changeBetween(before, planOf(home))).toEqual({ rooms: { schlafzimmer: null } });
+  });
+});
+
+describe("a change from elsewhere", () => {
+  it("keeps light that is not applied yet", () => {
+    const flur = roomNamed("Flur");
+    flur.draft.tag.brightness = 12;
+    const rooms = fromBackend.rooms.map((room) => ({ ...room, holdSeconds: 77 }));
+
+    home.adopt(savedHomeFrom({ ...fromBackend, rooms }));
+
+    expect(home.rooms[1]).toBe(flur);
+    expect(flur.holdSeconds).toBe(77);
+    expect(flur.draft.tag.brightness).toBe(12);
+    expect(home.hasUnappliedChanges).toBe(true);
+  });
+
+  it("gives every room light for a new phase, even beside unapplied light", () => {
+    roomNamed("Flur").draft.tag.brightness = 12;
+    const noon = { id: "mittag", name: "Mittag", start: 720, fade: 30 };
+    const rooms = fromBackend.rooms.map((room) => ({
+      ...room,
+      applied: { ...room.applied, mittag: { brightness: 70, warmth: 10 } },
+    }));
+
+    home.adopt(savedHomeFrom({ ...fromBackend, rooms, phases: [...fromBackend.phases, noon] }));
+
+    for (const room of home.rooms) expect(room.draft.mittag).toEqual({ brightness: 70, warmth: 10 });
+    expect(home.phases).toHaveLength(5);
+  });
+
+  it("brings the devices of a room that waited into the tray", () => {
+    const bedroom = roomNamed("Schlafzimmer");
+    home.letWait(bedroom);
+    const [waiting] = home.waitingRooms;
+
+    home.bringBack(waiting);
+
+    expect(home.waitingRooms).toEqual([]);
+    expect(home.spare).toHaveLength(4);
+  });
+});
+
+describe("a readable id", () => {
+  it("comes from the name and stays free", () => {
+    expect(freeId("Spätabend", [])).toBe("spaetabend");
+    expect(freeId("Raum 2", [{ id: "raum-2" }])).toBe("raum-2-2");
+    expect(freeId("2. Büro", [])).toBe("buero");
+    expect(freeId("???", [])).toBe("neu");
+  });
+});

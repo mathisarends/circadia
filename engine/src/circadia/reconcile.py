@@ -362,7 +362,8 @@ class _Comparison:
         for name, room in self._home.rooms.items():
             for alias, lamp in room.lamps.items():
                 if lamp.hue not in self._lights:
-                    self._remove("Hue no longer has this lamp.", name, "lamps", alias)
+                    message = "Hue no longer has this lamp."
+                    self._propose(f"{name}.lamps.{alias}", message, self._without_lamp(name, alias))
             for alias, scene in room.hue_scenes.items():
                 if scene not in scenes:
                     self._remove("Hue no longer has this scene.", name, "hue_scenes", alias)
@@ -394,7 +395,7 @@ class _Comparison:
         changes: dict[tuple[str, ...], object] = {}
         owner = self._owner(light)
         if owner is not None:
-            changes["rooms", owner.room, "lamps", owner.alias] = None
+            changes.update(self._without_lamp(owner.room, owner.alias))
         label = target.found.name if target.found is not None else name
         alias = _unique(_slug_without_room(found.name, label, "lamp"), target.lamps)
         target.lamps.add(alias)
@@ -420,6 +421,13 @@ class _Comparison:
             candidate = f"{base} {suffix}"
         self._lamp_names.add(candidate)
         return candidate
+
+    def _without_lamp(self, room: str, alias: str) -> dict[tuple[str, ...], object]:
+        changes: dict[tuple[str, ...], object] = {("rooms", room, "lamps", alias): None}
+        for phase, light in self._home.rooms[room].light.items():
+            if alias in light.lamps:
+                changes["rooms", room, "light", phase, "lamps", alias] = None
+        return changes
 
     def _owner(self, light: UUID) -> _Owner | None:
         for name, room in self._home.rooms.items():

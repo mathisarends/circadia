@@ -15,7 +15,7 @@ uv sync --locked
 ## Where things live
 
 The [engine](engine/) contains the lighting rules and the Circadia CLI. The
-[backend](backend/README.md) keeps the home for a frontend and does not control lights yet.
+[backend](backend/README.md) edits the home for the frontend and simulates its lamps for now.
 Run these commands from the repository root to try it without hardware.
 
 ```sh
@@ -73,7 +73,7 @@ uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable 
 uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
 uv run --locked pytest backend/tests --cov=backend/src/backend --cov-report=term-missing
 uv run --locked fastapi-canon check composition --app backend.main:app --fail-on warning
-uv run --locked fastapi-canon contracts export --app backend.main:app --output-dir schema --check
+uv run --locked fastapi-canon generate --check --diff
 uv build --all-packages
 ```
 

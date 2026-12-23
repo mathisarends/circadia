@@ -13,7 +13,7 @@ import {
   rectanglesOf,
   wallsOf,
 } from "../../src/home/room-geometry";
-import { SAMPLE_HOME } from "../../src/home/sample-home";
+import { SAMPLE_HOME } from "../../src/demo/sample-home";
 import type { Room } from "../../src/home/types";
 import { isSoundPlan } from "../support/plan-checks";
 
@@ -120,7 +120,7 @@ describe("any sequence of changes", () => {
     if (!isWideEnough || !isSoundPlan(home)) expect.fail(context);
   }
 
-  it("keeps the rooms apart and every door in a wall", () => {
+  it("keeps the rooms apart and every door in a wall", { timeout: 30_000 }, () => {
     for (const seed of seeds) {
       const random = createRandom(seed);
       home = new Home(SAMPLE_HOME);

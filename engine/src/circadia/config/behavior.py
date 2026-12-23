@@ -34,6 +34,14 @@ class Light(Model):
         return self
 
 
+class PhaseLight(Light):
+    """The light of a room during a phase, with the lamps that differ from it."""
+
+    lamps: dict[Name, Light] = Field(
+        default_factory=dict, description="Lamps of this room with a light of their own."
+    )
+
+
 class Fades(Model):
     enter: Duration = 0
     phase_change: Duration = 0

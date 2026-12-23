@@ -52,7 +52,7 @@ test("a new room is named, furnished, renamed, removed and brought back", async 
 
   await home.enter(kitchen.id);
   await home.press(home.tray.locator(".pill").first());
-  expect(await home.roomIdOf("n1")).toBe(kitchen.id);
+  expect(await home.roomIdOf("n2")).toBe(kitchen.id);
   await home.press(home.page.getByRole("heading"));
   await home.type("Wohnküche");
   expect((await home.roomNames())[3]).toBe("Wohnküche");
@@ -62,12 +62,12 @@ test("a new room is named, furnished, renamed, removed and brought back", async 
   await home.dragTo(await home.floor(x + width * 0.25, z + depth * 0.3), home.tray);
   const removed = await home.state();
   expect([removed.rooms.length, removed.doors.length]).toEqual([3, 3]);
-  expect(removed.spare.map(({ id }) => id)).toContain("n1");
+  expect(removed.spare.map(({ id }) => id)).toContain("n2");
   await home.undo();
   await home.load();
   const restored = await home.state();
   expect([restored.rooms.length, restored.doors.length]).toEqual([4, 4]);
-  expect(restored.rooms[3]).toMatchObject({ name: "Wohnküche", lamps: [{ id: "n1" }] });
+  expect(restored.rooms[3]).toMatchObject({ name: "Wohnküche", sensors: [{ id: "n2" }] });
 });
 
 test("dragging beside the home only turns the view", async ({ home }) => {

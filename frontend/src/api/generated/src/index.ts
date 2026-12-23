@@ -1,0 +1,25 @@
+export { createClient, type Client } from "./client.js";
+export type { ClientOptions, RpcConnectOptions } from "./context.js";
+export type {
+  ClientAuth,
+  AuthContext,
+  AuthCredentials,
+} from "./runtime/auth.js";
+export type * from "./models.js";
+export { HttpError, type HttpOptions } from "./runtime/http.js";
+export {
+  ProblemError,
+  ProtocolError,
+  TransportError,
+  problemFrom,
+  type Problem,
+} from "./runtime/problem.js";
+export { RpcClientError } from "./runtime/rpc/index.js";
+export const problemCodes = {
+  deviceNotFound: "device_not_found",
+  forbiddenOrigin: "forbidden_origin",
+  homeRejected: "home_rejected",
+  internalServerError: "internal_server_error",
+  previewNotHeld: "preview_not_held",
+  requestValidationError: "request_validation_error",
+} as const;

@@ -69,7 +69,7 @@ export class Simulation {
   }
 
   breakDoorSensor() {
-    if (this.doorSensorState === "ok") this.doorSensorState = "dead";
+    if (this.studio.link.isDemo && this.doorSensorState === "ok") this.doorSensorState = "dead";
     this.studio.changed();
   }
 
@@ -79,9 +79,9 @@ export class Simulation {
   }
 
   skipHoldTime() {
-    const { hall } = this.studio.home;
-    this.studio.player.returnToNow();
-    hall.lastMotionAt = performance.now() - hall.holdSeconds * 1000;
+    const { home, player, link } = this.studio;
+    player.returnToNow();
+    link.leaveRoom(home.hall);
   }
 
   pulse({ x, y, z, nx, nz }: Sensor) {
@@ -95,7 +95,6 @@ export class Simulation {
     this.advancedAt = now;
     this.movePeople(seconds);
     this.advanceVisit(now);
-    this.switchOffEmptyRooms(now);
     this.pulses = this.pulses.filter(({ startsAt }) => now - startsAt < PULSE_LASTS_MS);
   }
 
@@ -155,8 +154,7 @@ export class Simulation {
   private noticeVisitor(arrival: Arrival, sensor: Sensor, now: number) {
     arrival.isSeen = true;
     arrival.visit.secondsLate = Math.round(Math.max(0, now - arrival.startedAt - EXPECTED_DELAY_MS) / 1000);
-    Object.assign(this.studio.home.hall, { isLit: true, lastMotionAt: now });
-    this.pulse(sensor);
+    this.studio.link.reportMotion(sensor);
     this.studio.changed();
     if (sensor.atDoor && this.doorSensorState === "waiting") this.showRepair(sensor);
   }
@@ -168,14 +166,5 @@ export class Simulation {
       if (this.doorSensorState === "fixed") this.doorSensorState = "ok";
       this.studio.changed();
     }, REPAIR_IS_SHOWN_MS);
-  }
-
-  private switchOffEmptyRooms(now: number) {
-    const { home } = this.studio;
-    for (const room of home.rooms)
-      if (room.isLit && room !== home.occupiedRoom && now - room.lastMotionAt >= room.holdSeconds * 1000) {
-        room.isLit = false;
-        this.studio.changed();
-      }
   }
 }

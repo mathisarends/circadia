@@ -1,21 +1,34 @@
-from collections.abc import Mapping
-from typing import Any, Literal
+from collections.abc import Collection, Mapping
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import Field
 
-from circadia.config.behavior import Behavior, Light, Rule
+from circadia.config.behavior import Behavior, Light, PhaseLight, Rule
 from circadia.config.types import (
     Address,
+    Duration,
     HueId,
     Label,
     Lux,
     Model,
     Name,
     PhaseStart,
+    Shorthand,
     Wait,
     ZigbeeId,
 )
+
+
+class Phase(Model):
+    """A part of the day that every room shares."""
+
+    at: PhaseStart = Field(description="A local time, sunrise or sunset.")
+    name: str | None = Field(default=None, min_length=1, description="The name people read.")
+    fade: Duration | None = Field(
+        default=None,
+        description="How long the light takes to change. Overrides phase_change of the rooms.",
+    )
 
 
 class Location(Model):
@@ -93,6 +106,10 @@ class HomeRoom(Behavior, Equipment):
             default=None, description="A room timeout between defaults and explicit room settings."
         )
     )
+    light: dict[Name, PhaseLight] = Field(
+        default_factory=dict,
+        description="The light of each phase. Takes the place of its entry in the schedule.",
+    )
     rules: tuple[Rule, ...] = Field(
         default=(), description="For each lamp the topmost matching rule wins."
     )
@@ -103,6 +120,10 @@ class HomeRoom(Behavior, Equipment):
             "rule they stay as they are."
         ),
     )
+
+    def with_scheduled_light(self, phases: Collection[str]) -> Self:
+        scheduled = {phase: _light_scene(phase) for phase in self.light if phase in phases}
+        return self.model_copy(update={"schedule": {**self.schedule, **scheduled}})
 
 
 class Ignored(Model):
@@ -141,7 +162,10 @@ class Ids(Model):
 class Home(Model):
     timezone: str = Field(description="IANA name, for example Europe/Berlin.")
     location: Location | None = Field(default=None, description="For sunrise and sunset.")
-    phases: dict[Name, PhaseStart] = Field(default_factory=dict)
+    phases: dict[Name, Annotated[Phase, Shorthand("at")]] = Field(
+        default_factory=dict,
+        description="When each part of the day begins, as evening: sunset or with a fade.",
+    )
     scenes: dict[Name, Light] = Field(
         default_factory=dict, description="One light for every lamp of a room."
     )
@@ -151,3 +175,11 @@ class Home(Model):
         default_factory=dict, description="Devices that circadia sync no longer proposes."
     )
     ids: Ids = Field(default_factory=Ids, description="The ID of each name in this file.")
+
+
+def light_scenes(room: HomeRoom) -> dict[str, PhaseLight]:
+    return {_light_scene(phase): light for phase, light in room.light.items()}
+
+
+def _light_scene(phase: str) -> str:
+    return f"light.{phase}"

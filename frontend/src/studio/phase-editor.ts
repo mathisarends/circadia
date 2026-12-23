@@ -1,5 +1,5 @@
-import { DAY_MINUTES, minutesIntoStrip, SUN, timeInStrip, type SunEvent } from "../core/clock";
-import { newId } from "../core/collections";
+import { DAY_MINUTES, minutesIntoStrip, sun, timeInStrip, type SunEvent } from "../core/clock";
+import { freeId } from "../core/collections";
 import { clamp } from "../core/numbers";
 import type { Phase } from "../home/types";
 import { phaseIndexAt, phaseLength } from "../light/course";
@@ -23,11 +23,14 @@ const PHASE_NAMES: [from: number, name: string][] = [
 ];
 
 const roundToFive = (minutes: number) => Math.round(minutes / 5) * 5;
-const sunEvents = Object.keys(SUN) as SunEvent[];
+const SUN_EVENTS: SunEvent[] = ["rise", "set"];
+
+const sunEventAt = (start: number) =>
+  sun.isKnown ? SUN_EVENTS.find((event) => sun[event] === start) : undefined;
 
 const snapToSun = (minutes: number) =>
-  sunEvents
-    .map((event) => minutesIntoStrip(SUN[event]))
+  (sun.isKnown ? SUN_EVENTS : [])
+    .map((event) => minutesIntoStrip(sun[event]))
     .find((sunMinutes) => Math.abs(minutes - sunMinutes) <= SUN_SNAP) ?? minutes;
 
 export class PhaseEditor {
@@ -74,7 +77,8 @@ export class PhaseEditor {
     if (start === null) return;
     this.studio.addUndoStep(home.remember());
     const divided = home.phases[phaseIndexAt(home.phases, start)];
-    const phase: Phase = { id: newId("phase"), name: this.freeName(start), start, fade: 30 };
+    const name = this.freeName(start);
+    const phase: Phase = { id: freeId(name, home.phases), name, start, fade: 30 };
     home.phases = [...home.phases, phase].sort(
       (a, b) => minutesIntoStrip(a.start) - minutesIntoStrip(b.start),
     );
@@ -119,8 +123,8 @@ export class PhaseEditor {
     }
 
     const start = timeInStrip(clamp(minutes, 15, DAY_MINUTES - SHORTEST_PHASE));
-    const sun = sunEvents.find((event) => SUN[event] === start);
-    const moved: Phase = { ...phase, start, ...(sun && { sun }) };
+    const event = sunEventAt(start);
+    const moved: Phase = { ...phase, start, ...(event && { sun: event }) };
     home.phases = originalPhases
       .filter(({ id }) => id !== pushedAway?.id)
       .map((other) => (other.id === moved.id ? moved : { ...other }));
