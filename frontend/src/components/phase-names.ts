@@ -9,8 +9,8 @@ import { clamp } from "../core/numbers";
 import { spreadOut } from "../day/strip-layout";
 import type { StripScale } from "../day/strip-scale";
 import type { Phase } from "../home/types";
-import "./circadia-editable-name";
-import type { EditableName } from "./circadia-editable-name";
+import "./editable-name";
+import type { EditableName } from "./editable-name";
 import { baseStyles } from "./shared-styles";
 import { StudioElement } from "./studio-element";
 

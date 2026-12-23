@@ -9,14 +9,14 @@ import { Shortcuts } from "../gestures/shortcuts";
 import { WheelZoom } from "../gestures/wheel-zoom";
 import { CameraRig } from "../scene/camera-rig";
 import { Studio } from "../studio/studio";
-import "./circadia-day";
-import type { Day } from "./circadia-day";
-import "./circadia-header";
-import type { Header } from "./circadia-header";
-import "./circadia-marks";
-import "./circadia-scene";
-import type { SceneElement } from "./circadia-scene";
-import "./circadia-tray";
+import "./day";
+import type { Day } from "./day";
+import "./header";
+import type { Header } from "./header";
+import "./marks";
+import "./scene";
+import type { SceneElement } from "./scene";
+import "./tray";
 import { rigContext, studioContext } from "./context";
 
 const NIGHT_INNER: Rgb = [32, 37, 58];
@@ -24,7 +24,7 @@ const NIGHT_OUTER: Rgb = [11, 13, 21];
 const LONGEST_FRAME_SECONDS = 0.05;
 
 @customElement("circadia-app")
-export class CircadiaApp extends LitElement {
+export class App extends LitElement {
   static override styles = css`
     :host {
       --text: #fbf7ee;
@@ -138,6 +138,6 @@ export class CircadiaApp extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    "circadia-app": CircadiaApp;
+    "circadia-app": App;
   }
 }

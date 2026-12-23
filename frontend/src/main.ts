@@ -1,1 +1,1 @@
-import "./components/circadia-app";
+import "./components/app";

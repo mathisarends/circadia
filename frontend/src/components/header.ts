@@ -1,7 +1,7 @@
 import { css, html, nothing } from "lit";
 import { customElement, query } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
-import "./circadia-editable-name";
+import "./editable-name";
 import { ICONS } from "./icons";
 import { baseStyles, binStyles, buttonStyles } from "./shared-styles";
 import { StudioElement } from "./studio-element";

@@ -1,5 +1,5 @@
 import { test as base, expect, type JSHandle, type Locator, type Page } from "@playwright/test";
-import type { CircadiaApp } from "../../src/components/circadia-app";
+import type { App } from "../../src/components/app";
 import type { Device, Point } from "../../src/home/types";
 
 type ScreenPoint = [x: number, y: number];
@@ -8,7 +8,7 @@ const DRAG_STEPS = 16;
 const FRAME_MS = 16;
 
 export class HomePage {
-  app!: JSHandle<CircadiaApp>;
+  app!: JSHandle<App>;
   readonly tray: Locator;
 
   constructor(

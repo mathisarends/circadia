@@ -4,10 +4,10 @@ import { repeat } from "lit/directives/repeat.js";
 import { sortedById } from "../core/collections";
 import type { Room } from "../home/types";
 import { labelBoxesAtHome, labelBoxInMiddle, type Box, type Size } from "../scene/label-layout";
-import "./circadia-door-mark";
-import "./circadia-lamp-mark";
-import "./circadia-room-label";
-import "./circadia-sensor-mark";
+import "./door-mark";
+import "./lamp-mark";
+import "./room-label";
+import "./sensor-mark";
 import { StudioElement } from "./studio-element";
 
 const UNMEASURED: Size = { width: 0, height: 0 };

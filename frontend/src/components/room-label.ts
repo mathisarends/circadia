@@ -9,7 +9,7 @@ import { RoomDrag } from "../gestures/room-drag";
 import { areaOf } from "../home/outline";
 import type { Room } from "../home/types";
 import { hasRoomForBin, type Box, type Size } from "../scene/label-layout";
-import "./circadia-editable-name";
+import "./editable-name";
 import { ICONS } from "./icons";
 import { MarkElement, markStyles } from "./mark-element";
 import { baseStyles, binStyles } from "./shared-styles";
