@@ -3,22 +3,18 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
-from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from circadia.adapters.clock import SystemClock
 from circadia.adapters.diagnostics import Discovery, inventory, read_room
-from circadia.adapters.hue import HueLights, connect_hue
+from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
-from circadia.adapters.recording import recording
 from circadia.adapters.room_api import RoomReport
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
-from circadia.adapters.zigbee_history import RecordingTransport
-from circadia.application import Engine, RoomInbox, correlated, correlation_id
+from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueSettings, MqttSettings, parse, read_text
-from circadia.domain import Event
 from circadia.wiring import assemble
 
 _CONFIG_POLL_SECONDS = 1
@@ -78,40 +74,24 @@ async def serve(
 ) -> None:
     clock = SystemClock(ZoneInfo(config.timezone))
     async with (
-        recording(config, clock) as history,
-        nullcontext(DryRunLights()) if simulate_lights else connect_hue(config, clock) as lights,
-    ):
-        if isinstance(lights, HueLights):
-            lights.history = history
-        log = JsonLog(clock, history)
-        gateway = MqttGateway(config, clock, log, history=history)
+        nullcontext(DryRunLights()) if simulate_lights else connect_hue(config, clock)
+    ) as lights:
+        log = JsonLog(clock)
+        gateway = MqttGateway(config, clock, log)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
-            inbox = RoomInbox(engine, trace=history is not None)
-
-            def deliver(room: str, event: Event) -> None:
-                if history is None:
-                    inbox.put(room, event)
-                    return
-                with correlated(correlation_id.get() or uuid4().hex):
-                    history.observe(room, event)
-                    inbox.put(room, event)
-
-            zigbee = ZigbeeLink(config, deliver, log)
+            inbox = RoomInbox(engine)
+            zigbee = ZigbeeLink(config, inbox.put, log)
             transport = mqtt_transport(settings)
-            if history is not None:
-                transport = RecordingTransport(transport, history)
 
             async def adopt(active: Config, candidate: Config) -> None:
                 engine.update_policies(
                     candidate.policies(), changed_scenes=_changed_scenes(active, candidate)
                 )
                 inbox.follow_rooms()
-                if history is not None:
-                    history.rebind(candidate)
                 lights.rebind(candidate)
                 zigbee.rebind(candidate)
                 await gateway.rebind(candidate)
@@ -119,7 +99,7 @@ async def serve(
             background = [
                 inbox.run(),
                 zigbee.run(transport, inbox.tick),
-                lights.follow(deliver),
+                lights.follow(inbox.put),
             ]
             if path is not None:
                 background.append(_follow_file(path, config, adopt, log))
@@ -155,8 +135,6 @@ async def _follow_file(
             candidate = parse(text, path.name)
             if candidate.timezone != active.timezone:
                 raise ValueError("Restart to change the timezone")
-            if candidate.home.history != active.home.history:
-                raise ValueError("Restart to change history settings")
         except (OSError, ValueError) as exc:
             if isinstance(exc, OSError):
                 last_text = None

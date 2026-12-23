@@ -7,7 +7,6 @@ from pathlib import Path
 
 class Command(StrEnum):
     SCHEMA = "schema"
-    HISTORY = "history"
     CHECK = "check"
     DISCOVER = "discover"
     INIT = "init"
@@ -22,15 +21,6 @@ class Command(StrEnum):
     SIMULATE = "simulate"
     REPLAY = "replay"
     RUN = "run"
-
-
-class HistoryAction(StrEnum):
-    EXPORT = "export"
-    EVENTS = "events"
-    REPORT = "report"
-    SNAPSHOT = "snapshot"
-    EXPLAIN = "explain"
-    FORGET = "forget"
 
 
 _ACTIONS = {
@@ -55,9 +45,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(Command.SCHEMA, help="print the JSON Schema of the YAML file")
-    _history_options(
-        commands.add_parser(Command.HISTORY, help="query or erase the local event history")
-    )
     check = commands.add_parser(Command.CHECK, help="find mistakes in the YAML file")
     listing = commands.add_parser(
         Command.DISCOVER, help="list Zigbee sensors and optional Hue resources"
@@ -105,34 +92,6 @@ def _device_options(parser: argparse.ArgumentParser, action: Command) -> None:
         parser.add_argument("--dry-run", action="store_true", help="validate without saving")
         if action != Command.IGNORE:
             parser.add_argument("room", help="room key in the YAML file")
-
-
-def _history_options(parser: argparse.ArgumentParser) -> None:
-    actions = parser.add_subparsers(dest="action", required=True)
-    export = actions.add_parser(HistoryAction.EXPORT, help="write replay JSONL to stdout")
-    events = actions.add_parser(HistoryAction.EVENTS, help="list recorded events as JSONL")
-    report = actions.add_parser(
-        HistoryAction.REPORT, help="count automatic shutoffs and corrections by ISO week"
-    )
-    report.add_argument("--within", type=int, default=20, metavar="SECONDS")
-    snapshot = actions.add_parser(HistoryAction.SNAPSHOT, help="last known room and device states")
-    snapshot.add_argument("--at", type=datetime.fromisoformat, required=True)
-    related = actions.add_parser(
-        HistoryAction.EXPLAIN, help="list related events for a durable event ID"
-    )
-    related.add_argument("event_id", type=int)
-    forget = actions.add_parser(
-        HistoryAction.FORGET, help="delete recorded events, optionally for one room"
-    )
-    for action in (export, events, report):
-        action.add_argument(
-            "--from", dest="start", type=datetime.fromisoformat, required=action is export
-        )
-        action.add_argument(
-            "--to", dest="end", type=datetime.fromisoformat, required=action is export
-        )
-    for action in (export, events, report, snapshot, forget):
-        action.add_argument("--room", help="configured room ID, including rooms since removed")
 
 
 def _setup_options(parser: argparse.ArgumentParser) -> None:

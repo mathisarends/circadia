@@ -24,7 +24,6 @@ from circadia.adapters.hue import HueLights
 from circadia.application import Clock
 from circadia.calibration import calibrate
 from circadia.config import Config, HueScene, load
-from circadia.history import History
 from circadia.onboarding import draft
 from circadia.runtime import Explanation, discover, explain, serve
 
@@ -152,8 +151,8 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.broker
-def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
-    broker: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
+    broker: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     for key, value in {
         "HOST": "127.0.0.1",
@@ -162,7 +161,7 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
         "PASSWORD": "test",
     }.items():
         monkeypatch.setenv("MQTT_" + key, value)
-    home = example("circadia", {"history": {"path": (tmp_path / "events.db").as_posix()}})
+    home = load(Path("config/circadia.yml"))
     bridge = FakeBridge()
     lamp = str(home.lights_for("hallway")[0])
 
@@ -214,23 +213,12 @@ def test_history_links_a_request_to_its_hue_echo_and_keeps_repeated_motion(
 
     with _runner_with_socket_callbacks() as runner:
         runner.run(asyncio.wait_for(probe(), 15))
-    history = History(home)
-    events = list(history.events(room="hallway"))
-    readings = [row for row in events if row["kind"] == "zigbee"]
-    assert [row["payload"]["retained"] for row in readings] == [True, False, False]
-    assert readings[1]["payload"]["sensor"] == "door"
-    intent = next(row for row in events if row["kind"] == "intent")
-    assert intent["correlation_id"] == "screen-42"
-    related = history.explain(intent["id"])
-    assert [event["kind"] for event in related] == ["intent", "command", "state", "hue"]
-    assert related[-1]["payload"]["echo"] is True
-    assert related[1]["payload"]["reason"] == "manual_off"
-    assert [row["payload"]["light"] for row in events if row["kind"] == "manual"] == ["ceiling"]
-    assert history.statistics()[0]["manual_corrections"] == 1
-    after_the_visit = datetime(2100, 1, 1, tzinfo=UTC)
-    snapshot = history.snapshot(after_the_visit)["rooms"]["hallway"]
-    assert snapshot["lamps"]["ceiling"]["on"] is True
-    assert snapshot["sensors"]["door"]["active"] is True
+    log = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    states = [record for record in log if record["kind"] == "state"]
+    manual = [state for state in states if state["event_type"] == "ManualLightChangeEvent"]
+    assert [state["event"]["light"] for state in manual] == [lamp]
+    commands = [record["reason"] for record in log if record["kind"] == "command"]
+    assert commands[-1] == "manual_off"
 
 
 @pytest.mark.broker

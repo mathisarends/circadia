@@ -1,11 +1,8 @@
 import asyncio
-from collections.abc import Generator, KeysView, Mapping, Set
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import KeysView, Mapping, Set
 from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
-from uuid import uuid4
 
 from circadia.domain import (
     OFF,
@@ -31,20 +28,8 @@ from circadia.domain import (
 )
 
 type Delivery = tuple[str, Event]
-type _Pending = tuple[Event, str | None]
-
-correlation_id = ContextVar[str | None]("correlation_id", default=None)
 
 _LIGHT_RETRY_DELAY_SECONDS = 5
-
-
-@contextmanager
-def correlated(identifier: str | None) -> Generator[None]:
-    token = correlation_id.set(identifier)
-    try:
-        yield
-    finally:
-        correlation_id.reset(token)
 
 
 class Clock(Protocol):
@@ -280,10 +265,9 @@ def _adopt(policy: Policy, previous: Policy, state: State) -> State:
 
 
 class RoomInbox:
-    def __init__(self, engine: Engine, *, trace: bool = False) -> None:
+    def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._trace = trace
-        self._queues: dict[str, asyncio.Queue[_Pending]] = {
+        self._queues: dict[str, asyncio.Queue[Event]] = {
             room: asyncio.Queue() for room in engine.rooms
         }
         self._busy: set[str] = set()
@@ -295,12 +279,12 @@ class RoomInbox:
 
     def put(self, room: str, event: Event) -> None:
         if room in self._queues:
-            self._queues[room].put_nowait((event, correlation_id.get()))
+            self._queues[room].put_nowait(event)
 
     def follow_rooms(self) -> None:
         for room in self._queues.keys() - self._engine.rooms:
             retired = self._queues.pop(room)
-            retired.put_nowait((TickEvent(), None))
+            retired.put_nowait(TickEvent())
         for room in self._engine.rooms - self._queues.keys():
             self._queues[room] = asyncio.Queue()
             if self._workers is not None:
@@ -310,7 +294,7 @@ class RoomInbox:
         for room, queue in self._queues.items():
             idle = queue.empty() and room not in self._busy
             if idle:
-                queue.put_nowait((TickEvent(), None))
+                queue.put_nowait(TickEvent())
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as workers:
@@ -318,17 +302,14 @@ class RoomInbox:
             for room, queue in self._queues.items():
                 workers.create_task(self._work(room, queue))
 
-    async def _work(self, room: str, queue: asyncio.Queue[_Pending]) -> None:
+    async def _work(self, room: str, queue: asyncio.Queue[Event]) -> None:
         while True:
-            event, identifier = await queue.get()
+            event = await queue.get()
             retired = self._queues.get(room) is not queue
             if retired:
                 return
             self._busy.add(room)
             try:
-                if self._trace and identifier is None:
-                    identifier = uuid4().hex
-                with correlated(identifier):
-                    await self._engine.handle(room, event)
+                await self._engine.handle(room, event)
             finally:
                 self._busy.discard(room)
