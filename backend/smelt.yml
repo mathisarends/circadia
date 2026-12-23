@@ -1,0 +1,59 @@
+project:
+  exclude:
+    migrations/**: Alembic revisions are immutable history and run outside the app.
+
+architecture:
+  default_third_party: deny
+  features:
+    root: backend.features
+  shared: [backend.env]
+  composition_root: [backend.main, backend.app]
+  wiring:
+    - backend.features.*.feature
+    - backend.features.*.infrastructure.di
+    - backend.platform.*.di
+  packages:
+    - match: backend.features.*
+      required: [application, domain, infrastructure, presentation]
+    - match: [backend.features.*.application, backend.features.*.domain]
+      min_imports_to_bundle: 2
+      min_importers_to_export: 2
+      test_access: mirrored
+  layers:
+    domain:
+      feature_path: domain
+      may_depend_on: []
+    application:
+      feature_path: application
+      may_depend_on: [domain]
+    infrastructure:
+      feature_path: infrastructure
+      modules: [backend.platform]
+      may_depend_on: [application, domain]
+      third_party: {allow: [dishka, fastapi_canon, pydantic, pydantic_settings, sqlalchemy, sqlmodel]}
+    presentation:
+      feature_path: presentation
+      modules: [backend.presentation]
+      may_depend_on: [application, domain]
+      third_party: {allow: [fastapi, fastapi_canon, pydantic]}
+  cross_feature:
+    default: deny
+
+overrides:
+  - match: backend.features.*.presentation
+    style:
+      bases:
+        pydantic.BaseModel: backend.presentation.schema.Schema
+    rules:
+      modeling/prefer-project-base-class: error
+
+rules:
+  api/excess-package-import-paths: error
+  api/missing-facade-export: error
+  architecture/composition-root-leak: error
+  architecture/cross-feature-import: error
+
+ignore:
+  - rule: pydantic/forbidden-settings-default
+    paths: [src/backend/env.py, src/backend/platform/database/settings.py]
+    reason: Local development, tests and the contract export run without any configuration.

@@ -1,0 +1,2 @@
+class ServiceNotReadyError(Exception):
+    pass

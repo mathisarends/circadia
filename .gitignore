@@ -15,3 +15,4 @@ node_modules/
 *.egg-info/
 local/
 .agents/skills/smelt/
+*.db
