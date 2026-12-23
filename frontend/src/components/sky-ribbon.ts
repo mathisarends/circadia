@@ -3,7 +3,7 @@ import { customElement, property, query } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
 import { live } from "lit/directives/live.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { clockText, minutesIntoStrip, SUN, timeInStrip } from "../core/clock";
+import { clockText, minutesIntoStrip, sun, timeInStrip } from "../core/clock";
 import { translate } from "../core/dom";
 import { paintSky } from "../day/sky-painter";
 import type { StripScale } from "../day/strip-scale";
@@ -81,7 +81,7 @@ export class SkyRibbon extends StudioElement {
 
   override render() {
     const { shownTime, player } = this.studio;
-    const isDay = shownTime > SUN.rise && shownTime < SUN.set;
+    const isDay = shownTime > sun.rise && shownTime < sun.set;
     return html`
       <canvas aria-hidden="true"></canvas>
       <input

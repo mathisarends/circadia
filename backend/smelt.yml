@@ -1,7 +1,3 @@
-project:
-  exclude:
-    migrations/**: Alembic revisions are immutable history and run outside the app.
-
 architecture:
   default_third_party: deny
   features:
@@ -11,7 +7,6 @@ architecture:
   wiring:
     - backend.features.*.feature
     - backend.features.*.infrastructure.di
-    - backend.platform.*.di
   packages:
     - match: backend.features.*
       required: [application, domain, infrastructure, presentation]
@@ -28,14 +23,13 @@ architecture:
       may_depend_on: [domain]
     infrastructure:
       feature_path: infrastructure
-      modules: [backend.platform]
       may_depend_on: [application, domain]
-      third_party: {allow: [dishka, fastapi_canon, pydantic, pydantic_settings, sqlalchemy, sqlmodel]}
+      third_party: {allow: [dishka, fastapi_canon, pydantic]}
     presentation:
       feature_path: presentation
       modules: [backend.presentation]
       may_depend_on: [application, domain]
-      third_party: {allow: [fastapi, fastapi_canon, pydantic]}
+      third_party: {allow: [fastapi, fastapi_canon, pydantic, starlette]}
   cross_feature:
     default: deny
 
@@ -52,8 +46,12 @@ rules:
   api/missing-facade-export: error
   architecture/composition-root-leak: error
   architecture/cross-feature-import: error
+  dishka/redundant-provider: {severity: "off", reason: Settings are read in a factory because Dishka cannot autowire them.}
 
 ignore:
   - rule: pydantic/forbidden-settings-default
-    paths: [src/backend/env.py, src/backend/platform/database/settings.py]
+    paths: [src/backend/env.py]
     reason: Local development, tests and the contract export run without any configuration.
+  - rule: pydantic/mutable-field-in-frozen-model
+    paths: [src/backend/features/home/infrastructure/floorplan.py]
+    reason: The dicts mirror the YAML file. Every change builds a new plan and edits the file.

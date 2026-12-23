@@ -16,7 +16,7 @@ dev = [
     "amqtt>=0.12.2,<0.13",
     "smelt-cli==0.33.0",
     "house-policy",
-    "fastapi-canon[codegen]>=0.42,<0.43",
+    "fastapi-canon[codegen]>=0.43,<0.44",
     "httpx2>=2.17,<3",
 ]
 
@@ -46,7 +46,9 @@ py-version = "3.13"
 max-line-length = 100
 max-module-lines = 1100
 [tool.pylint.messages_control]
-disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods"]
+disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods", "wrong-import-order"]
+[tool.pylint.typecheck]
+ignored-classes = ["FieldInfo"] # Pylint takes a Pydantic field for its default.
 
 [tool.pylint.design]
 max-attributes = 13

@@ -10,7 +10,7 @@ from uuid import UUID
 import pytest
 
 from circadia.cli import main
-from circadia.config import Home, load, parse
+from circadia.config import Home, load, parse, read_document
 from circadia.onboarding import draft
 from circadia.reconcile import Comparison, Inventory, reconcile
 
@@ -66,6 +66,20 @@ def test_a_lamp_moves_with_its_hue_room() -> None:
     assert proposal.changes == {
         ("rooms", "wohnzimmer", "lamps", "stehlampe"): None,
         ("rooms", "flur", "lamps", "stehlampe"): {"hue": "Stehlampe"},
+    }
+
+
+def test_a_removed_lamp_takes_its_own_light_with_it() -> None:
+    reading = {"stehlampe": {"brightness": 5, "warmth": 90}}
+    light = {"evening": {"brightness": 40, "warmth": 60, "lamps": reading}}
+    drafted = read_document("home", draft(inventory(), "Europe/Berlin", []).text)
+    lit = drafted.with_value(("rooms", "wohnzimmer", "light"), light)
+    data = inventory()
+    data["lights"] = [light for light in data["lights"] if light["id"] != FLOOR_LAMP]
+    comparison = reconcile(parse(lit.text).home, Inventory.model_validate(data))
+    assert found(comparison)["wohnzimmer.lamps.stehlampe"] == {
+        ("rooms", "wohnzimmer", "lamps", "stehlampe"): None,
+        ("rooms", "wohnzimmer", "light", "evening", "lamps", "stehlampe"): None,
     }
 
 

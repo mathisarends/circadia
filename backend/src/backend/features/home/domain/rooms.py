@@ -4,7 +4,9 @@ from enum import StrEnum
 from typing import NamedTuple
 
 from .devices import Device, Lamp, Sensor
-from .light import RoomLight
+from .light import PhaseId, RoomLight
+
+type RoomId = str
 
 
 class Point(NamedTuple):
@@ -43,15 +45,23 @@ class Floor:
 
 
 @dataclass(frozen=True, slots=True)
+class WaitingRoom:
+    id: RoomId
+    name: str
+    hold_seconds: float
+    applied: Mapping[PhaseId, RoomLight]
+
+
+@dataclass(frozen=True, slots=True)
 class Room(Floor):
-    id: str
+    id: RoomId
     name: str
     type: RoomType
     view_angle: ViewAngle
     hold_seconds: float
     lamps: tuple[Lamp, ...]
     sensors: tuple[Sensor, ...]
-    applied: Mapping[str, RoomLight]
+    applied: Mapping[PhaseId, RoomLight]
     wants_door: bool
 
     @property

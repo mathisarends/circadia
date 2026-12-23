@@ -1,53 +1,76 @@
 # Backend
 
-The HTTP API that keeps the home a Circadia frontend shows: rooms, doors, lamps, sensors and the
-light at each time of day. It does not talk to the engine or to real lamps yet. The structure
-follows feature slices on [fastapi-canon](https://github.com/mathisarends/fastapi-canon).
+The API behind the [frontend](../frontend/README.md). It reads and edits the YAML files of a home
+and reports live what happens in it. Lamps, sensors and people are simulated for now, so nothing
+real is switched. The structure follows feature slices on
+[fastapi-canon](https://github.com/mathisarends/fastapi-canon).
 
 ## Run it
 
-Run every command from the repository root. The first one creates or updates the SQLite file.
+Run this from the repository root.
 
 ```sh
-uv run --locked fastapi-canon db --config backend/pyproject.toml upgrade head
 uv run --locked uvicorn backend.main:app
 ```
 
-| Route | Purpose |
-| --- | --- |
-| `GET /api/v1/home` | The saved home, or `404 home_not_found` before the first save |
-| `PUT /api/v1/home` | Replaces the whole home |
-| `GET /health`, `GET /readiness` | Whether the process runs and reaches its database |
-
-The API has no login. Keep it on `127.0.0.1` or in a network you trust.
+The first start copies a [sample home](src/backend/features/home/infrastructure/sample) to
+`local/simulated-home`, which Git ignores. Delete that folder to start over.
 
 | Variable | Default |
 | --- | --- |
-| `BACKEND_DB_URI` | `sqlite+aiosqlite:///backend.db`, relative to the current folder |
-| `BACKEND_FRONTEND_BASE_URL` | `http://127.0.0.1:5173`, the only origin a browser may call from |
+| `BACKEND_HOME_DIRECTORY` | `local/simulated-home`, relative to the current folder |
+| `BACKEND_FRONTEND_BASE_URL` | `http://localhost:5173`, the only origin a browser may connect from |
 | `BACKEND_LOG_LEVEL` | `INFO` |
+
+The API has no login. Keep it on `127.0.0.1` or in a network you trust.
+
+## The files of a home
+
+There is no database. You, an agent and the app can all edit these files, and an open app shows an
+edit within a second. An invalid edit is logged with its line and the last valid home stays.
+
+| File | Content |
+| --- | --- |
+| `circadia.yml` | The [engine configuration](../docs/configuration.md): phases, light, sensors of each room |
+| `floorplan.yml` | Where rooms, doors and devices are. Only the picture depends on it. |
+| `devices.json` | The sensors that Zigbee2MQTT found |
+
+Hue owns the lamps, their names and their rooms. The app never adds a device: it offers what was
+found but not placed yet. Renaming a room changes its name in Circadia, not in Hue.
+
+## The live socket
+
+The app opens one WebSocket, `/api/v1/live`.
+
+| Call | Purpose |
+| --- | --- |
+| `home.watch` | Sends the whole home first, then each change of the home, a lamp or a sensor |
+| `home.change` | Saves changed rooms, phases or doors, or refuses with a reason |
+| `preview.hold` | Keeps the automation away from a room until the stream or the connection ends |
+| `preview.show` | Sets lamps of a held room |
+
+`GET /api/v1/home` returns the home once. The routes below `/api/v1/simulation` play the outside
+world. For example, one switches a lamp as the Hue app would. Try them at `/docs`.
 
 ## Where things live
 
 | Path in `src/backend` | Purpose |
 | --- | --- |
 | `app.py` | Assembles the features into one FastAPI app |
-| `features/<name>/domain` | Types, rules and repository interfaces |
-| `features/<name>/application` | Use cases |
-| `features/<name>/infrastructure` | Tables, repositories and dependency injection |
-| `features/<name>/presentation` | Routes, wire models, error mappings |
-| `platform` | Technology that features share, such as the database |
+| `features/home/domain` | The home, its light over the day and its rules |
+| `features/home/application` | The live home, previews and the ports they need |
+| `features/home/infrastructure` | The YAML files and the simulated house |
+| `features/home/presentation` | Socket, routes, wire models and error mappings |
 | `presentation` | The base class of all wire models, with camelCase names |
 
-A home is saved as one JSON document, because the frontend always sends all of it.
-[smelt.yml](smelt.yml) checks the layers and keeps features from importing each other.
-Tests mirror the source folders, and fakes for ports live in `tests/support/doubles`.
+[smelt.yml](smelt.yml) checks the layers. Tests mirror the source folders, and fakes for ports live
+in `tests/support/doubles`.
 
-## Change the API or a table
+## Change the API
 
-Commit the regenerated contract in [`schema`](../schema/openapi.json) with the code.
+Regenerate the contracts in [`schema`](../schema) and the TypeScript client of the frontend, and
+commit them with the code.
 
 ```sh
-uv run --locked fastapi-canon contracts export --app backend.main:app --output-dir schema
-uv run --locked fastapi-canon db --config backend/pyproject.toml revision --autogenerate -m "add a table"
+uv run --locked fastapi-canon generate
 ```

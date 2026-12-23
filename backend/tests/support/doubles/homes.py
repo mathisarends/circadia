@@ -1,17 +1,16 @@
+from backend.features.home.application import HomeClock, HomeStore
 from backend.features.home.domain import (
     Door,
     Home,
-    HomeRepository,
+    HomeChange,
     Lamp,
     LampKind,
     Light,
     Phase,
-    Point,
     Room,
     RoomLight,
     RoomType,
     Sensor,
-    SunEvent,
     ViewAngle,
 )
 
@@ -23,15 +22,18 @@ HALLWAY = Room(
     z=3.6,
     width=5.3,
     depth=1.4,
-    shape=(Point(0, 3.6), Point(5.3, 3.6), Point(5.3, 5), Point(0, 5)),
+    shape=None,
     view_angle=ViewAngle(azimuth=1.12, elevation=0.78),
     hold_seconds=90,
-    lamps=(Lamp(id="f1", name="Hinten", kind=LampKind.CEILING, x=1.32, z=4.3),),
+    lamps=(
+        Lamp(id="f1", name="Hinten", room_id="flur", kind=LampKind.CEILING, x=1.32, z=4.3),
+        Lamp(id="f2", name="Vorn", room_id="flur", kind=LampKind.CEILING, x=3.98, z=4.3),
+    ),
     sensors=(
         Sensor(
             id="s2",
             name="Türsensor",
-            battery=12,
+            room_id="flur",
             x=5.1,
             y=1.45,
             z=3.72,
@@ -41,29 +43,48 @@ HALLWAY = Room(
         ),
     ),
     applied={
-        "abend": RoomLight(brightness=34, warmth=72, lamps={"f1": Light(brightness=20, warmth=80)})
+        "tag": RoomLight(brightness=80, warmth=20),
+        "abend": RoomLight(brightness=34, warmth=72, lamps={"f1": Light(brightness=20, warmth=80)}),
     },
     wants_door=False,
 )
 
 SAMPLE_HOME = Home(
-    phases=(Phase(id="abend", name="Abend", start=1110, fade=75, sun=SunEvent.SET),),
+    phases=(
+        Phase(id="tag", name="Tag", start=540, fade=60),
+        Phase(id="abend", name="Abend", start=1110, fade=75),
+    ),
     rooms=(HALLWAY,),
-    occupied_room_id="flur",
     doors=(Door(id="haustuer", x=5.3, z=4.3, horizontal=False, width=0.9),),
     spare=(
-        Lamp(id="n1", name="Stehlampe", kind=LampKind.FLOOR, x=0, z=0),
-        Sensor(id="n2", name="Neuer Sensor", battery=100, x=0, y=0, z=0, nx=0, nz=0),
+        Lamp(id="n1", name="Stehlampe", room_id="flur", kind=LampKind.FLOOR, x=0, z=0),
+        Sensor(id="n2", name="Neuer Sensor", room_id=None, x=0, y=0, z=0, nx=0, nz=0),
     ),
 )
 
 
-class FakeHomeRepository(HomeRepository):
+class FakeHomeStore(HomeStore):
     def __init__(self) -> None:
-        self._home: Home | None = None
+        self.home = SAMPLE_HOME
 
-    async def get(self) -> Home | None:
-        return self._home
+    async def load(self) -> Home:
+        return self.home
 
-    async def save(self, home: Home) -> None:
-        self._home = home
+    async def reload(self) -> Home | None:
+        return self.home
+
+    async def change(self, change: HomeChange) -> Home:
+        self.home = self.home.with_change(change)
+        return self.home
+
+
+class FakeClock(HomeClock):
+    def __init__(self) -> None:
+        self.now_seconds = 0.0
+        self.now_minute = 720.0
+
+    def minute(self) -> float:
+        return self.now_minute
+
+    def elapsed_seconds(self) -> float:
+        return self.now_seconds

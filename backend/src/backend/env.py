@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 
 from pydantic import field_validator
@@ -7,7 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class EnvSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BACKEND_", frozen=True)
 
-    frontend_base_url: str = "http://127.0.0.1:5173"
+    frontend_base_url: str = "http://localhost:5173"
+    home_directory: Path = Path("local/simulated-home")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     @field_validator("frontend_base_url")

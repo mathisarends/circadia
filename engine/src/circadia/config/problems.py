@@ -13,6 +13,8 @@ from circadia.config.types import Model
 _LONGEST_HELPFUL_LIST = 12
 _EXAMPLES = {
     "Light": "Write a light as {brightness: 40, warmth: 60}. {brightness: 0} is off.",
+    "PhaseLight": "Write a light as {brightness: 40, warmth: 60}. {brightness: 0} is off.",
+    "Phase": "Write a phase as evening: 18:30 or evening: {at: 18:30, fade: 30m}.",
     "Rule": "Write a rule as {at: sofa, scene: reading}.",
     "HomeRoom": "Write the lamps and sensors of the room below it.",
 }
@@ -173,8 +175,10 @@ def _repair(
     content: dict[str, JsonValue], schema: JsonSchemaValue, place: Place, number: int
 ) -> None:
     identifier = f"00000000-0000-0000-0000-{number:012d}"
-    models: dict[str, dict[str, object] | None] = {
+    models: dict[str, object] = {
         "Light": {"brightness": 50, "warmth": 50},
+        "PhaseLight": {"brightness": 50, "warmth": 50},
+        "Phase": f"{number % 24:02d}:59",
         "Lamp": {"hue": identifier},
         "Sensor": {"zigbee": f"0xffffffff{number:08x}", "detects": "motion"},
         "Location": {"latitude": 0, "longitude": 0},
@@ -182,7 +186,6 @@ def _repair(
         "Adaptive": None,
     }
     entries: dict[str, object] = {
-        "phases": f"{number % 24:02d}:59",
         "hue_scenes": identifier,
         "modes": "off",
         "rooms": {},

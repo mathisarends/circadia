@@ -1,0 +1,1390 @@
+{
+  "components": {
+    "schemas": {
+      "DeviceNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "device_not_found",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/device_not_found",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "DeviceNotFoundProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "DoorSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "horizontal": {
+            "title": "Horizontal",
+            "type": "boolean"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "width": {
+            "exclusiveMinimum": 0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "z",
+          "horizontal",
+          "width"
+        ],
+        "title": "DoorSchema",
+        "type": "object"
+      },
+      "HomeChangeRequest": {
+        "additionalProperties": false,
+        "description": "Save the changed parts and return the home as it is now.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "home.change",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/HomeChangeSchema"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "title": "HomeChangeRequest",
+        "type": "object"
+      },
+      "HomeChangeSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "doors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DoorSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doors"
+          },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PhaseSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Phases"
+          },
+          "rooms": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RoomSchema"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Changed rooms. Null takes a room off the floor plan.",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Rooms",
+            "type": "object"
+          }
+        },
+        "title": "HomeChangeSchema",
+        "type": "object"
+      },
+      "HomeChangedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "home": {
+            "$ref": "#/components/schemas/HomeSchema"
+          },
+          "type": {
+            "const": "home",
+            "default": "home",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "home"
+        ],
+        "title": "HomeChangedEvent",
+        "type": "object"
+      },
+      "HomeRejectedProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "home_rejected",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/home_rejected",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code",
+          "reason"
+        ],
+        "title": "HomeRejectedProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "HomeSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "doors": {
+            "items": {
+              "$ref": "#/components/schemas/DoorSchema"
+            },
+            "title": "Doors",
+            "type": "array"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/PhaseSchema"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomSchema"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "spare": {
+            "description": "Found, but not placed yet",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LampSchema"
+                },
+                {
+                  "$ref": "#/components/schemas/SensorSchema"
+                }
+              ]
+            },
+            "title": "Spare",
+            "type": "array"
+          },
+          "sun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SunTimesSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minutes after midnight today, or null when the home has no location"
+          },
+          "waitingRooms": {
+            "description": "Hue rooms without a floor plan",
+            "items": {
+              "$ref": "#/components/schemas/WaitingRoomSchema"
+            },
+            "title": "Waitingrooms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sun",
+          "phases",
+          "rooms",
+          "doors",
+          "spare",
+          "waitingRooms"
+        ],
+        "title": "HomeSchema",
+        "type": "object"
+      },
+      "LampChangedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "lamp": {
+            "$ref": "#/components/schemas/LampStateSchema"
+          },
+          "type": {
+            "const": "lamp",
+            "default": "lamp",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lamp"
+        ],
+        "title": "LampChangedEvent",
+        "type": "object"
+      },
+      "LampKind": {
+        "enum": [
+          "ceiling",
+          "table",
+          "floor"
+        ],
+        "title": "LampKind",
+        "type": "string"
+      },
+      "LampSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LampKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "roomId": {
+            "description": "The room of the lamp in Hue",
+            "minLength": 1,
+            "title": "Roomid",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "roomId",
+          "kind",
+          "x",
+          "z"
+        ],
+        "title": "LampSchema",
+        "type": "object"
+      },
+      "LampStateSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "isOn": {
+            "title": "Ison",
+            "type": "boolean"
+          },
+          "light": {
+            "$ref": "#/components/schemas/LightSchema"
+          }
+        },
+        "required": [
+          "id",
+          "isOn",
+          "light"
+        ],
+        "title": "LampStateSchema",
+        "type": "object"
+      },
+      "LightSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brightness": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Brightness",
+            "type": "number"
+          },
+          "warmth": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Warmth",
+            "type": "number"
+          }
+        },
+        "required": [
+          "brightness",
+          "warmth"
+        ],
+        "title": "LightSchema",
+        "type": "object"
+      },
+      "PhaseSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "fade": {
+            "description": "Minutes",
+            "maximum": 1440,
+            "minimum": 0,
+            "title": "Fade",
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "start": {
+            "description": "Minutes after midnight",
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Start",
+            "type": "number"
+          },
+          "sun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SunEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "start",
+          "fade"
+        ],
+        "title": "PhaseSchema",
+        "type": "object"
+      },
+      "Point": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "title": "X",
+            "type": "number"
+          },
+          {
+            "title": "Z",
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "PreviewHeldEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "roomId": {
+            "minLength": 1,
+            "title": "Roomid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "title": "PreviewHeldEvent",
+        "type": "object"
+      },
+      "PreviewHoldParams": {
+        "additionalProperties": false,
+        "properties": {
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id"
+        ],
+        "title": "PreviewHoldParams",
+        "type": "object"
+      },
+      "PreviewNotHeldProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "preview_not_held",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/preview_not_held",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "PreviewNotHeldProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "PreviewShowParams": {
+        "additionalProperties": false,
+        "properties": {
+          "lights": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LightSchema"
+            },
+            "title": "Lights",
+            "type": "object"
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "lights"
+        ],
+        "title": "PreviewShowParams",
+        "type": "object"
+      },
+      "PreviewShowRequest": {
+        "additionalProperties": false,
+        "description": "Show light on lamps of a held room.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "jsonrpc": {
+            "const": "2.0",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            "maxProperties": 3,
+            "propertyNames": {
+              "enum": [
+                "traceparent",
+                "tracestate",
+                "baggage"
+              ]
+            },
+            "type": "object",
+            "x-rpc-max-bytes": 4096
+          },
+          "method": {
+            "const": "preview.show",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PreviewShowParams"
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method",
+          "params"
+        ],
+        "title": "PreviewShowRequest",
+        "type": "object"
+      },
+      "RoomLightSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brightness": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Brightness",
+            "type": "number"
+          },
+          "lamps": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LightSchema"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Lamps",
+            "type": "object"
+          },
+          "warmth": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Warmth",
+            "type": "number"
+          }
+        },
+        "required": [
+          "brightness",
+          "warmth"
+        ],
+        "title": "RoomLightSchema",
+        "type": "object"
+      },
+      "RoomSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoomLightSchema"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Applied",
+            "type": "object"
+          },
+          "depth": {
+            "exclusiveMinimum": 0,
+            "title": "Depth",
+            "type": "number"
+          },
+          "holdSeconds": {
+            "exclusiveMinimum": 0,
+            "title": "Holdseconds",
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "lamps": {
+            "items": {
+              "$ref": "#/components/schemas/LampSchema"
+            },
+            "title": "Lamps",
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sensors": {
+            "items": {
+              "$ref": "#/components/schemas/SensorSchema"
+            },
+            "title": "Sensors",
+            "type": "array"
+          },
+          "shape": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Point"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shape"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RoomType"
+          },
+          "viewAngle": {
+            "$ref": "#/components/schemas/ViewAngle"
+          },
+          "wantsDoor": {
+            "title": "Wantsdoor",
+            "type": "boolean"
+          },
+          "width": {
+            "exclusiveMinimum": 0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "z",
+          "width",
+          "depth",
+          "shape",
+          "id",
+          "name",
+          "type",
+          "viewAngle",
+          "holdSeconds",
+          "lamps",
+          "sensors",
+          "applied",
+          "wantsDoor"
+        ],
+        "title": "RoomSchema",
+        "type": "object"
+      },
+      "RoomType": {
+        "enum": [
+          "buero",
+          "flur",
+          "schlafen",
+          "wohnen"
+        ],
+        "title": "RoomType",
+        "type": "string"
+      },
+      "SensorChangedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "sensor": {
+            "$ref": "#/components/schemas/SensorStateSchema"
+          },
+          "type": {
+            "const": "sensor",
+            "default": "sensor",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sensor"
+        ],
+        "title": "SensorChangedEvent",
+        "type": "object"
+      },
+      "SensorSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "atDoor": {
+            "default": false,
+            "title": "Atdoor",
+            "type": "boolean"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nx": {
+            "title": "Nx",
+            "type": "number"
+          },
+          "nz": {
+            "title": "Nz",
+            "type": "number"
+          },
+          "roomId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roomid"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "roomId",
+          "x",
+          "y",
+          "z",
+          "nx",
+          "nz"
+        ],
+        "title": "SensorSchema",
+        "type": "object"
+      },
+      "SensorStateSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "battery": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Battery",
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "isActive": {
+            "title": "Isactive",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "isActive",
+          "battery"
+        ],
+        "title": "SensorStateSchema",
+        "type": "object"
+      },
+      "SnapshotEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "home": {
+            "$ref": "#/components/schemas/HomeSchema"
+          },
+          "lamps": {
+            "items": {
+              "$ref": "#/components/schemas/LampStateSchema"
+            },
+            "title": "Lamps",
+            "type": "array"
+          },
+          "minute": {
+            "description": "Minutes after midnight at the home",
+            "title": "Minute",
+            "type": "number"
+          },
+          "sensors": {
+            "items": {
+              "$ref": "#/components/schemas/SensorStateSchema"
+            },
+            "title": "Sensors",
+            "type": "array"
+          },
+          "type": {
+            "const": "snapshot",
+            "default": "snapshot",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "minute",
+          "home",
+          "lamps",
+          "sensors"
+        ],
+        "title": "SnapshotEvent",
+        "type": "object"
+      },
+      "SunEvent": {
+        "enum": [
+          "rise",
+          "set"
+        ],
+        "title": "SunEvent",
+        "type": "string"
+      },
+      "SunTimesSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "rise": {
+            "title": "Rise",
+            "type": "number"
+          },
+          "set": {
+            "title": "Set",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rise",
+          "set"
+        ],
+        "title": "SunTimesSchema",
+        "type": "object"
+      },
+      "ViewAngle": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "title": "Azimuth",
+            "type": "number"
+          },
+          {
+            "title": "Elevation",
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "WaitingRoomSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoomLightSchema"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Applied",
+            "type": "object"
+          },
+          "holdSeconds": {
+            "title": "Holdseconds",
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "holdSeconds",
+          "applied"
+        ],
+        "title": "WaitingRoomSchema",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Keeps the home a Circadia frontend shows",
+    "title": "Circadia API",
+    "version": "1.0.0"
+  },
+  "methods": [
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "Home rejected",
+          "x-canon-code": "home_rejected",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/HomeRejectedProblem"
+          },
+          "x-canon-problem-type": "https://github.com/mathisarends/circadia/problems/home_rejected"
+        }
+      ],
+      "name": "home.change",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "phases",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PhaseSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Phases"
+          }
+        },
+        {
+          "name": "rooms",
+          "required": false,
+          "schema": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RoomSchema"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Changed rooms. Null takes a room off the floor plan.",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Rooms",
+            "type": "object"
+          }
+        },
+        {
+          "name": "doors",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DoorSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Doors"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/HomeSchema"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_live",
+          "url": "{baseUrl}/api/v1/live",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-canon-handshake-errors": [
+            {
+              "code": "forbidden_origin",
+              "status": 403,
+              "title": "Forbidden origin"
+            }
+          ],
+          "x-canon-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Save the changed parts and return the home as it is now.",
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/HomeChangeSchema"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/HomeChangeRequest"
+      }
+    },
+    {
+      "errors": [
+        {
+          "code": -32000,
+          "message": "Device not found",
+          "x-canon-code": "device_not_found",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/DeviceNotFoundProblem"
+          },
+          "x-canon-problem-type": "https://github.com/mathisarends/circadia/problems/device_not_found"
+        },
+        {
+          "code": -32000,
+          "message": "Preview not held",
+          "x-canon-code": "preview_not_held",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/PreviewNotHeldProblem"
+          },
+          "x-canon-problem-type": "https://github.com/mathisarends/circadia/problems/preview_not_held"
+        }
+      ],
+      "name": "preview.show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "room_id",
+          "required": true,
+          "schema": {
+            "title": "Room Id",
+            "type": "string"
+          }
+        },
+        {
+          "name": "lights",
+          "required": true,
+          "schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LightSchema"
+            },
+            "title": "Lights",
+            "type": "object"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "servers": [
+        {
+          "name": "rpc_live",
+          "url": "{baseUrl}/api/v1/live",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-canon-handshake-errors": [
+            {
+              "code": "forbidden_origin",
+              "status": 403,
+              "title": "Forbidden origin"
+            }
+          ],
+          "x-canon-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Show light on lamps of a held room.",
+      "x-rpc-idempotent": true,
+      "x-rpc-params-schema": {
+        "$ref": "#/components/schemas/PreviewShowParams"
+      },
+      "x-rpc-request-schema": {
+        "$ref": "#/components/schemas/PreviewShowRequest"
+      }
+    }
+  ],
+  "openrpc": "1.4.1",
+  "servers": [
+    {
+      "name": "rpc_live",
+      "url": "{baseUrl}/api/v1/live",
+      "variables": {
+        "baseUrl": {
+          "default": "{baseUrl}"
+        }
+      },
+      "x-canon-handshake-errors": [
+        {
+          "code": "forbidden_origin",
+          "status": 403,
+          "title": "Forbidden origin"
+        }
+      ],
+      "x-canon-transport": {
+        "frameType": "text",
+        "messageEncoding": "json",
+        "type": "websocket"
+      }
+    }
+  ],
+  "x-canon-application": true,
+  "x-rpc-heartbeat": {
+    "method": "$/ping",
+    "params": {},
+    "result": null
+  },
+  "x-rpc-notification-types": [],
+  "x-rpc-notifications": [],
+  "x-rpc-protocol-version": 1,
+  "x-rpc-request-cancellation": {
+    "error": {
+      "code": -32800,
+      "x-canon-code": "request_cancelled"
+    },
+    "method": "$/cancelRequest",
+    "notification": true,
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "x-rpc-request-metadata": {
+    "allowedKeys": [
+      "traceparent",
+      "tracestate",
+      "baggage"
+    ],
+    "location": "envelope",
+    "maxBytes": 4096,
+    "member": "meta",
+    "version": 1
+  },
+  "x-rpc-streams": [
+    {
+      "cancel": "home.watch.cancel",
+      "direction": "server-to-client",
+      "encoding": "json",
+      "id": "streamId",
+      "name": "home.watch",
+      "open": "home.watch.open",
+      "overflow": "error",
+      "params": null,
+      "payload": {
+        "discriminator": {
+          "mapping": {
+            "home": "#/components/schemas/HomeChangedEvent",
+            "lamp": "#/components/schemas/LampChangedEvent",
+            "sensor": "#/components/schemas/SensorChangedEvent",
+            "snapshot": "#/components/schemas/SnapshotEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SnapshotEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HomeChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/LampChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SensorChangedEvent"
+          }
+        ]
+      },
+      "reconnect": {
+        "default": "fail",
+        "optIn": "restart"
+      },
+      "servers": [
+        {
+          "name": "rpc_live",
+          "url": "{baseUrl}/api/v1/live",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-canon-handshake-errors": [
+            {
+              "code": "forbidden_origin",
+              "status": 403,
+              "title": "Forbidden origin"
+            }
+          ],
+          "x-canon-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Send the whole home first, then every change."
+    },
+    {
+      "cancel": "preview.hold.cancel",
+      "direction": "server-to-client",
+      "encoding": "json",
+      "errors": [
+        {
+          "code": -32000,
+          "message": "Device not found",
+          "x-canon-code": "device_not_found",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/DeviceNotFoundProblem"
+          },
+          "x-canon-problem-type": "https://github.com/mathisarends/circadia/problems/device_not_found"
+        }
+      ],
+      "id": "streamId",
+      "name": "preview.hold",
+      "open": "preview.hold.open",
+      "overflow": "error",
+      "params": {
+        "$ref": "#/components/schemas/PreviewHoldParams"
+      },
+      "payload": {
+        "$ref": "#/components/schemas/PreviewHeldEvent"
+      },
+      "reconnect": {
+        "default": "fail",
+        "optIn": "restart"
+      },
+      "servers": [
+        {
+          "name": "rpc_live",
+          "url": "{baseUrl}/api/v1/live",
+          "variables": {
+            "baseUrl": {
+              "default": "{baseUrl}"
+            }
+          },
+          "x-canon-handshake-errors": [
+            {
+              "code": "forbidden_origin",
+              "status": 403,
+              "title": "Forbidden origin"
+            }
+          ],
+          "x-canon-transport": {
+            "frameType": "text",
+            "messageEncoding": "json",
+            "type": "websocket"
+          }
+        }
+      ],
+      "summary": "Keep the lamps of a room for this screen until the stream ends."
+    }
+  ]
+}

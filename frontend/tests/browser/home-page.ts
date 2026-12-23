@@ -14,12 +14,14 @@ export class HomePage {
   constructor(
     readonly page: Page,
     private readonly usesFinger: boolean,
+    private readonly address = "/?demo",
   ) {
     this.tray = page.locator("circadia-tray");
   }
 
   async load() {
-    await this.page.goto("/");
+    await this.page.goto(this.address);
+    await this.page.waitForSelector("circadia-app");
     this.app = await this.page.evaluateHandle(() => document.querySelector("circadia-app")!);
     await this.settle();
   }
@@ -43,6 +45,7 @@ export class HomePage {
         rooms: home.rooms,
         doors: home.doors,
         spare: home.spare,
+        waitingRooms: home.waitingRooms,
         phases: home.phases,
         occupiedRoomId: home.occupiedRoom.id,
         hallId: home.hall.id,
@@ -60,6 +63,16 @@ export class HomePage {
         doorSensorState: simulation.doorSensorState,
       });
     });
+  }
+
+  lampLight(id: string) {
+    return this.app.evaluate(({ studio }, lampId) => {
+      const room = studio.home.rooms.find(({ lamps }) => lamps.some((lamp) => lamp.id === lampId))!;
+      return studio.lights.pictured(
+        room,
+        room.lamps.find((lamp) => lamp.id === lampId)!,
+      );
+    }, id);
   }
 
   async room(id: string) {
@@ -206,6 +219,7 @@ export class HomePage {
   }
 
   async type(text: string) {
+    await this.page.locator("input:focus").waitFor();
     await this.page.keyboard.insertText(text);
     await this.key("Enter");
   }
@@ -238,14 +252,15 @@ export class HomePage {
 export const DESKTOP = { viewport: { width: 1440, height: 900 } };
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
-export const test = base.extend<{ home: HomePage }>({
-  home: async ({ page, hasTouch }, use) => {
+export const test = base.extend<{ address: string; home: HomePage }>({
+  address: ["/?demo", { option: true }],
+  home: async ({ page, hasTouch, address }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
-    const home = new HomePage(page, hasTouch);
+    const home = new HomePage(page, hasTouch, address);
     await home.load();
     await use(home);
     expect(errors, "errors in the console").toEqual([]);

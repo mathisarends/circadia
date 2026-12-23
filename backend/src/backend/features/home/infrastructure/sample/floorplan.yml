@@ -1,0 +1,39 @@
+# Where rooms, doors and devices are. Only the picture in the app depends on it.
+# Positions are metres to the right and to the front. Heights come second for sensors.
+rooms:
+  arbeitszimmer:
+    type: buero
+    at: [0, 5]
+    size: [3.1, 3.6]
+    view: [0.3, 0.72]
+    lamps:
+      deckenlampe: {at: [1.55, 6.8]}
+      schreibtisch: {kind: table, at: [0.6, 8]}
+      leselampe: {kind: floor, at: [0.45, 5.6]}
+    sensors:
+      praesenz: {at: [2.98, 1.45, 5.3], facing: [-1, 0]}
+  flur:
+    type: flur
+    at: [0, 3.6]
+    size: [5.3, 1.4]
+    view: [1.12, 0.78]
+    lamps:
+      hinten: {at: [1.32, 4.3]}
+      vorn: {at: [3.98, 4.3]}
+    sensors:
+      tuer: {at: [5.1, 1.45, 3.72], facing: [0, 1], at_door: true}
+      flur: {at: [0.12, 1.45, 4.3], facing: [1, 0]}
+  schlafzimmer:
+    type: schlafen
+    at: [0, 0]
+    size: [3.9, 3.6]
+    view: [0.82, 0.72]
+    lamps:
+      deckenlampe: {at: [1.95, 1.8]}
+      links: {kind: table, at: [0.5, 2.5]}
+      rechts: {kind: table, at: [2.7, 0.45]}
+      kommode: {kind: table, at: [3.45, 2.4]}
+doors:
+  haustuer: {at: [5.3, 4.3], horizontal: false, width: 0.9}
+  tuer-arbeitszimmer: {at: [1.55, 5], horizontal: true, width: 0.9}
+  tuer-schlafzimmer: {at: [1.95, 3.6], horizontal: true, width: 0.9}

@@ -1,13 +1,14 @@
 from fastapi_canon import Feature
-from fastapi_canon.integrations import FeatureIntegrations
 
+from .infrastructure.background import home_background, home_lifespan
 from .infrastructure.di import HomeProvider
-from .infrastructure.orm import HomeRow
-from .presentation import home_router
+from .presentation import home, live, simulation
 
 feature = Feature(
     name="home",
-    routers=[home_router],
+    routers=[home.router, simulation.router],
+    sockets=[live.socket],
     providers=[HomeProvider],
-    integrations=FeatureIntegrations(tables=[HomeRow]),
+    background=[home_background],
+    lifespan=home_lifespan,
 )

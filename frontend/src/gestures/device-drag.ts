@@ -99,6 +99,8 @@ export class DeviceDrag implements Drag {
 
   private get reachableRooms() {
     const { home, view, isAtHome } = this.studio;
+    const { device } = this;
+    if (isLamp(device)) return home.rooms.filter(({ id }) => id === device.roomId);
     return isAtHome ? home.rooms : [view.room];
   }
 
@@ -111,7 +113,6 @@ export class DeviceDrag implements Drag {
     const { home } = this.studio;
     const [x, z] = this.projection.pointAtHeight(point, carryHeightOf(lamp));
     const room = this.reachableRooms.find((candidate) => contains(candidate, x, z)) ?? home.roomOf(lamp)!;
-    home.moveDeviceTo(lamp, room);
     [lamp.x, lamp.z] = keepInside(room, x, z, LAMP_WALL_GAP);
     if (lamp.kind !== "ceiling") return;
     const area = rectanglesOf(room).find((part) => isInPart(part, lamp.x, lamp.z))!;

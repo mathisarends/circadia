@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping
-from datetime import date, time
+from datetime import date, datetime, time
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
@@ -7,9 +7,44 @@ from astral import Observer
 from astral.sun import sunrise, sunset
 
 from circadia.config.home import Home, Location
-from circadia.domain import Schedule
+from circadia.config.types import is_clock
+from circadia.domain import Schedule, scheduled_at
 
 type Start = time | str
+type EntryClock = Callable[[time | datetime], str | None]
+
+
+def phase_clock(home: Home) -> EntryClock:
+    return entry_clock(_phases_by_start(home), home)
+
+
+def phase_starts(home: Home, day: date) -> dict[str, time]:
+    fixed, calendar = schedules(_phases_by_start(home), home)
+    entries = fixed if calendar is None else calendar(day)
+    return {phase: start for start, phase in entries}
+
+
+def sun_times(home: Home, day: date) -> dict[str, time]:
+    events: dict[Start, str] = {"sunrise": "sunrise", "sunset": "sunset"}
+    _, calendar = schedules(events, home)
+    return {} if calendar is None else {event: at for at, event in calendar(day)}
+
+
+def _phases_by_start(home: Home) -> dict[Start, str]:
+    return {start_of(settings.at): phase for phase, settings in home.phases.items()}
+
+
+def start_of(text: str) -> Start:
+    return time.fromisoformat(text) if is_clock(text) else text
+
+
+def entry_clock(starts: Mapping[Start, str], home: Home) -> EntryClock:
+    fixed, calendar = schedules(starts, home)
+
+    def entry_at(local: time | datetime) -> str | None:
+        return scheduled_at(local, fixed, calendar)
+
+    return entry_at
 
 
 def schedules(

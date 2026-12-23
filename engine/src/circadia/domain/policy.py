@@ -36,6 +36,10 @@ class Transitions:
     phase_seconds: float = 0
     warn_seconds: float = 0
     faint_scenes: frozenset[str] = frozenset()
+    phase_fade_at: Callable[[time | datetime], float] | None = None
+
+    def phase_seconds_at(self, local: time | datetime) -> float:
+        return self.phase_seconds if self.phase_fade_at is None else self.phase_fade_at(local)
 
 
 @dataclass(frozen=True, slots=True)

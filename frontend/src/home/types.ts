@@ -19,6 +19,7 @@ export type LampKind = "ceiling" | "table" | "floor";
 export interface Lamp {
   id: string;
   name: string;
+  roomId: string;
   kind: LampKind;
   x: number;
   z: number;
@@ -35,7 +36,8 @@ export interface SensorPlace {
 export interface Sensor extends SensorPlace {
   id: string;
   name: string;
-  battery: number;
+  roomId: string | null;
+  battery: number | null;
   atDoor?: boolean;
 }
 
@@ -81,6 +83,14 @@ export interface Room extends Floor {
   isLit: boolean;
   lastMotionAt: number;
   visits: Visit[];
+}
+
+export interface WaitingRoom {
+  id: string;
+  name: string;
+  holdSeconds: number;
+  applied: LightByPhase;
+  devices: Device[];
 }
 
 export interface DoorPlace {

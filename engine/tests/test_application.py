@@ -233,3 +233,32 @@ async def test_rooms_come_and_go_without_disturbing_the_others() -> None:
     await engine.handle("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True))
     await engine.handle("study", SensorReportEvent(STUDY_PRESENCE, True))
     assert lights.commands == [("study", ApplyScene("bright"))]
+
+
+async def test_a_phase_change_takes_as_long_as_the_new_phase_says() -> None:
+    entries = {
+        "phases/evening": {"at": "18:30", "fade": "75m"},
+        "rooms/flur/light": {"evening": {"brightness": 40, "warmth": 60}},
+    }
+    room = "flur"
+    policy = example("ambient", entries).policies()[room]
+    before_evening = datetime(2026, 1, 1, 17, 29, 50, tzinfo=UTC)
+    clock = VirtualClock(before_evening, ZoneInfo("Europe/Berlin"))
+    lights = RecordingLights()
+    engine = Engine(
+        policies={room: policy},
+        clock=clock,
+        lights=lights,
+        publisher=Publisher(),
+        journal=JsonLog(clock),
+    )
+    [sensor] = policy.sensors
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
+    await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
+    await engine.handle(room, SensorReportEvent(sensor, active=True, lux=5))
+    clock.seconds = 20
+    await engine.handle(room, TickEvent())
+    assert lights.commands == [
+        (room, ApplyScene("hell")),
+        (room, ApplyScene("light.evening", 75 * 60)),
+    ]

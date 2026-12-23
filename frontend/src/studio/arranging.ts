@@ -1,4 +1,4 @@
-import { newId, pick, removeFrom } from "../core/collections";
+import { freeId, pick, removeFrom } from "../core/collections";
 import { nearestFreePlace } from "../home/docking";
 import {
   doorSpots,
@@ -11,7 +11,6 @@ import {
 import { createRoom } from "../home/home";
 import { mainRectangleOf, middleOf } from "../home/room-geometry";
 import {
-  devicesOf,
   isLamp,
   type Device,
   type Door,
@@ -22,6 +21,7 @@ import {
   type Phase,
   type Point,
   type Room,
+  type WaitingRoom,
 } from "../home/types";
 import { freeSensorPlace, keepSensorsOnWalls } from "../home/wall-sides";
 import { averageLight, lightIn, shifted } from "../light/course";
@@ -36,6 +36,7 @@ export class Arranging {
 
   newRoom(model: Room | null = null): Room {
     const { home } = this.studio;
+    const name = this.freeRoomName(model ? model.name.replace(/ \d+$/, "") : "Raum");
     const room = createRoom({
       type: "wohnen",
       width: 3,
@@ -44,8 +45,8 @@ export class Arranging {
       viewAngle: [0.5, 0.74],
       holdSeconds: 300,
       ...(model && structuredClone(pick(model, ["type", "viewAngle", "width", "depth", "shape"]))),
-      id: newId("raum"),
-      name: this.freeRoomName(model ? model.name.replace(/ \d+$/, "") : "Raum"),
+      id: freeId(name, [...home.rooms, ...home.waitingRooms]),
+      name,
       x: 0,
       z: 0,
       lamps: [],
@@ -55,6 +56,17 @@ export class Arranging {
     });
     room.draft = this.lightsForNewRoom(home.phases, model, "draft");
     return room;
+  }
+
+  roomFrom({ id, name, holdSeconds, applied }: WaitingRoom): Room {
+    const room = Object.assign(this.newRoom(), { id, name, holdSeconds, applied: structuredClone(applied) });
+    Object.assign(room.draft, structuredClone(applied));
+    return room;
+  }
+
+  addWaitingRoom(waiting: WaitingRoom) {
+    const { home } = this.studio;
+    this.addRoomNear(this.roomFrom(waiting), null, home.rightmostRoom, () => home.bringBack(waiting));
   }
 
   addEmptyRoom(floorPoint: Point | null = null) {
@@ -92,8 +104,7 @@ export class Arranging {
       for (const neighbour of roomsBeside(home.rooms, door)) neighbour.wantsDoor = true;
       removeFrom(home.doors, door);
     }
-    for (const device of devicesOf(room)) home.moveDeviceTo(device, null);
-    removeFrom(home.rooms, room);
+    home.letWait(room);
     if (home.occupiedRoom === room) home.occupiedRoom = home.hall;
     if (view.room === room) view.room = home.rooms[0];
   }
@@ -110,7 +121,7 @@ export class Arranging {
 
   newDoorAt([x, z]: Point, { snaps = false } = {}): Door | null {
     const place = nearestDoorPlace(this.reachableDoorSpots(), { x, z }, { snaps });
-    return place && { id: newId("tuer"), ...place };
+    return place && { id: freeId("tuer", this.studio.home.doors), ...place };
   }
 
   addDoor(floorPoint: Point | null = null) {
@@ -137,7 +148,8 @@ export class Arranging {
 
   placeSpareDevice(device: Device) {
     const { home, view, isAtHome } = this.studio;
-    const room = isAtHome ? home.occupiedRoom : view.room;
+    const ownRoom = isLamp(device) && home.rooms.find(({ id }) => id === device.roomId);
+    const room = ownRoom || (isAtHome ? home.occupiedRoom : view.room);
     if (isLamp(device)) [device.x, device.z] = middleOf(mainRectangleOf(room));
     else Object.assign(device, freeSensorPlace(home.doors, room));
     home.moveDeviceTo(device, room);
@@ -171,7 +183,7 @@ export class Arranging {
     this.studio.save();
   }
 
-  private addRoomNear(room: Room, floorPoint: Point | null, neighbour: Room) {
+  private addRoomNear(room: Room, floorPoint: Point | null, neighbour: Room, arrive = () => {}) {
     const { home, isAtHome, navigation } = this.studio;
     if (!isAtHome) navigation.showHome();
     const [x, z] = floorPoint
@@ -180,6 +192,7 @@ export class Arranging {
     this.studio.addUndoStep(home.remember());
     Object.assign(room, nearestFreePlace(home.rooms, room, x, z, { mustTouch: true }));
     home.rooms.push(room);
+    arrive();
     giveMissingDoors(home);
     keepSensorsOnWalls(home);
     this.studio.save();

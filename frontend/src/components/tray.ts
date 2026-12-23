@@ -7,7 +7,7 @@ import { DoorDrag } from "../gestures/door-drag";
 import type { Drag, ScreenPoint } from "../gestures/drag";
 import { grabbable } from "../gestures/grabbable";
 import { RoomDrag } from "../gestures/room-drag";
-import { isLamp, type Device } from "../home/types";
+import { isLamp, type Device, type WaitingRoom } from "../home/types";
 import { ICONS, LAMP_ICONS } from "./icons";
 import { baseStyles, buttonStyles } from "./shared-styles";
 import { StudioElement } from "./studio-element";
@@ -100,6 +100,7 @@ export class Tray extends StudioElement {
   ];
 
   private spare: Device[] = [];
+  private waitingRooms: WaitingRoom[] = [];
 
   override connectedCallback() {
     super.connectedCallback();
@@ -108,7 +109,10 @@ export class Tray extends StudioElement {
 
   protected override willUpdate() {
     const { studio } = this;
-    if (!studio.drag) this.spare = [...studio.home.spare];
+    if (!studio.drag) {
+      this.spare = studio.home.spare.filter((device) => this.fitsHere(device));
+      this.waitingRooms = [...studio.home.waitingRooms];
+    }
     this.toggleAttribute("at-home", studio.isAtHome);
     this.toggleAttribute(
       "ringed",
@@ -179,7 +183,19 @@ export class Tray extends StudioElement {
       begin: (start, event) => this.bringRoom(start, event.pointerType === "mouse"),
       add: () => arranging.addEmptyRoom(),
     };
-    return isAtHome ? [...devices, door, room] : [...devices, door];
+    const waitingRooms = this.waitingRooms.map((waiting) => ({
+      id: waiting.id,
+      text: waiting.name,
+      icon: ICONS.room,
+      begin: (start: ScreenPoint) => this.bringWaitingRoom(waiting, start),
+      add: () => arranging.addWaitingRoom(waiting),
+    }));
+    return isAtHome ? [...devices, ...waitingRooms, door, room] : [...devices, door];
+  }
+
+  private fitsHere(device: Device) {
+    const { view, isAtHome } = this.studio;
+    return isAtHome || !isLamp(device) || device.roomId === view.room.id;
   }
 
   private bringDevice(device: Device, start: ScreenPoint) {
@@ -198,6 +214,15 @@ export class Tray extends StudioElement {
     home.doors.push(door);
     rig.stop();
     return studio.begin(new DoorDrag(studio, rig.projection, door, start, { undo, isNew: true }));
+  }
+
+  private bringWaitingRoom(waiting: WaitingRoom, start: ScreenPoint) {
+    const { studio, rig } = this;
+    const { home, arranging } = studio;
+    rig.stop();
+    const drag = new RoomDrag(studio, rig.projection, arranging.roomFrom(waiting), start, { isNew: true });
+    home.bringBack(waiting);
+    return studio.begin(drag);
   }
 
   private bringRoom(start: ScreenPoint, isNamedAfterwards: boolean) {

@@ -3,7 +3,7 @@ from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
 
-from circadia.config import AdaptiveRange, Config, Context, Light, duration
+from circadia.config import AdaptiveRange, Config, Context, Light, duration, light_scenes
 
 
 class _ContextReport(TypedDict):
@@ -140,6 +140,11 @@ def _scene(config: Config, room: str, scene: str) -> _Scene:
         return {"hue": _name(config, settings.hue_scenes[scene])}
     if scene in config.home.scenes:
         return _light(config.home.scenes[scene])
+    phase = light_scenes(settings).get(scene)
+    if phase is not None:
+        if not phase.lamps:
+            return _light(phase)
+        return {key: _light(phase.lamps.get(key, phase)) for key in settings.lamps}
     lights = settings.scenes.get(scene, {})
     return {key: _light(lights.get(key, Light(brightness=0))) for key in settings.lamps}
 
@@ -154,4 +159,4 @@ def _name(config: Config, identifier: object) -> str:
 
 
 def _light(light: Light) -> dict[str, float | str]:
-    return light.model_dump(exclude_none=True)
+    return light.model_dump(exclude_none=True, exclude={"lamps"})

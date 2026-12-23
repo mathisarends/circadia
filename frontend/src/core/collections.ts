@@ -28,5 +28,17 @@ export function removeFrom<T>(list: T[], item: T) {
 export const sortedById = <T extends { id: string }>(items: readonly T[]) =>
   [...items].sort((a, b) => (a.id < b.id ? -1 : 1));
 
-export const newId = (prefix: string) =>
-  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
+
+export function freeId(name: string, taken: readonly { id: string }[]) {
+  const words = name
+    .toLowerCase()
+    .replace(/[äöüß]/g, (letter) => UMLAUTS[letter])
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+|-+$/g, "");
+  const base = words || "neu";
+  const isTaken = (id: string) => taken.some((thing) => thing.id === id);
+  let id = base;
+  for (let number = 2; isTaken(id); number++) id = `${base}-${number}`;
+  return id;
+}

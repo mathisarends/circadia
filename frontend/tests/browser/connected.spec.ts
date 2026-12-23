@@ -1,0 +1,131 @@
+import type { WebSocketRoute } from "@playwright/test";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Lamp } from "../../src/home/types";
+import { DESKTOP, expect, HomePage, test } from "./home-page";
+
+test.use({ ...DESKTOP, address: "/" });
+test.describe.configure({ mode: "serial" });
+
+const CONFIG = join(process.env.CIRCADIA_TEST_HOME!, "circadia.yml");
+const READING_LAMP = "00000000-0000-4000-8000-000000000003";
+const DRESSER_LAMP = "00000000-0000-4000-8000-000000000009";
+const NEW_SENSOR = "0x0000000000000004";
+
+const readConfig = () => readFile(CONFIG, "utf8");
+
+test("a lamp that is switched off elsewhere goes out in the picture", async ({ home }) => {
+  await expect.poll(() => home.lampLight(READING_LAMP)).toMatchObject({ isOn: true });
+
+  await home.page.request.put(`/api/v1/simulation/lamps/${READING_LAMP}`, { data: { isOn: false } });
+  await expect.poll(() => home.lampLight(READING_LAMP)).toMatchObject({ isOn: false });
+
+  await home.page.request.put(`/api/v1/simulation/lamps/${READING_LAMP}`, { data: { isOn: true } });
+  await expect.poll(() => home.lampLight(READING_LAMP)).toMatchObject({ isOn: true });
+});
+
+test("a visitor lights the corridor through the backend", async ({ home }) => {
+  expect((await home.room("flur")).isLit).toBe(false);
+  await home.key("b");
+  await expect.poll(async () => (await home.room("flur")).isLit, { timeout: 8000 }).toBe(true);
+  expect((await home.state()).occupiedRoomId).toBe("arbeitszimmer");
+
+  await home.key("v");
+  await expect.poll(async () => (await home.room("flur")).isLit, { timeout: 8000 }).toBe(false);
+});
+
+test("changes are saved in the YAML file and reach a second window", async ({ home, context }) => {
+  const second = new HomePage(await context.newPage(), false, "/");
+  await second.load();
+  await home.page.bringToFront();
+  await home.app.evaluate(({ studio }) => {
+    const bedroom = studio.home.rooms.find(({ id }) => id === "schlafzimmer")!;
+    studio.arranging.renameRoom(bedroom, "Gästezimmer");
+    bedroom.draft.abend = { brightness: 33, warmth: 66 };
+    studio.applyDraft();
+  });
+
+  await expect.poll(readConfig).toContain("name: Gästezimmer");
+  await expect.poll(readConfig).toContain("abend: {brightness: 33");
+  await second.page.bringToFront();
+  await expect.poll(() => second.roomNames()).toContain("Gästezimmer");
+  expect((await second.room("schlafzimmer")).draft.abend).toEqual({ brightness: 33, warmth: 66 });
+  expect((await home.state()).hasUnappliedChanges).toBe(false);
+});
+
+test("an edit in the YAML file appears, and own unsaved light stays", async ({ home }) => {
+  await home.app.evaluate(({ studio }) => {
+    studio.home.rooms.find(({ id }) => id === "flur")!.draft.tag.brightness = 71;
+  });
+  await writeFile(CONFIG, (await readConfig()).replace("turn_off_after: 90s", "turn_off_after: 2m"));
+
+  await expect.poll(async () => (await home.room("flur")).holdSeconds, { timeout: 8000 }).toBe(120);
+  expect((await home.room("flur")).draft.tag.brightness).toBe(71);
+  expect((await home.state()).hasUnappliedChanges).toBe(true);
+});
+
+test("Live shows the edited light on the lamps until it is switched off", async ({ home, context }) => {
+  const watcher = new HomePage(await context.newPage(), false, "/");
+  await watcher.load();
+  await home.page.bringToFront();
+  await home.enter("schlafzimmer");
+  expect(await watcher.lampLight(DRESSER_LAMP)).toMatchObject({ isOn: false });
+
+  await home.press(home.page.getByRole("switch"));
+  await home.app.evaluate(({ studio }) => {
+    for (const phase of studio.home.phases) studio.view.room.draft[phase.id] = { brightness: 77, warmth: 12 };
+    studio.changed();
+  });
+  await expect
+    .poll(() => watcher.lampLight(DRESSER_LAMP), { timeout: 8000 })
+    .toEqual({ brightness: 77, warmth: 12, isOn: true });
+
+  await home.press(home.page.getByRole("switch"));
+  await expect.poll(() => watcher.lampLight(DRESSER_LAMP)).toMatchObject({ isOn: false });
+});
+
+test("a refused change is explained and taken back", async ({ home }) => {
+  await home.app.evaluate(({ studio }, sensorId) => {
+    studio.arranging.addEmptyRoom();
+    const room = studio.home.rooms.at(-1)!;
+    studio.navigation.stopRenaming();
+    const sensor = studio.home.spare.find(({ id }) => id === sensorId)!;
+    studio.home.moveDeviceTo(sensor, room);
+    studio.save();
+  }, NEW_SENSOR);
+
+  await expect(home.page.locator("circadia-notice")).toContainText("Nicht gespeichert");
+  await expect(home.page.locator("circadia-notice")).toContainText("has no Hue room");
+  await expect.poll(async () => (await home.state()).spare.map(({ id }) => id)).toContain(NEW_SENSOR);
+});
+
+test("a dropped connection comes back, and changes made meanwhile are saved", async ({ page, home }) => {
+  const sockets: WebSocketRoute[] = [];
+  let isDown = false;
+  await page.routeWebSocket(/\/live$/, (socket) => {
+    if (isDown) return void socket.close();
+    socket.connectToServer();
+    sockets.push(socket);
+  });
+  await home.load();
+
+  isDown = true;
+  for (const socket of sockets) await socket.close({ code: 1012, reason: "restart" });
+  await expect(page.locator("circadia-notice")).toContainText("Keine Verbindung", { timeout: 8000 });
+  const { x } = await home.device<Lamp>(READING_LAMP);
+  await home.app.evaluate(({ studio }, lampId) => {
+    const office = studio.home.rooms.find(({ id }) => id === "arbeitszimmer")!;
+    office.lamps.find(({ id }) => id === lampId)!.x += 0.5;
+    studio.save();
+  }, READING_LAMP);
+  isDown = false;
+
+  await expect(page.locator("circadia-notice")).not.toContainText("Keine Verbindung", { timeout: 8000 });
+  const saved = async () => {
+    const home = await (await page.request.get("/api/v1/home")).json();
+    return home.rooms
+      .flatMap(({ lamps }: { lamps: Lamp[] }) => lamps)
+      .find(({ id }: Lamp) => id === READING_LAMP).x;
+  };
+  await expect.poll(saved, { timeout: 8000 }).toBeCloseTo(x + 0.5);
+});

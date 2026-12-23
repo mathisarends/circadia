@@ -299,3 +299,58 @@ def test_polar_days_without_sunset_keep_the_fixed_times() -> None:
     fixed_times = ((time(6, 30), "hell"), (time(23), "orientierung"))
     assert living.schedule_on(date(2026, 12, 12)) == fixed_times
     assert living.schedule_on(date(2026, 6, 21)) == fixed_times
+
+
+PHASE_LIGHT: Entries = {
+    "phases/evening": {"at": "18:30", "name": "Abend", "fade": "75m"},
+    "rooms/flur/light": {
+        "day": {"brightness": 85, "warmth": 0},
+        "evening": {
+            "brightness": 40,
+            "warmth": 100,
+            "lamps": {"flurlicht": {"brightness": 20, "warmth": 100}},
+        },
+    },
+}
+
+
+def test_a_room_can_set_its_light_directly_for_each_phase() -> None:
+    hallway = example("ambient", PHASE_LIGHT).rooms["flur"]
+    lamp = hallway.settings.lamps["flurlicht"].hue
+
+    def light_at(hour: int) -> object:
+        scene = hallway.scenes[hallway.policy.scene_at(datetime(2026, 12, 12, hour))]
+        assert isinstance(scene, dict)
+        return scene[lamp]
+
+    assert light_at(12) == Setting(85, 6500)
+    assert light_at(19) == Setting(20, 2000)
+    assert light_at(23) == Setting(5, 2198)
+
+
+def test_the_fade_of_a_phase_wins_over_the_fade_of_the_room() -> None:
+    policies = example("ambient", PHASE_LIGHT).policies()
+    living, hallway = policies["wohnzimmer"].transitions, policies["flur"].transitions
+    evening, day, late = (datetime(2026, 12, 12, hour) for hour in (19, 12, 22))
+    assert living.phase_seconds_at(evening) == 75 * 60
+    assert hallway.phase_seconds_at(day) == 15 * 60
+    own_entry_at_ten = hallway.phase_seconds_at(late)
+    assert own_entry_at_ten == 15 * 60
+
+
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        ({"rooms/flur/light/brunch": {"brightness": 5, "warmth": 5}}, 'no phase "brunch"'),
+        ({"rooms/flur/light/evening/lamps/decke": {"brightness": 0}}, 'no lamp "decke"'),
+        ({"rooms/flur/light/evening": {"brightness": 40}}, "light.evening: Add warmth from 0"),
+        ({"rooms/flur/light/evening": "warm"}, "Write a light as {brightness: 40, warmth: 60}"),
+        ({"rooms/flur/schedule/evening": "warm"}, "light already sets evening"),
+        ({"phases/evening": {"fade": "5m"}}, "phases.evening.at: This entry is missing."),
+        ({"phases/evening": {"at": "late"}}, "Use a local time such as 22:00"),
+        ({"phases/evening": 5}, "Write a phase as evening: 18:30"),
+    ],
+)
+def test_a_mistake_in_the_phase_light_is_explained_once(entries: Entries, expected: str) -> None:
+    [problem] = problems(edited("ambient", {**PHASE_LIGHT, **entries}))
+    assert expected in problem

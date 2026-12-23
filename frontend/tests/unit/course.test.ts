@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { minutesIntoStrip } from "../../src/core/clock";
 import { spreadOut } from "../../src/day/strip-layout";
 import { StripScale } from "../../src/day/strip-scale";
-import { SAMPLE_HOME } from "../../src/home/sample-home";
+import { SAMPLE_HOME } from "../../src/demo/sample-home";
 import { averageLight, courseLight, lightIn, phaseIndexAt } from "../../src/light/course";
 
 const { phases, rooms } = SAMPLE_HOME;

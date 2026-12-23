@@ -1,6 +1,44 @@
 {
   "components": {
     "schemas": {
+      "DeviceNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "device_not_found",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 404,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/device_not_found",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "DeviceNotFoundProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
       "DoorSchema": {
         "additionalProperties": false,
         "properties": {
@@ -37,6 +75,57 @@
         "title": "DoorSchema",
         "type": "object"
       },
+      "ForbiddenOriginProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "forbidden_origin",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 403,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/forbidden_origin",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "ForbiddenOriginProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "HealthResponse": {
         "additionalProperties": false,
         "properties": {
@@ -50,12 +139,12 @@
         "title": "HealthResponse",
         "type": "object"
       },
-      "HomeNotFoundProblem": {
+      "HomeRejectedProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
           "code": {
-            "const": "home_not_found",
+            "const": "home_rejected",
             "type": "string"
           },
           "detail": {
@@ -65,15 +154,19 @@
             "format": "uri-reference",
             "type": "string"
           },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
           "status": {
-            "const": 404,
+            "const": 422,
             "type": "integer"
           },
           "title": {
             "type": "string"
           },
           "type": {
-            "const": "https://github.com/mathisarends/circadia/problems/home_not_found",
+            "const": "https://github.com/mathisarends/circadia/problems/home_rejected",
             "format": "uri-reference",
             "type": "string"
           }
@@ -82,9 +175,10 @@
           "type",
           "title",
           "status",
-          "code"
+          "code",
+          "reason"
         ],
-        "title": "HomeNotFoundProblem",
+        "title": "HomeRejectedProblem",
         "type": "object",
         "x-canon-problem": true
       },
@@ -97,11 +191,6 @@
             },
             "title": "Doors",
             "type": "array"
-          },
-          "occupiedRoomId": {
-            "minLength": 1,
-            "title": "Occupiedroomid",
-            "type": "string"
           },
           "phases": {
             "items": {
@@ -118,6 +207,7 @@
             "type": "array"
           },
           "spare": {
+            "description": "Found, but not placed yet",
             "items": {
               "anyOf": [
                 {
@@ -130,55 +220,37 @@
             },
             "title": "Spare",
             "type": "array"
+          },
+          "sun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SunTimesSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minutes after midnight today, or null when the home has no location"
+          },
+          "waitingRooms": {
+            "description": "Hue rooms without a floor plan",
+            "items": {
+              "$ref": "#/components/schemas/WaitingRoomSchema"
+            },
+            "title": "Waitingrooms",
+            "type": "array"
           }
         },
         "required": [
+          "sun",
           "phases",
           "rooms",
-          "occupiedRoomId",
           "doors",
-          "spare"
+          "spare",
+          "waitingRooms"
         ],
         "title": "HomeSchema",
         "type": "object"
-      },
-      "InconsistentHomeProblem": {
-        "additionalProperties": true,
-        "description": "RFC 9457 Problem Details with a stable application code.",
-        "properties": {
-          "code": {
-            "const": "inconsistent_home",
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "format": "uri-reference",
-            "type": "string"
-          },
-          "status": {
-            "const": 422,
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "const": "https://github.com/mathisarends/circadia/problems/inconsistent_home",
-            "format": "uri-reference",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "code"
-        ],
-        "title": "InconsistentHomeProblem",
-        "type": "object",
-        "x-canon-problem": true
       },
       "InternalServerProblem": {
         "additionalProperties": true,
@@ -242,6 +314,12 @@
             "title": "Name",
             "type": "string"
           },
+          "roomId": {
+            "description": "The room of the lamp in Hue",
+            "minLength": 1,
+            "title": "Roomid",
+            "type": "string"
+          },
           "x": {
             "title": "X",
             "type": "number"
@@ -254,11 +332,26 @@
         "required": [
           "id",
           "name",
+          "roomId",
           "kind",
           "x",
           "z"
         ],
         "title": "LampSchema",
+        "type": "object"
+      },
+      "LampSwitchSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "isOn": {
+            "title": "Ison",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isOn"
+        ],
+        "title": "LampSwitchSchema",
         "type": "object"
       },
       "LightSchema": {
@@ -300,6 +393,7 @@
             "type": "string"
           },
           "name": {
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -345,6 +439,44 @@
         ],
         "type": "array"
       },
+      "PreviewNotHeldProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "preview_not_held",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/preview_not_held",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "PreviewNotHeldProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
       "Problem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -382,19 +514,6 @@
         "title": "Problem",
         "type": "object",
         "x-canon-problem": true
-      },
-      "ReadinessResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "const": "ready",
-            "default": "ready",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "title": "ReadinessResponse",
-        "type": "object"
       },
       "RequestValidationProblem": {
         "additionalProperties": true,
@@ -521,7 +640,7 @@
             "type": "number"
           },
           "holdSeconds": {
-            "minimum": 0.0,
+            "exclusiveMinimum": 0.0,
             "title": "Holdseconds",
             "type": "number"
           },
@@ -538,6 +657,7 @@
             "type": "array"
           },
           "name": {
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -623,12 +743,6 @@
             "title": "Atdoor",
             "type": "boolean"
           },
-          "battery": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Battery",
-            "type": "number"
-          },
           "id": {
             "minLength": 1,
             "title": "Id",
@@ -646,6 +760,18 @@
             "title": "Nz",
             "type": "number"
           },
+          "roomId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roomid"
+          },
           "x": {
             "title": "X",
             "type": "number"
@@ -662,7 +788,7 @@
         "required": [
           "id",
           "name",
-          "battery",
+          "roomId",
           "x",
           "y",
           "z",
@@ -672,44 +798,6 @@
         "title": "SensorSchema",
         "type": "object"
       },
-      "ServiceNotReadyProblem": {
-        "additionalProperties": true,
-        "description": "RFC 9457 Problem Details with a stable application code.",
-        "properties": {
-          "code": {
-            "const": "service_not_ready",
-            "type": "string"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "format": "uri-reference",
-            "type": "string"
-          },
-          "status": {
-            "const": 503,
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "const": "https://github.com/mathisarends/circadia/problems/service_not_ready",
-            "format": "uri-reference",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "code"
-        ],
-        "title": "ServiceNotReadyProblem",
-        "type": "object",
-        "x-canon-problem": true
-      },
       "SunEvent": {
         "enum": [
           "rise",
@@ -717,6 +805,65 @@
         ],
         "title": "SunEvent",
         "type": "string"
+      },
+      "SunTimesSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "rise": {
+            "title": "Rise",
+            "type": "number"
+          },
+          "set": {
+            "title": "Set",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rise",
+          "set"
+        ],
+        "title": "SunTimesSchema",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       },
       "ViewAngle": {
         "maxItems": 2,
@@ -732,6 +879,42 @@
           }
         ],
         "type": "array"
+      },
+      "WaitingRoomSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoomLightSchema"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Applied",
+            "type": "object"
+          },
+          "holdSeconds": {
+            "title": "Holdseconds",
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "holdSeconds",
+          "applied"
+        ],
+        "title": "WaitingRoomSchema",
+        "type": "object"
       }
     }
   },
@@ -756,16 +939,6 @@
             },
             "description": "Successful Response"
           },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HomeNotFoundProblem"
-                }
-              }
-            },
-            "description": "Home not found"
-          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -781,14 +954,27 @@
         "tags": [
           "home"
         ]
-      },
+      }
+    },
+    "/api/v1/simulation/lamps/{lamp_id}": {
       "put": {
-        "operationId": "home.save",
+        "operationId": "simulation.switch_lamp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lamp_id",
+            "required": true,
+            "schema": {
+              "title": "Lamp Id",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/HomeSchema"
+                "$ref": "#/components/schemas/LampSwitchSchema"
               }
             }
           },
@@ -798,29 +984,25 @@
           "204": {
             "description": "No content"
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceNotFoundProblem"
+                }
+              }
+            },
+            "description": "Device not found"
+          },
           "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "inconsistent_home": "#/components/schemas/InconsistentHomeProblem",
-                      "request_validation_error": "#/components/schemas/RequestValidationProblem"
-                    },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/InconsistentHomeProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestValidationProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/RequestValidationProblem"
                 }
               }
             },
-            "description": "Inconsistent home"
+            "description": "Request validation failed"
           },
           "500": {
             "content": {
@@ -833,15 +1015,125 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "Save",
+        "summary": "Switch a lamp as the Hue app would",
         "tags": [
-          "home"
+          "simulation"
+        ]
+      }
+    },
+    "/api/v1/simulation/rooms/{room_id}/leave": {
+      "post": {
+        "operationId": "simulation.leave_room",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room_id",
+            "required": true,
+            "schema": {
+              "title": "Room Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceNotFoundProblem"
+                }
+              }
+            },
+            "description": "Device not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Empty a room at once",
+        "tags": [
+          "simulation"
+        ]
+      }
+    },
+    "/api/v1/simulation/sensors/{sensor_id}/motion": {
+      "post": {
+        "operationId": "simulation.report_motion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sensor_id",
+            "required": true,
+            "schema": {
+              "title": "Sensor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceNotFoundProblem"
+                }
+              }
+            },
+            "description": "Device not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Walk past a sensor",
+        "tags": [
+          "simulation"
         ]
       }
     },
     "/health": {
       "get": {
-        "operationId": "system.health_check",
+        "operationId": "health.get",
         "responses": {
           "200": {
             "content": {
@@ -864,50 +1156,9 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "Health Check",
+        "summary": "Get Health",
         "tags": [
-          "system"
-        ]
-      }
-    },
-    "/readiness": {
-      "get": {
-        "operationId": "system.readiness_check",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadinessResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InternalServerProblem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceNotReadyProblem"
-                }
-              }
-            },
-            "description": "Service not ready"
-          }
-        },
-        "summary": "Readiness Check",
-        "tags": [
-          "system"
+          "health"
         ]
       }
     }

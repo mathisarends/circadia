@@ -112,7 +112,11 @@ def active_scene(policy: Policy, state: State, local: time | datetime) -> str:
 
 
 def with_transition(
-    command: LightCommand, policy: Policy, state: State, event: Event
+    command: LightCommand,
+    policy: Policy,
+    state: State,
+    event: Event,
+    local: time | datetime,
 ) -> LightCommand:
     fades = policy.transitions
     match command:
@@ -129,7 +133,7 @@ def with_transition(
         case RestoreManual():
             return RestoreManual(command.lights, fades.enter_seconds)
         case ApplyScene():
-            return _scene_transition(command, policy, state, event)
+            return _scene_transition(command, policy, state, event, local)
 
 
 def observe_zones(policy: Policy, state: State, event: Event, now: float) -> State:
@@ -156,7 +160,7 @@ def observe_zones(policy: Policy, state: State, event: Event, now: float) -> Sta
 
 
 def _scene_transition(
-    command: ApplyScene, policy: Policy, state: State, event: Event
+    command: ApplyScene, policy: Policy, state: State, event: Event, local: time | datetime
 ) -> ApplyScene:
     fades = policy.transitions
     if command.transition_seconds:
@@ -175,7 +179,9 @@ def _scene_transition(
         and not state.requested_scene
         and not isinstance(event, (ModeEvent, ContextEvent))
     ):
-        seconds = max(5, fades.phase_seconds) if command.levels else fades.phase_seconds
+        seconds = fades.phase_seconds_at(local)
+        if command.levels:
+            seconds = max(5, seconds)
         return replace(command, transition_seconds=seconds)
     return replace(command, transition_seconds=fades.enter_seconds)
 
