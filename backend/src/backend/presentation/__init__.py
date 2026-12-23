@@ -1,4 +1,4 @@
-from .health import router as health_router
+from . import health
 from .schema import Schema
 
-__all__ = ["Schema", "health_router"]
+__all__ = ["Schema", "health"]

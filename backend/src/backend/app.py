@@ -6,7 +6,7 @@ from starlette.middleware import Middleware
 
 from .env import EnvSettings
 from .features.home.feature import feature as home_feature
-from .presentation import health_router
+from .presentation import health
 
 
 def create_app() -> FastAPI:
@@ -16,7 +16,7 @@ def create_app() -> FastAPI:
 
 
 def _mount_health_outside_the_versioned_api(app: FastAPI) -> None:
-    app.include_router(health_router)
+    app.include_router(health.router)
 
 
 def _composition(env: EnvSettings) -> Composition:
