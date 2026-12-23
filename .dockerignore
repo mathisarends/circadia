@@ -1,6 +1,9 @@
 **
 !pyproject.toml
 !uv.lock
+!backend/
+backend/**
+!backend/pyproject.toml
 !engine/
 engine/**
 !engine/pyproject.toml

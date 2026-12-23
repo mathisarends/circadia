@@ -14,7 +14,8 @@ uv sync --locked
 
 ## Where things live
 
-The [engine](engine/) contains the lighting rules and the Circadia CLI.
+The [engine](engine/) contains the lighting rules and the Circadia CLI. The
+[backend](backend/README.md) keeps the home for a frontend and does not control lights yet.
 Run these commands from the repository root to try it without hardware.
 
 ```sh
@@ -68,16 +69,20 @@ uv run --locked ruff check .
 uv run --locked smelt check --fail-on warning
 uv run --locked ty check
 uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
+uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable duplicate-code src/backend
 uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
+uv run --locked pytest backend/tests --cov=backend/src/backend --cov-report=term-missing
+uv run --locked fastapi-canon check composition --app backend.main:app --fail-on warning
+uv run --locked fastapi-canon contracts export --app backend.main:app --output-dir schema --check
 uv build --all-packages
 ```
 
-Run Pylint from the engine directory so it identifies local imports consistently
+Run Pylint from the package directory so it identifies local imports consistently
 regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
-[smelt.yml](smelt.yml) defines the code rules and which modules may import each library. [engine/smelt.yml](engine/smelt.yml) defines the layers and the libraries each of them may use. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
+[smelt.yml](smelt.yml) defines the code rules and which modules may import each library. [engine/smelt.yml](engine/smelt.yml) and [backend/smelt.yml](backend/smelt.yml) define the layers and the libraries each of them may use. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
 
 Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 

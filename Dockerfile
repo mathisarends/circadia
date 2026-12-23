@@ -4,6 +4,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock ./
+COPY backend/pyproject.toml backend/
 COPY engine/pyproject.toml engine/
 RUN uv sync --locked --package ambient-light-engine --no-dev --no-install-workspace
 COPY engine/src/circadia engine/src/circadia

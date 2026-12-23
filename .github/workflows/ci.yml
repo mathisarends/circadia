@@ -23,8 +23,16 @@ jobs:
       - run: uv run --locked smelt check --fail-on warning --format github
       - run: uv run --locked ty check
       - run: uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
+      - run: uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable duplicate-code src/backend
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
       - run: uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
+      - run: uv run --locked pytest backend/tests --cov=backend/src/backend --cov-report=term-missing
+      - run: uv run --locked fastapi-canon check composition --app backend.main:app --fail-on warning
+      - run: uv run --locked fastapi-canon contracts export --app backend.main:app --output-dir schema --check
+      - name: Compare the backend migrations with its tables
+        run: |
+          uv run --locked fastapi-canon db --config backend/pyproject.toml upgrade head
+          uv run --locked fastapi-canon db --config backend/pyproject.toml check
       - run: uv build --all-packages
       - run: docker compose config --quiet && docker compose build ambient-engine
       - run: docker compose run --rm --no-deps ambient-engine check
