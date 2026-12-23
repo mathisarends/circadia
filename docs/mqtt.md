@@ -23,10 +23,8 @@ Circadia queues up to 256 live reports while z2mify replays a session. If the re
 
 ## What you can ask for
 
-Any intent may include a unique `correlation_id` string (1 to 128 characters).
-For example, send `{"action":"off","correlation_id":"hall-20261216-014"}`.
-The optional [local history](history.md) groups the intent, command, decision and
-matching Hue feedback under this ID. Requests without one work as before.
+Any intent may include a `correlation_id` string (1 to 128 characters).
+Circadia accepts and ignores it.
 
 | Intent | Effect |
 | --- | --- |

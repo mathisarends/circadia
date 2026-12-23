@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from math import inf
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx2
 from hueify import (
@@ -32,7 +32,7 @@ from circadia.adapters.fade import fade_over
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.adapters.hue_targets import HueTargets
 from circadia.adapters.reachability import Reachability
-from circadia.application import Clock, Journal, LightUnavailable, correlated
+from circadia.application import Clock, LightUnavailable
 from circadia.config import Config, HueScene, HueSettings, Recipe, Setting
 from circadia.domain import (
     ApplyScene,
@@ -54,7 +54,6 @@ type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], 
 
 class HueLights:
     def __init__(self, hue: Hue, config: Config, clock: Clock) -> None:
-        self.history: Journal | None = None
         self._hue = hue
         self._config = config
         self._clock = clock
@@ -121,9 +120,7 @@ class HueLights:
                 self._watch_deadline = deadline
                 try:
                     async with self._hue.watch() as changes_in_order:
-                        lights = await self._reachability.refresh(
-                            missed, self._expected_updates, history=self.history
-                        )
+                        lights = await self._reachability.refresh(missed, self._expected_updates)
                         await self._targets.prepare(self._config, lights)
                         async for event in changes_in_order:
                             self._handle(event, report)
@@ -151,21 +148,15 @@ class HueLights:
             return
         echo = self._expected_updates.get(event.id)
         matches = echo is not None and echo.matches(event, self._clock.elapsed())
-        cause = echo.cause if matches and echo is not None else None
-        if self.history is not None and not matches:
-            cause = uuid4().hex
-        with correlated(cause):
-            if self.history is not None:
-                self.history.record("hue", room, event=event, echo=matches)
-            if not properties or self._reachability.restarting(event.id) or matches:
-                return
-            self._reachability.remember(event.id, event)
-            self._expected_updates.pop(event.id, None)
-            on = self._reachability.room_is_on(room)
-            feedback_after_off = on is False and event.is_on is None
-            if feedback_after_off:
-                return
-            report(room, ManualLightChangeEvent(on, str(event.id), properties))
+        if not properties or self._reachability.restarting(event.id) or matches:
+            return
+        self._reachability.remember(event.id, event)
+        self._expected_updates.pop(event.id, None)
+        on = self._reachability.room_is_on(room)
+        feedback_after_off = on is False and event.is_on is None
+        if feedback_after_off:
+            return
+        report(room, ManualLightChangeEvent(on, str(event.id), properties))
 
     async def _apply_scene(
         self, room: str, command: ApplyScene, available: tuple[UUID, ...]

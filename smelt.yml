@@ -18,7 +18,6 @@ docs:
     CONTRIBUTING.md: 1000
     docs/configuration.md: 5500
     docs/docker.md: 600
-    docs/history.md: 1000
     docs/mqtt.md: 1500
     docs/raspberry-pi.md: 1200
     docs/replay.md: 1000
@@ -51,7 +50,7 @@ architecture:
       only: [circadia.config.documents]
       reason: One module reads and edits the YAML file, keeping comments and line numbers.
     z2mify:
-      only: [circadia.adapters.zigbee, circadia.adapters.zigbee_history, circadia.adapters.diagnostics, circadia.replay]
+      only: [circadia.adapters.zigbee, circadia.adapters.diagnostics, circadia.replay]
       reason: Live operation and replay decode Zigbee2MQTT messages with the same decoder.
 
 tests:
@@ -72,8 +71,8 @@ ignore:
     paths: [engine/src/circadia/reconcile.py]
     reason: _ProposedRoom collects the lamps, sensors and scenes of a room while the proposals are made.
   - rule: typing/implicit-keyword-contract
-    paths: [engine/src/circadia/adapters/journal.py, engine/src/circadia/adapters/recording.py]
-    reason: They implement the Journal protocol, whose entries carry whatever fields the event has.
+    paths: [engine/src/circadia/adapters/journal.py]
+    reason: It implements the Journal protocol, whose entries carry whatever fields the event has.
   - rule: tests/nondeterministic-data
     paths: [engine/tests/test_broker.py, engine/tests/test_calibration.py]
     reason: Calibration accepts only readings that are fresh by the wall clock, as the running service stamps them.

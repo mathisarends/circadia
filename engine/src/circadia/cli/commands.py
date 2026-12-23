@@ -7,11 +7,10 @@ from zoneinfo import ZoneInfo
 from circadia.calibration import calibrate
 from circadia.cli.event_loop import run
 from circadia.cli.hardware import devices, init, sync
-from circadia.cli.parser import Command, HistoryAction, build_parser
+from circadia.cli.parser import Command, build_parser
 from circadia.cli.report import print_calibration, print_report, records
 from circadia.config import Config, ConfigError, home_schema, load, render
 from circadia.devices import AmbiguousSensorError
-from circadia.history import History
 from circadia.overview import overview
 from circadia.preview import Arrival, Visit, simulate
 from circadia.replay import replay
@@ -83,8 +82,6 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
                 for hint in config.hints:
                     print(hint)
                 print(f"Valid configuration for {', '.join(config.rooms)}")
-        case Command.HISTORY:
-            _run_history(config, args)
         case Command.REPLAY:
             run(replay(config, args.trace, args.start))
         case Command.RUN:
@@ -99,26 +96,6 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
                 print(render(report), end="")
         case _:
             print_report(_room_report(config, args), args.json)
-
-
-def _run_history(config: Config, args: argparse.Namespace) -> None:
-    history = History(config)
-    match args.action:
-        case HistoryAction.FORGET:
-            print(json.dumps({"deleted": history.forget(args.room)}))
-        case HistoryAction.REPORT:
-            rows = history.statistics(args.start, args.end, args.room, within_seconds=args.within)
-            print(json.dumps(rows, indent=2))
-        case HistoryAction.SNAPSHOT:
-            print(json.dumps(history.snapshot(args.at, args.room), indent=2))
-        case HistoryAction.EXPLAIN:
-            print(json.dumps(history.explain(args.event_id), indent=2))
-        case HistoryAction.EVENTS:
-            for event in history.events(args.start, args.end, args.room):
-                print(json.dumps(event, separators=(",", ":")))
-        case HistoryAction.EXPORT:
-            for frame in history.export(args.start, args.end, args.room):
-                print(json.dumps(frame, separators=(",", ":")))
 
 
 def _room_report(config: Config, args: argparse.Namespace) -> Explanation | Arrival:

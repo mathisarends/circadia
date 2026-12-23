@@ -18,7 +18,7 @@ from hueify.clip.models import (
 
 from circadia.adapters.fade import fade_over
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
-from circadia.application import Clock, Journal
+from circadia.application import Clock
 from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
 
 _LOG = logging.getLogger(__name__)
@@ -113,20 +113,16 @@ class Reachability:
         self._update(event.id, event.status, report)
 
     async def refresh(
-        self,
-        report: _Report,
-        expected: Mapping[UUID, ExpectedUpdate],
-        *,
-        history: Journal | None = None,
+        self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]
     ) -> list[Light]:
         try:
-            return await self._refresh(report, expected, history)
+            return await self._refresh(report, expected)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
             _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
             return []
 
     async def _refresh(
-        self, report: _Report, expected: Mapping[UUID, ExpectedUpdate], history: Journal | None
+        self, report: _Report, expected: Mapping[UUID, ExpectedUpdate]
     ) -> list[Light]:
         lights, links = await asyncio.gather(
             self._hue.clip.lights.list(), self._hue.clip.zigbee_connectivity.list()
@@ -137,8 +133,6 @@ class Reachability:
         self._inventory = {light.id: light for light in lights.data if light.id in self._rooms}
         for light in lights.data:
             if light.id in self._rooms:
-                if history is not None:
-                    history.record("hue", self._rooms[light.id], event=light)
                 self._lights_by_device.setdefault(light.owner.rid, set()).add(light.id)
         self._device_by_link = {
             link.id: link.owner.rid for link in links.data if link.owner is not None

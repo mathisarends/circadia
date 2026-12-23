@@ -53,12 +53,6 @@ Both layouts use the same rules.
 - Local times are `HH:MM`. IEEE addresses and colors need quotes.
 - Unknown keys are errors. YAML anchors and aliases are not supported.
 
-## Local history
-
-Add `history: {path: data/history/history.sqlite3, keep: 365d}` at the top level to record
-events. Omit it to keep recording off. See [event history](history.md) for storage,
-privacy, replay and deletion. Changes to these settings need a service restart.
-
 ## Generate the file
 
 Start with sensors already paired to Zigbee2MQTT and lights grouped into rooms

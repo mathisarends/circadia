@@ -1,16 +1,14 @@
 import asyncio
-import json
 from collections.abc import AsyncGenerator
 from contextlib import aclosing, suppress
 from datetime import UTC
-from uuid import uuid4
 
 import aiomqtt
 
 from circadia.adapters.encoding import encode
 from circadia.adapters.room_api import RequestDecoder, state_payload
 from circadia.adapters.topics import MqttTopic
-from circadia.application import Clock, Engine, Journal, RoomInbox, correlated
+from circadia.application import Clock, Engine, Journal, RoomInbox
 from circadia.config import Config, MqttSettings
 from circadia.domain import State, zigbee_ready
 
@@ -24,10 +22,7 @@ _CLEAR_RETAINED = ""
 
 
 class MqttGateway:
-    def __init__(
-        self, config: Config, clock: Clock, log: Journal, *, history: Journal | None = None
-    ) -> None:
-        self._history = history
+    def __init__(self, config: Config, clock: Clock, log: Journal) -> None:
         self._rooms = frozenset(config.rooms)
         self._requests = RequestDecoder(config)
         self._engine: Engine | None = None
@@ -129,24 +124,8 @@ class MqttGateway:
         except (ValueError, OverflowError, RecursionError) as exc:
             self._log.record("invalid_payload", "", topic=topic, error=str(exc))
             return
-        if self._history is None:
-            for room, event in events:
-                inbox.put(room, event)
-            return
-        room = topic.removeprefix(MqttTopic.ROOM_PREFIX).removesuffix(MqttTopic.INTENT_SUFFIX)
-        if room not in self._rooms:
-            return
-        try:
-            payload = json.loads(message.payload)
-        except (ValueError, RecursionError):
-            payload = None
-        identifier = payload.get("correlation_id") if events and isinstance(payload, dict) else None
-        with correlated(identifier or uuid4().hex):
-            self._history.record(
-                "intent", room, topic=topic, payload=payload, retained=message.retain
-            )
-            for destination, event in events:
-                inbox.put(destination, event)
+        for room, event in events:
+            inbox.put(room, event)
 
 
 def broker_client(

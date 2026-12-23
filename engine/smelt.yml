@@ -6,7 +6,7 @@ architecture:
       public: ['.']
   layers:
     domain:
-      modules: [circadia.domain, circadia.status]
+      modules: [circadia.domain]
       may_depend_on: []
     application:
       modules: [circadia.application]
@@ -28,7 +28,7 @@ architecture:
       may_depend_on: [application, configuration]
       third_party: {allow: [dishka]}
     execution:
-      modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile, circadia.history, circadia.traces.export]
+      modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
       may_depend_on: [adapters, application, configuration, domain, offline, wiring]
       third_party: {allow: [pydantic, z2mify]}
     cli:
