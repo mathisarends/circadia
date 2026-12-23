@@ -24,16 +24,16 @@ async def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         yield app
 
 
-async def _next(rpc: WebSocketTestClient, event_type: str) -> _Event:
+async def _next(screen: WebSocketTestClient, event_type: str) -> _Event:
     while True:
-        _, message = await rpc.next_notification(timeout_seconds=5)
+        _, message = await screen.next_notification(timeout_seconds=5)
         if message["payload"].get("type") == event_type:
             return message["payload"]
 
 
-async def _open_snapshot(rpc: WebSocketTestClient) -> _Event:
-    await rpc.request("home.watch.open")
-    return await _next(rpc, "snapshot")
+async def _open_snapshot(screen: WebSocketTestClient) -> _Event:
+    await screen.request("home.watch.open")
+    return await _next(screen, "snapshot")
 
 
 def _room(home: _Event, room_id: str) -> _Event:
@@ -58,13 +58,13 @@ async def test_a_saved_room_reaches_every_screen(app: FastAPI) -> None:
 
 
 async def test_a_rejected_change_says_why(app: FastAPI) -> None:
-    async with WebSocketTestClient(app, "/live") as rpc:
-        home = (await _open_snapshot(rpc))["home"]
+    async with WebSocketTestClient(app, "/live") as screen:
+        home = (await _open_snapshot(screen))["home"]
         hallway, office = _room(home, "flur"), _room(home, "arbeitszimmer")
         foreign = {**hallway, "lamps": office["lamps"]}
 
         with pytest.raises(CallFailed, match="Home rejected") as failure:
-            await rpc.request("home.change", {"rooms": {"flur": foreign}})
+            await screen.request("home.change", {"rooms": {"flur": foreign}})
 
     assert failure.value.problem is not None
     assert failure.value.code == "home_rejected"
@@ -75,14 +75,14 @@ async def test_a_preview_reaches_the_lamps_until_the_screen_leaves(app: FastAPI)
     light = {"brightness": 7, "warmth": 93}
     async with WebSocketTestClient(app, "/live") as watcher:
         await _open_snapshot(watcher)
-        async with WebSocketTestClient(app, "/live") as rpc:
+        async with WebSocketTestClient(app, "/live") as screen:
             show = {"room_id": "arbeitszimmer", "lights": {_CEILING_LAMP: light}}
             with pytest.raises(CallFailed, match="Preview not held"):
-                await rpc.request("preview.show", show)
-            await rpc.request("preview.hold.open", {"room_id": "arbeitszimmer"})
-            await rpc.next_notification(timeout_seconds=5)
+                await screen.request("preview.show", show)
+            await screen.request("preview.hold.open", {"room_id": "arbeitszimmer"})
+            await screen.next_notification(timeout_seconds=5)
 
-            await rpc.request("preview.show", show)
+            await screen.request("preview.show", show)
 
             shown = await _next(watcher, "lamp")
             while shown["lamp"]["light"] != light:
@@ -95,20 +95,20 @@ async def test_a_preview_reaches_the_lamps_until_the_screen_leaves(app: FastAPI)
 
 async def test_motion_and_switches_from_outside_are_reported(app: FastAPI) -> None:
     http = TestClient(app)
-    async with WebSocketTestClient(app, "/live") as rpc:
-        await _open_snapshot(rpc)
+    async with WebSocketTestClient(app, "/live") as screen:
+        await _open_snapshot(screen)
 
         assert http.post(f"/simulation/sensors/{_DOOR_SENSOR}/motion").status_code == 204
-        sensor = await _next(rpc, "sensor")
+        sensor = await _next(screen, "sensor")
         while not sensor["sensor"]["isActive"] or sensor["sensor"]["id"] != _DOOR_SENSOR:
-            sensor = await _next(rpc, "sensor")
+            sensor = await _next(screen, "sensor")
         assert sensor["sensor"] == {"id": _DOOR_SENSOR, "isActive": True, "battery": 12}
 
         switched = http.put(f"/simulation/lamps/{_CEILING_LAMP}", json={"isOn": False})
         assert switched.status_code == 204
-        lamp = await _next(rpc, "lamp")
+        lamp = await _next(screen, "lamp")
         while lamp["lamp"]["id"] != _CEILING_LAMP or lamp["lamp"]["isOn"]:
-            lamp = await _next(rpc, "lamp")
+            lamp = await _next(screen, "lamp")
 
 
 async def test_other_websites_cannot_connect(app: FastAPI) -> None:

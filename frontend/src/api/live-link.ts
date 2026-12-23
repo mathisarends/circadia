@@ -8,13 +8,13 @@ import type { Studio } from "../studio/studio";
 import {
   createClient,
   problemFrom,
-  RpcClientError,
   type Client,
   type HomeSchema,
   type LampStateSchema,
   type SensorStateSchema,
   type SnapshotEvent,
 } from "./generated/src";
+import { WebSocketRemoteError } from "./generated/src/runtime/websocket";
 import { LivePreview } from "./live-preview";
 import { changeBetween, planOf, savedHomeFrom, type Plan } from "./wire";
 
@@ -30,8 +30,7 @@ const pause = (milliseconds: number) => new Promise((resume) => setTimeout(resum
 function refusalIn(error: unknown) {
   const problem = problemFrom(error);
   if (problem) return typeof problem.reason === "string" ? problem.reason : problem.title;
-  const wasAnswered = error instanceof RpcClientError && error.name === "RpcRemoteError";
-  return wasAnswered ? error.message : null;
+  return error instanceof WebSocketRemoteError ? error.message : null;
 }
 
 export class LiveLink implements HomeLink {
@@ -52,7 +51,7 @@ export class LiveLink implements HomeLink {
   constructor() {
     this.api = createClient({
       baseUrl: "/",
-      rpc: {
+      websocket: {
         reconnect: true,
         reconnectMaxDelayMs: LONGEST_RECONNECT_DELAY_MS,
         onStateChange: (_, state) => this.showConnection(state === "connected"),

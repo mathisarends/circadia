@@ -18,23 +18,23 @@ import type {
 export const routes = {
   homeChange: defineRoute<HomeChangeSchema, HomeSchema>({
     method: "home.change",
-    server: "rpc_live",
+    server: "websocket_live",
   }),
   previewShow: defineRoute<PreviewShowParams, null>({
     method: "preview.show",
     idempotent: true,
-    server: "rpc_live",
+    server: "websocket_live",
   }),
 } as const;
 
 export const notifications = {
   homeWatch: defineNotification<SnapshotEvent | HomeChangedEvent | LampChangedEvent | SensorChangedEvent>({
     method: "home.watch",
-    server: "rpc_live",
+    server: "websocket_live",
   }),
   previewHold: defineNotification<PreviewHeldEvent>({
     method: "preview.hold",
     errorMapper: errorFromResponse,
-    server: "rpc_live",
+    server: "websocket_live",
   }),
 } as const;

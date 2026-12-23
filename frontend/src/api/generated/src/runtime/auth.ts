@@ -2,7 +2,7 @@ import type { HttpConfig } from "./http.js";
 import { ProblemError, TransportError } from "./problem.js";
 
 export interface AuthContext {
-  readonly transport: "http" | "sse" | "rpc";
+  readonly transport: "http" | "sse" | "websocket";
   readonly url: URL;
   readonly signal: AbortSignal;
 }
@@ -25,7 +25,7 @@ export interface ClientAuth {
 const CARRIERS = {
   http: ["headers"],
   sse: ["headers"],
-  rpc: ["query", "subprotocols"],
+  websocket: ["query", "subprotocols"],
 } as const;
 
 export function sessionAuth(

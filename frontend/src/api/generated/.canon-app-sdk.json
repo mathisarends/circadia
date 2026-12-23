@@ -14,18 +14,18 @@
     "src/runtime/http-errors.ts",
     "src/runtime/http.ts",
     "src/runtime/problem.ts",
-    "src/runtime/rpc/client.ts",
-    "src/runtime/rpc/core.ts",
-    "src/runtime/rpc/endpoints.ts",
-    "src/runtime/rpc/errors.ts",
-    "src/runtime/rpc/index.ts",
-    "src/runtime/rpc/models.ts",
-    "src/runtime/rpc/namespaces/home.ts",
-    "src/runtime/rpc/namespaces/index.ts",
-    "src/runtime/rpc/namespaces/preview.ts",
-    "src/runtime/rpc/problem.ts",
-    "src/runtime/rpc/routes.ts",
-    "src/runtime/rpc/transport.ts",
+    "src/runtime/websocket/client.ts",
+    "src/runtime/websocket/core.ts",
+    "src/runtime/websocket/endpoints.ts",
+    "src/runtime/websocket/errors.ts",
+    "src/runtime/websocket/index.ts",
+    "src/runtime/websocket/models.ts",
+    "src/runtime/websocket/namespaces/home.ts",
+    "src/runtime/websocket/namespaces/index.ts",
+    "src/runtime/websocket/namespaces/preview.ts",
+    "src/runtime/websocket/problem.ts",
+    "src/runtime/websocket/routes.ts",
+    "src/runtime/websocket/transport.ts",
     "tsconfig.json"
   ],
   "operations": {
@@ -49,16 +49,16 @@
       "route": "GET /health",
       "client": "health.get"
     },
-    "rpc:home.change": {
+    "websocket:home.change": {
       "client": "home.change"
     },
-    "rpc:preview.show": {
+    "websocket:preview.show": {
       "client": "preview.show"
     },
-    "rpc:home.watch": {
+    "websocket:home.watch": {
       "client": "home.watch"
     },
-    "rpc:preview.hold": {
+    "websocket:preview.hold": {
       "client": "preview.hold"
     }
   }
