@@ -1,5 +1,8 @@
+from __future__ import annotations
+
+import copy
 from collections.abc import Collection, Mapping
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -121,9 +124,9 @@ class HomeRoom(Behavior, Equipment):
         ),
     )
 
-    def with_scheduled_light(self, phases: Collection[str]) -> Self:
+    def with_scheduled_light(self, phases: Collection[str]) -> HomeRoom:
         scheduled = {phase: _light_scene(phase) for phase in self.light if phase in phases}
-        return self.model_copy(update={"schedule": {**self.schedule, **scheduled}})
+        return copy.replace(self, schedule={**self.schedule, **scheduled})
 
 
 class Ignored(Model):

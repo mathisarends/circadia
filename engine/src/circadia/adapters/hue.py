@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
@@ -188,7 +189,7 @@ class HueLights:
             for key, action in actions.items():
                 if key in eligible:
                     fade = fade_over(seconds)
-                    targets[key] = action.model_copy(update={"dynamics": fade})
+                    targets[key] = copy.replace(action, dynamics=fade)
         else:
             for key in eligible:
                 targets[key] = _update(scene[key], seconds, command.levels)
@@ -220,7 +221,7 @@ class HueLights:
             self._reachability.limit_levels(light, target)
             if target.brightness is None or target.brightness >= present.brightness:
                 continue
-            desired = present.model_copy(update={"dimming": target.dimming})
+            desired = copy.replace(present, dimming=target.dimming)
             echo = ExpectedUpdate(
                 desired, present, sent, seconds, echo_after_fade_seconds=until_next_write
             )
