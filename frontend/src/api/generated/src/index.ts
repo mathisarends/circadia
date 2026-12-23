@@ -1,5 +1,5 @@
 export { createClient, type Client } from "./client.js";
-export type { ClientOptions, RpcConnectOptions } from "./context.js";
+export type { ClientOptions, WebSocketConnectOptions } from "./context.js";
 export type {
   ClientAuth,
   AuthContext,
@@ -14,7 +14,7 @@ export {
   problemFrom,
   type Problem,
 } from "./runtime/problem.js";
-export { RpcClientError } from "./runtime/rpc/index.js";
+export { WebSocketClientError } from "./runtime/websocket/index.js";
 export const problemCodes = {
   deviceNotFound: "device_not_found",
   forbiddenOrigin: "forbidden_origin",

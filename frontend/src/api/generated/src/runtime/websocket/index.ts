@@ -9,29 +9,29 @@ export {
   problemFrom,
 } from "./problem.js";
 export type { Problem } from "./problem.js";
-export { RpcClient } from "./client.js";
+export { WebSocketClient } from "./client.js";
 export * from "./namespaces/index.js";
 export {
-  RpcStream,
-  RpcClientError,
-  RpcConnectError,
-  RpcConnectionLostError,
-  RpcRemoteError,
-  RpcRequestTimeoutError,
-  RpcResponseValidationError,
-  RpcTransportError,
+  WebSocketStream,
+  WebSocketClientError,
+  WebSocketConnectError,
+  WebSocketConnectionLostError,
+  WebSocketRemoteError,
+  WebSocketRequestTimeoutError,
+  WebSocketResponseValidationError,
+  WebSocketTransportError,
 } from "./core.js";
 export type {
   JsonValue,
-  RpcClientCore,
-  RpcClientMiddleware,
-  RpcClientCall,
-  RpcClientCallOutcome,
-  RpcConnectionState,
-  RpcNotificationOverflowHandler,
-  RpcRouteInfo,
-  RpcRequestOptions,
-  RpcTransport,
+  WebSocketClientCore,
+  WebSocketClientMiddleware,
+  WebSocketClientCall,
+  WebSocketClientCallOutcome,
+  WebSocketConnectionState,
+  WebSocketNotificationOverflowHandler,
+  WebSocketRouteInfo,
+  WebSocketRequestOptions,
+  ClientTransport,
 } from "./core.js";
 export * from "./errors.js";
 export { routes, notifications } from "./routes.js";

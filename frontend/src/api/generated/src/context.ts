@@ -1,27 +1,27 @@
 import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
 import { createHttp, type Http, type HttpConfig } from "./runtime/http.js";
-import { RpcClient } from "./runtime/rpc/client.js";
-import type { RpcConnectionState } from "./runtime/rpc/index.js";
+import { WebSocketClient } from "./runtime/websocket/client.js";
+import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
 
 export interface ClientOptions extends HttpConfig {
   auth?: ClientAuth;
-  rpc?: Omit<RpcOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
+  websocket?: Omit<ConnectionOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
 }
 
-type RpcOptions = NonNullable<Parameters<typeof RpcClient.connect>[0]>;
+type ConnectionOptions = NonNullable<Parameters<typeof WebSocketClient.connect>[0]>;
 
-/** Options for a session's dedicated RPC connection. */
-export interface RpcConnectOptions {
+/** Options for a session's dedicated WebSocket connection. */
+export interface WebSocketConnectOptions {
   /** Reconnect dropped sockets; defaults to `false`. */
   reconnect?: boolean;
   /** Cancels opening; aborting it later closes the connection. */
   signal?: AbortSignal;
-  onStateChange?: RpcOptions["onStateChange"];
+  onStateChange?: ConnectionOptions["onStateChange"];
 }
 
-/** A dedicated RPC connection and the context of its API classes. */
+/** A dedicated WebSocket connection and the context of its API classes. */
 export interface Connection {
-  client: RpcClient;
+  client: WebSocketClient;
   context: Context;
 }
 
@@ -29,8 +29,8 @@ export interface Context {
   http: Http;
   signal(signal?: AbortSignal): AbortSignal;
   close(): Promise<void>;
-  rpc(): Promise<RpcClient>;
-  connect(options?: RpcConnectOptions): Promise<Connection>;
+  websocket(): Promise<WebSocketClient>;
+  connect(options?: WebSocketConnectOptions): Promise<Connection>;
 }
 
 /** Gives the generated API classes their client's shared transports. */
@@ -50,26 +50,26 @@ export abstract class Resource {
     return this.#context.signal(signal);
   }
 
-  protected rpc(): Promise<RpcClient> {
-    return this.#context.rpc();
+  protected websocket(): Promise<WebSocketClient> {
+    return this.#context.websocket();
   }
 
-  /** Open a dedicated RPC connection for a session class. */
-  protected static connection(resource: Resource, options?: RpcConnectOptions): Promise<Connection> {
+  /** Open a dedicated WebSocket connection for a session class. */
+  protected static connection(resource: Resource, options?: WebSocketConnectOptions): Promise<Connection> {
     return resource.#context.connect(options);
   }
 }
 
-/** A dedicated RPC connection that runs one namespace's operations. */
+/** A dedicated WebSocket connection that runs one namespace's operations. */
 export abstract class Session extends Resource implements AsyncDisposable {
-  readonly #client: RpcClient;
+  readonly #client: WebSocketClient;
 
   constructor(connection: Connection) {
     super(connection.context);
     this.#client = connection.client;
   }
 
-  get state(): RpcConnectionState {
+  get state(): WebSocketConnectionState {
     return this.#client.state;
   }
 
@@ -104,33 +104,33 @@ export function makeContext(options: ClientOptions): Context {
   const life = new AbortController();
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
-  function openRpc(lifetime: AbortSignal, options: Pick<RpcOptions, "lazy" | "reconnect" | "onStateChange">): Promise<RpcClient> {
+  function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
     const versions = new Map<string, number>();
-    return RpcClient.connect({
+    return WebSocketClient.connect({
       baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
-      ...config.rpc, ...options, signal: lifetime,
+      ...config.websocket, ...options, signal: lifetime,
       ...(config.auth && {
         credentials: async (endpoint, openingSignal) => {
           const signal = openingSignal ? AbortSignal.any([openingSignal, lifetime]) : lifetime;
           const url = new URL(endpoint.url);
-          const { value, version } = await auth.credentials({transport:"rpc", url: new URL(url), signal});
+          const { value, version } = await auth.credentials({transport:"websocket", url: new URL(url), signal});
           versions.set(url.href, version);
           for (const [key, entry] of Object.entries(value.query ?? {})) url.searchParams.set(key, entry);
           return {url, subprotocols: [...new Set([...(endpoint.subprotocols ?? []), ...(value.subprotocols ?? [])])]};
         },
         ...(config.auth.onCredentialsExpired && {onCredentialsExpired: ({endpoint, signal}) =>
           auth.renew(
-            {transport:"rpc", url:new URL(endpoint.url), signal: AbortSignal.any([signal,lifetime])},
+            {transport:"websocket", url:new URL(endpoint.url), signal: AbortSignal.any([signal,lifetime])},
             versions.get(new URL(endpoint.url).href),
           )}),
       }),
     });
   }
-  let opening: Promise<RpcClient> | undefined;
-  async function rpc(): Promise<RpcClient> {
+  let opening: Promise<WebSocketClient> | undefined;
+  async function websocket(): Promise<WebSocketClient> {
     life.signal.throwIfAborted();
     if (!opening) {
-      const pending: Promise<RpcClient> = openRpc(life.signal, {lazy: true}).catch(error => {
+      const pending: Promise<WebSocketClient> = openWebSocket(life.signal, {lazy: true}).catch(error => {
         if (opening === pending) opening = undefined;
         throw error;
       });
@@ -146,12 +146,12 @@ export function makeContext(options: ClientOptions): Context {
     life.signal.throwIfAborted();
     return client;
   }
-  const connections = new Set<RpcClient>();
-  async function connect(options: RpcConnectOptions = {}): Promise<Connection> {
+  const connections = new Set<WebSocketClient>();
+  async function connect(options: WebSocketConnectOptions = {}): Promise<Connection> {
     life.signal.throwIfAborted();
     const ended = new AbortController();
     const lifetime = AbortSignal.any([life.signal, ended.signal, ...(options.signal ? [options.signal] : [])]);
-    const client = await openRpc(lifetime, {
+    const client = await openWebSocket(lifetime, {
       lazy: false, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
     });
     if (lifetime.aborted) {
@@ -167,7 +167,7 @@ export function makeContext(options: ClientOptions): Context {
     return {client, context: {
       ...context,
       signal: signal => signal ? AbortSignal.any([lifetime, signal]) : lifetime,
-      rpc: async () => {
+      websocket: async () => {
         lifetime.throwIfAborted();
         return client;
       },
@@ -186,7 +186,7 @@ export function makeContext(options: ClientOptions): Context {
   const context: Context = {
     http, close,
     signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
-    rpc, connect,
+    websocket, connect,
   };
   return context;
 }

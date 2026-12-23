@@ -1,19 +1,22 @@
 import { Resource } from "../context.js";
 import type * as M from "../models.js";
 import type { HttpOptions } from "../runtime/http.js";
-import type { RpcRequestOptions, RpcStream } from "../runtime/rpc/core.js";
+import type {
+  WebSocketRequestOptions,
+  WebSocketStream,
+} from "../runtime/websocket/core.js";
 
 export class HomeApi extends Resource {
   /**
    * Save the changed parts and return the home as it is now.
    *
-   * RPC home.change
+   * WebSocket home.change
    */
   change(
     params: M.HomeChangeSchema = {},
-    options?: RpcRequestOptions,
+    options?: WebSocketRequestOptions,
   ): Promise<M.HomeSchema> {
-    return this.rpc().then((c) => c.home.change(params, options));
+    return this.websocket().then((c) => c.home.change(params, options));
   }
 
   /**
@@ -28,11 +31,11 @@ export class HomeApi extends Resource {
   /**
    * Send the whole home first, then every change.
    *
-   * RPC home.watch
+   * WebSocket home.watch
    */
   watch(
     options?: { readonly signal?: AbortSignal },
-  ): Promise<RpcStream<M.SnapshotEvent | M.HomeChangedEvent | M.LampChangedEvent | M.SensorChangedEvent>> {
-    return this.rpc().then((c) => c.home.watch(options));
+  ): Promise<WebSocketStream<M.SnapshotEvent | M.HomeChangedEvent | M.LampChangedEvent | M.SensorChangedEvent>> {
+    return this.websocket().then((c) => c.home.watch(options));
   }
 }

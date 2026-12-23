@@ -9,7 +9,7 @@ dependencies = [
     "ambient-light-engine",
     "dishka>=1.10,<2",
     "fastapi>=0.165,<1",
-    "fastapi-canon>=0.43,<0.44",
+    "fastapi-canon>=0.44,<0.45",
     "pydantic>=2.11.2,<3",
     "pydantic-settings>=2,<3",
     "uvicorn[standard]>=0.35,<1",
