@@ -62,6 +62,7 @@ rules:
   project/wall-clock-in-domain: error
   docs/excess-paragraph-words: {severity: error, max: 80}
   docs/missing-document-budget: error
+  layout/missing-interface-docstring: {severity: "off", reason: An interface needs a docstring only for what its names and types cannot say.}
 
 ignore:
   - rule: meta/uncovered-package-facade

@@ -6,26 +6,22 @@ from backend.features.home.domain import Home, HomeChange, LampId, Light, RoomId
 
 class HomeStore(ABC):
     @abstractmethod
-    async def load(self) -> Home:
-        """Read the home. Raise HomeRejectedError when it is invalid."""
+    async def load(self) -> Home: ...
 
     @abstractmethod
     async def reload(self) -> Home | None:
         """Return the home if somebody else changed it validly since the last read."""
 
     @abstractmethod
-    async def change(self, change: HomeChange) -> Home:
-        """Save only what differs and return the result, or raise HomeRejectedError."""
+    async def change(self, change: HomeChange) -> Home: ...
 
 
 class RoomPreview(ABC):
     @abstractmethod
-    async def hold(self, room_id: RoomId) -> None:
-        """Keep the automation away from the lamps of a room."""
+    async def hold(self, room_id: RoomId) -> None: ...
 
     @abstractmethod
-    async def show(self, room_id: RoomId, lights: Mapping[LampId, Light]) -> None:
-        """Set lamps of a held room."""
+    async def show(self, room_id: RoomId, lights: Mapping[LampId, Light]) -> None: ...
 
     @abstractmethod
     async def release(self, room_id: RoomId) -> None:
@@ -34,16 +30,13 @@ class RoomPreview(ABC):
 
 class OutsideWorld(ABC):
     @abstractmethod
-    def report_motion(self, sensor_id: SensorId) -> None:
-        """Let a sensor see somebody, or raise DeviceNotFoundError."""
+    def report_motion(self, sensor_id: SensorId) -> None: ...
 
     @abstractmethod
-    def leave(self, room_id: RoomId) -> None:
-        """Empty a room at once, or raise DeviceNotFoundError."""
+    def leave(self, room_id: RoomId) -> None: ...
 
     @abstractmethod
-    def switch_lamp(self, lamp_id: LampId, *, is_on: bool) -> None:
-        """Switch a lamp as the Hue app would, or raise DeviceNotFoundError."""
+    def switch_lamp(self, lamp_id: LampId, *, is_on: bool) -> None: ...
 
 
 class HomeClock(ABC):
