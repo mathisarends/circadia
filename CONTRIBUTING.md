@@ -88,6 +88,8 @@ Use `uv run --locked smelt explain <rule>` to look up a finding. To install the 
 
 Never commit credentials, network keys or private device data. `.env` and `local/` are ignored by Git. Remove private data from recordings before using them as fixtures.
 
+For the [frontend](frontend/README.md), install Node.js 24 and run the checks in its README. CI runs them except for the browser tests, which need Chrome on Windows.
+
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
 
 ## Release
