@@ -13,7 +13,10 @@ export class PreviewApi extends Resource {
    */
   hold(
     params: M.PreviewHoldParams,
-    options?: { readonly signal?: AbortSignal },
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly onReopen?: () => void | Promise<void>;
+    },
   ): Promise<WebSocketStream<M.PreviewHeldEvent>> {
     return this.websocket().then((c) => c.preview.hold(params, options));
   }

@@ -103,6 +103,9 @@ export class WebSocketClient {
       readonly onCredentialsExpired?: ConstructorParameters<
         typeof WebSocketTransportPool
       >[0]["onCredentialsExpired"];
+      readonly renewals?: ConstructorParameters<
+        typeof WebSocketTransportPool
+      >[0]["renewals"];
       readonly reconnect?: boolean | undefined;
       readonly reconnectInitialDelayMs?: number | undefined;
       readonly reconnectMaxDelayMs?: number | undefined;
@@ -134,7 +137,9 @@ export class WebSocketClient {
     const pool = new WebSocketTransportPool({
       endpoints: [...resolveEndpoints(variables, overrides)],
       reconnect: options.reconnect,
+      lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,
+      renewals: options.renewals,
       reconnectInitialDelayMs: options.reconnectInitialDelayMs,
       reconnectMaxDelayMs: options.reconnectMaxDelayMs,
       reconnectMaxAttempts:

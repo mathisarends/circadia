@@ -7,14 +7,19 @@ export type {
 } from "./runtime/auth.js";
 export type * from "./models.js";
 export { HttpError, type HttpOptions } from "./runtime/http.js";
+export { problemFrom, type ProblemByCode } from "./problems.js";
 export {
+  ClientError,
   ProblemError,
   ProtocolError,
   TransportError,
-  problemFrom,
   type Problem,
 } from "./runtime/problem.js";
-export { WebSocketClientError } from "./runtime/websocket/index.js";
+export {
+  WebSocketClientError,
+  WebSocketConnectError,
+  WebSocketRemoteError,
+} from "./runtime/websocket/index.js";
 export const problemCodes = {
   deviceNotFound: "device_not_found",
   forbiddenOrigin: "forbidden_origin",

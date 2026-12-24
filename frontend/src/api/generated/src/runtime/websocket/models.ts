@@ -31,6 +31,15 @@ export type SunEvent = import("../../models.js").SunEvent;
 export const SunEvent = {"RISE": "rise", "SET": "set"} as const;
 export type SunTimesSchema = import("../../models.js").SunTimesSchema;
 export type WaitingRoomSchema = import("../../models.js").WaitingRoomSchema;
+export type HomeEventSchema = import("../../models.js").HomeEventSchema;
 export type Point = import("../../models.js").Point;
 export type ViewAngle = import("../../models.js").ViewAngle;
+export const HomeEventSchemaType = {
+  HOME: "home",
+  LAMP: "lamp",
+  SENSOR: "sensor",
+  SNAPSHOT: "snapshot",
+} as const;
 
+export type HomeEventSchemaType =
+  (typeof HomeEventSchemaType)[keyof typeof HomeEventSchemaType];

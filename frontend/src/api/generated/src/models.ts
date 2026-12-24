@@ -24,9 +24,6 @@ export type ForbiddenOriginProblem = {
   type: "https://github.com/mathisarends/circadia/problems/forbidden_origin";
   [key: string]: unknown;
 };
-export type HTTPValidationError = {
-  detail?: ValidationError[];
-};
 export type HealthResponse = {
   status?: "ok";
 };
@@ -40,6 +37,7 @@ export type HomeChangedEvent = {
   home: HomeSchema;
   type: "home";
 };
+export type HomeEventSchema = SnapshotEvent | HomeChangedEvent | LampChangedEvent | SensorChangedEvent;
 export type HomeRejectedProblem = {
   code: "home_rejected";
   detail?: string;
@@ -206,13 +204,6 @@ export type SunEvent = "rise" | "set";
 export type SunTimesSchema = {
   rise: number;
   set: number;
-};
-export type ValidationError = {
-  ctx?: Record<string, unknown>;
-  input?: unknown;
-  loc: (string | number)[];
-  msg: string;
-  type: string;
 };
 export type ViewAngle = [number, number];
 export type WaitingRoomSchema = {

@@ -197,6 +197,31 @@
         "title": "HomeChangedEvent",
         "type": "object"
       },
+      "HomeEventSchema": {
+        "discriminator": {
+          "mapping": {
+            "home": "#/components/schemas/HomeChangedEvent",
+            "lamp": "#/components/schemas/LampChangedEvent",
+            "sensor": "#/components/schemas/SensorChangedEvent",
+            "snapshot": "#/components/schemas/SnapshotEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SnapshotEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HomeChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/LampChangedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SensorChangedEvent"
+          }
+        ]
+      },
       "HomeRejectedProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -1279,29 +1304,7 @@
       "overflow": "error",
       "params": null,
       "payload": {
-        "discriminator": {
-          "mapping": {
-            "home": "#/components/schemas/HomeChangedEvent",
-            "lamp": "#/components/schemas/LampChangedEvent",
-            "sensor": "#/components/schemas/SensorChangedEvent",
-            "snapshot": "#/components/schemas/SnapshotEvent"
-          },
-          "propertyName": "type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/SnapshotEvent"
-          },
-          {
-            "$ref": "#/components/schemas/HomeChangedEvent"
-          },
-          {
-            "$ref": "#/components/schemas/LampChangedEvent"
-          },
-          {
-            "$ref": "#/components/schemas/SensorChangedEvent"
-          }
-        ]
+        "$ref": "#/components/schemas/HomeEventSchema"
       },
       "reconnect": {
         "default": "fail",

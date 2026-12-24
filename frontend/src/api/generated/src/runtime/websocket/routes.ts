@@ -6,13 +6,10 @@ import { defineNotification, defineRoute } from "./core.js";
 import { errorFromResponse } from "./errors.js";
 import type {
   HomeChangeSchema,
-  HomeChangedEvent,
+  HomeEventSchema,
   HomeSchema,
-  LampChangedEvent,
   PreviewHeldEvent,
   PreviewShowParams,
-  SensorChangedEvent,
-  SnapshotEvent,
 } from "./models.js";
 
 export const routes = {
@@ -28,7 +25,7 @@ export const routes = {
 } as const;
 
 export const notifications = {
-  homeWatch: defineNotification<SnapshotEvent | HomeChangedEvent | LampChangedEvent | SensorChangedEvent>({
+  homeWatch: defineNotification<HomeEventSchema>({
     method: "home.watch",
     server: "websocket_live",
   }),
