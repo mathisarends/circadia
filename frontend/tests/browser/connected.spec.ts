@@ -99,6 +99,39 @@ test("a refused change is explained and taken back", async ({ home }) => {
   await expect.poll(async () => (await home.state()).spare.map(({ id }) => id)).toContain(NEW_SENSOR);
 });
 
+test("the app opens as soon as the backend answers", async ({ page }) => {
+  let refusals = 0;
+  let isDown = true;
+  await page.routeWebSocket(/\/live$/, (socket) => {
+    if (!isDown) return void socket.connectToServer();
+    refusals++;
+    return void socket.close();
+  });
+  await page.goto("/");
+  await expect.poll(() => refusals, { timeout: 8000 }).toBeGreaterThan(2);
+  await expect(page.locator("circadia-app")).toHaveCount(0);
+
+  isDown = false;
+  await expect(page.locator("circadia-app")).toBeVisible({ timeout: 8000 });
+});
+
+test("a connection the backend ended for good is opened again", async ({ page, home }) => {
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/live$/, (socket) => {
+    socket.connectToServer();
+    sockets.push(socket);
+  });
+  await home.load();
+
+  await sockets[0]!.close({ code: 1008, reason: "policy" });
+  await page.request.put(`/api/v1/simulation/lamps/${READING_LAMP}`, { data: { isOn: false } });
+  await expect.poll(() => home.lampLight(READING_LAMP), { timeout: 8000 }).toMatchObject({ isOn: false });
+  await expect(page.locator("circadia-notice")).not.toContainText("Keine Verbindung");
+
+  await page.request.put(`/api/v1/simulation/lamps/${READING_LAMP}`, { data: { isOn: true } });
+  await expect.poll(() => home.lampLight(READING_LAMP)).toMatchObject({ isOn: true });
+});
+
 test("a dropped connection comes back, and changes made meanwhile are saved", async ({ page, home }) => {
   const sockets: WebSocketRoute[] = [];
   let isDown = false;

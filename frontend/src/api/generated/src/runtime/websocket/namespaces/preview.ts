@@ -31,12 +31,15 @@ export class Preview {
   /** Keep the lamps of a room for this screen until the stream ends. */
   hold(
     params: PreviewHoldParams,
-    options?: { readonly signal?: AbortSignal },
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly onReopen?: () => void | Promise<void>;
+    },
   ): Promise<WebSocketStream<PreviewHeldEvent>> {
     return this.#core.openMessageStream(
       notifications.previewHold,
       params,
-      options?.signal,
+      options,
     );
   }
 }

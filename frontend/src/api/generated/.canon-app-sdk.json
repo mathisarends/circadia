@@ -10,6 +10,7 @@
     "src/features/simulation.ts",
     "src/index.ts",
     "src/models.ts",
+    "src/problems.ts",
     "src/runtime/auth.ts",
     "src/runtime/http-errors.ts",
     "src/runtime/http.ts",

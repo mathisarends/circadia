@@ -1,5 +1,5 @@
 import type { HttpConfig } from "./http.js";
-import { ProblemError, TransportError } from "./problem.js";
+import { ClientError, TransportError } from "./problem.js";
 
 export interface AuthContext {
   readonly transport: "http" | "sse" | "websocket";
@@ -17,7 +17,14 @@ export interface ClientAuth {
   getCredentials?(
     context: AuthContext,
   ): AuthCredentials | Promise<AuthCredentials>;
-  onCredentialsExpired?(context: AuthContext): void | Promise<void>;
+  /**
+   * Renew the credentials, or return `false` to report the original 401.
+   * `confirmed` is false when a WebSocket handshake failed without a visible
+   * status. The credentials may have expired, or the server may be down.
+   */
+  onCredentialsExpired?(
+    context: AuthContext & { readonly confirmed: boolean },
+  ): void | false | Promise<void | false>;
   /** Allow one retry of an otherwise non-retried method for a specific endpoint. */
   allowWriteRetry?(context: AuthContext & { readonly method: string }): boolean;
 }
@@ -34,7 +41,7 @@ export function sessionAuth(
   lifetime: AbortSignal,
 ) {
   let generation = 0;
-  let refreshing: Promise<void> | undefined;
+  let refreshing: Promise<boolean> | undefined;
   async function snapshot(context: AuthContext) {
     context.signal.throwIfAborted();
     if (refreshing) await untilAbort(refreshing, context.signal);
@@ -54,22 +61,31 @@ export function sessionAuth(
     return { value, version };
   }
   /** Resolves true once credentials newer than `version` are available. */
-  async function expired(context: AuthContext, version: number) {
+  async function expired(
+    context: AuthContext,
+    version: number,
+    confirmed = true,
+  ) {
     if (!provider?.onCredentialsExpired) return false;
-    if (version !== generation) return true;
-    if (!refreshing) {
-      const renew = provider.onCredentialsExpired.bind(provider);
-      // A caller can cancel its wait while other operations finish the same refresh.
-      refreshing = Promise.resolve()
-        .then(() => renew({ ...context, signal: lifetime }))
-        .then(() => {
-          generation++;
-        })
-        .finally(() => {
-          refreshing = undefined;
-        });
+    while (version === generation) {
+      const own = !refreshing;
+      if (!refreshing) {
+        const renew = provider.onCredentialsExpired.bind(provider);
+        // A caller can cancel its wait while other operations finish the same refresh.
+        refreshing = Promise.resolve()
+          .then(() => renew({ ...context, signal: lifetime, confirmed }))
+          .then((renewed) => {
+            if (renewed === false) return false;
+            generation++;
+            return true;
+          })
+          .finally(() => {
+            refreshing = undefined;
+          });
+      }
+      // A refresh declined for another request does not decide this one.
+      if (!(await untilAbort(refreshing, context.signal)) && own) return false;
     }
-    await untilAbort(refreshing, context.signal);
     return true;
   }
   function fetchFor(transport: "http" | "sse"): typeof globalThis.fetch {
@@ -81,8 +97,7 @@ export function sessionAuth(
         if (
           transport === "sse" ||
           init?.signal?.aborted ||
-          cause instanceof TransportError ||
-          cause instanceof ProblemError
+          cause instanceof ClientError
         ) throw cause;
         throw new TransportError("HTTP request failed", { cause });
       }
@@ -125,8 +140,12 @@ export function sessionAuth(
   return {
     credentials: snapshot,
     fetchFor,
-    renew: async (context: AuthContext, version = generation) => {
-      await expired(context, version);
+    renew: async (
+      context: AuthContext,
+      version = generation,
+      confirmed = true,
+    ) => {
+      await expired(context, version, confirmed);
     },
   };
 }

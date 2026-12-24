@@ -34,8 +34,11 @@ export class HomeApi extends Resource {
    * WebSocket home.watch
    */
   watch(
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<WebSocketStream<M.SnapshotEvent | M.HomeChangedEvent | M.LampChangedEvent | M.SensorChangedEvent>> {
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly onReopen?: () => void | Promise<void>;
+    },
+  ): Promise<WebSocketStream<M.HomeEventSchema>> {
     return this.websocket().then((c) => c.home.watch(options));
   }
 }

@@ -8,14 +8,7 @@ import type {
   WebSocketStream,
 } from "../core.js";
 import { routes, notifications } from "../routes.js";
-import type {
-  HomeChangeSchema,
-  HomeChangedEvent,
-  HomeSchema,
-  LampChangedEvent,
-  SensorChangedEvent,
-  SnapshotEvent,
-} from "../models.js";
+import type { HomeChangeSchema, HomeEventSchema, HomeSchema } from "../models.js";
 
 export class Home {
   readonly #core: WebSocketClientCore;
@@ -32,13 +25,14 @@ export class Home {
   }
 
   /** Send the whole home first, then every change. */
-  watch(
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<WebSocketStream<SnapshotEvent | HomeChangedEvent | LampChangedEvent | SensorChangedEvent>> {
+  watch(options?: {
+    readonly signal?: AbortSignal;
+    readonly onReopen?: () => void | Promise<void>;
+  }): Promise<WebSocketStream<HomeEventSchema>> {
     return this.#core.openMessageStream(
       notifications.homeWatch,
       undefined,
-      options?.signal,
+      options,
     );
   }
 }

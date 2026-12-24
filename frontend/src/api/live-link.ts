@@ -8,13 +8,14 @@ import type { Studio } from "../studio/studio";
 import {
   createClient,
   problemFrom,
+  TransportError,
   type Client,
+  type HomeEventSchema,
   type HomeSchema,
   type LampStateSchema,
   type SensorStateSchema,
   type SnapshotEvent,
 } from "./generated/src";
-import { WebSocketRemoteError } from "./generated/src/runtime/websocket";
 import { LivePreview } from "./live-preview";
 import { changeBetween, planOf, savedHomeFrom, type Plan } from "./wire";
 
@@ -22,16 +23,10 @@ const RETRY_AFTER_MS = 1000;
 const OFFLINE_IS_SHOWN_AFTER_MS = 1500;
 const LONGEST_RECONNECT_DELAY_MS = 2000;
 
-type Watched =
-  Awaited<ReturnType<Client["home"]["watch"]>> extends AsyncIterable<infer Event> ? Event : never;
-
 const pause = (milliseconds: number) => new Promise((resume) => setTimeout(resume, milliseconds));
 
-function refusalIn(error: unknown) {
-  const problem = problemFrom(error);
-  if (problem) return typeof problem.reason === "string" ? problem.reason : problem.title;
-  return error instanceof WebSocketRemoteError ? error.message : null;
-}
+const refusalIn = (error: unknown) =>
+  problemFrom(error, "home_rejected")?.reason ?? (error instanceof Error ? error.message : String(error));
 
 export class LiveLink implements HomeLink {
   readonly isDemo = false;
@@ -103,14 +98,13 @@ export class LiveLink implements HomeLink {
           opened();
         }
       } catch (error) {
-        console.info("Die Verbindung wird neu aufgebaut.", error);
+        console.info("Das Haus wird neu geladen.", error);
       }
-      this.showConnection(false);
       await pause(RETRY_AFTER_MS);
     }
   }
 
-  private receive(event: Watched) {
+  private receive(event: HomeEventSchema) {
     switch (event.type) {
       case "snapshot":
         return this.receiveSnapshot(event);
@@ -127,7 +121,6 @@ export class LiveLink implements HomeLink {
   }
 
   private receiveSnapshot({ minute, home, lamps, sensors }: SnapshotEvent) {
-    this.showConnection(true);
     setClock(minute);
     this.lamps.clear();
     this.sensors.clear();
@@ -164,12 +157,10 @@ export class LiveLink implements HomeLink {
         this.receiveHome(await this.api.home.change(change));
         this.agreed = plan;
       } catch (error) {
-        const refusal = refusalIn(error);
-        if (refusal) studio.notices.warn("Nicht gespeichert", refusal);
-        else {
+        if (error instanceof TransportError) {
           this.isDirty = true;
           await pause(RETRY_AFTER_MS);
-        }
+        } else studio.notices.warn("Nicht gespeichert", refusalIn(error));
       }
     }
     this.isSaving = false;
