@@ -9,6 +9,8 @@ Circadia controls Philips Hue lights using motion and presence sensors from
 and you get warm light. After midnight, you get a dim night light. In bright
 daylight, the lamps stay off.
 
+![A motion sensor turns on the light as someone enters the study. A presence sensor keeps it on while they sit still at the desk.](docs/study.webp)
+
 ## Quickstart
 
 With [uv](https://docs.astral.sh/uv/), you can try the [example home](config/circadia.yml)
