@@ -1,6 +1,6 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
-version: 4
-extends: [pkg:house_policy/base.yml]
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.36.0/docs/schema/smelt.schema.json
+version: 5
+extends: [.smelt/base.yml]
 
 project:
   workspace: uv
@@ -25,7 +25,6 @@ docs:
 architecture:
   members:
     backend: {may_depend_on: [engine]}
-    engine: {may_depend_on: []}
   importers:
     aiomqtt:
       only: [circadia.adapters.mqtt, circadia.adapters.diagnostics]
@@ -56,13 +55,12 @@ tests:
   mirror_exclude: [engine/tests/**]
 
 rules:
-  project/monotonic-clock-in-application: error
-  project/monotonic-clock-in-domain: error
-  project/wall-clock-in-application: error
-  project/wall-clock-in-domain: error
-  docs/excess-paragraph-words: {severity: error, max: 80}
-  docs/missing-document-budget: error
-  layout/missing-interface-docstring: {severity: "off", reason: An interface needs a docstring only for what its names and types cannot say.}
+  project/monotonic-clock-in-application: on
+  project/monotonic-clock-in-domain: on
+  project/wall-clock-in-application: on
+  project/wall-clock-in-domain: on
+  docs/excess-paragraph-words: {max: 80}
+  docs/missing-document-budget: on
 
 ignore:
   - rule: meta/uncovered-package-facade

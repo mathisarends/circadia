@@ -64,9 +64,7 @@ uv run circadia schema > config/circadia.schema.json
 Add tests for behavior changes and run everything before opening a pull request:
 
 ```sh
-uv run --locked ruff format --check .
-uv run --locked ruff check .
-uv run --locked smelt check --fail-on warning
+uv run --locked smelt verify
 uv run --locked ty check
 uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
 uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable duplicate-code src/backend
@@ -82,7 +80,9 @@ regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
-[smelt.yml](smelt.yml) extends the [House Policy](https://github.com/mathisarends/smelt/tree/v0.34.0/policies) and defines which modules may import each library. Update its tag in [pyproject.toml](pyproject.toml) together with `smelt-cli`. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
+`smelt verify` checks Ruff, the formatting and Smelt. The settings extend the shared [Smelt Policy](https://github.com/mathisarends/smelt/blob/v0.36.0/docs/policy.md), whose copies in [.smelt](.smelt) nobody edits by hand. After a Smelt upgrade, `uv run smelt policy sync` renews them.
+
+[smelt.yml](smelt.yml) defines which modules may import each library. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
 
 Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 

@@ -1,5 +1,4 @@
 architecture:
-  default_third_party: deny
   packages:
     domain-api:
       match: circadia.domain
@@ -53,16 +52,15 @@ style:
     reason: The Hue client groups its resources in namespaces.
 
 rules:
-  complexity/excess-module-imports: {severity: "off", reason: "The decision, the runtime and the CLI each bring many small modules together."}
-  complexity/excess-positional-parameters: {severity: warning, max: 5, reason: The engine has always allowed five.}
-  dishka/redundant-provider: {severity: "off", reason: Settings are read in a factory because Dishka cannot autowire them.}
-  idioms/prefer-callable-instance: {severity: "off", reason: Engine classes name their one operation.}
-  pydantic/prefer-model: {severity: "off", reason: Domain types are dataclasses. The traces turn the rule on below.}
+  complexity/excess-module-imports: {state: "off", reason: "The decision, the runtime and the CLI each bring many small modules together."}
+  complexity/excess-positional-parameters: {max: 5, reason: The engine has always allowed five.}
+  idioms/prefer-callable-instance: {state: "off", reason: Engine classes name their one operation.}
+  pydantic/prefer-model: {state: "off", reason: Domain types are dataclasses. The traces turn the rule on below.}
 
 overrides:
   - match: circadia.traces
     rules:
-      pydantic/prefer-model: error
+      pydantic/prefer-model: on
 
 ignore:
   - rule: meta/uncovered-package-facade

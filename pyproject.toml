@@ -1,30 +1,25 @@
 [tool.uv.workspace]
 members = ["backend", "engine"]
 
-[tool.uv.sources]
-house-policy = { git = "https://github.com/mathisarends/smelt", tag = "v0.34.0", subdirectory = "policies" }
-
 [dependency-groups]
 dev = [
     "pytest>=9,<10",
     "pytest-asyncio>=1",
     "pylint>=3.3",
-    "ruff>=0.12",
     "ty",
     "types-pyyaml",
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
-    "smelt-cli==0.34.0",
-    "house-policy",
+    "smelt-cli[policy]==0.36.0",
     "fastapi-canon[codegen]>=0.45,<0.46",
     "httpx2>=2.17,<3",
 ]
 
 [tool.ruff]
-line-length = 88
+extend = ".smelt/ruff.toml"
 src = ["backend/src", "engine/src"]
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B", "BLE", "UP", "ASYNC", "ANN"]
+extend-select = ["ANN"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
