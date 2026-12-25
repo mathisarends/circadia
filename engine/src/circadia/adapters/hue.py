@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping, Set
 from contextlib import asynccontextmanager
 from math import inf
 from uuid import UUID
@@ -179,16 +179,9 @@ class HueLights:
         if command.only:
             eligible = {key for key in eligible if str(key) in command.only}
         targets = self._restore(available, command.restore, seconds)
-        for choice in command.zones:
-            key = UUID(choice.light)
-            if key in eligible:
-                recipe = self._scene(room, choice.scene)
-                if isinstance(recipe, HueScene):
-                    raise LightUnavailable(
-                        f"A rule cannot use the Hue scene {choice.scene}"
-                    )
-                targets[key] = _update(recipe[key], seconds)
-                eligible.remove(key)
+        zoned = self._zone_updates(room, command, eligible)
+        targets.update(zoned)
+        eligible -= zoned.keys()
         if not eligible:
             await self._apply_lamps(room, targets, seconds)
             return
@@ -209,6 +202,21 @@ class HueLights:
                 if command.levels:
                     self._reachability.limit_levels(key, targets[key])
         await self._apply_lamps(room, targets, seconds)
+
+    def _zone_updates(
+        self, room: str, command: ApplyScene, eligible: Set[UUID]
+    ) -> dict[UUID, LightUpdate]:
+        updates = {}
+        for choice in command.zones:
+            key = UUID(choice.light)
+            if key in eligible:
+                recipe = self._scene(room, choice.scene)
+                if isinstance(recipe, HueScene):
+                    raise LightUnavailable(
+                        f"A rule cannot use the Hue scene {choice.scene}"
+                    )
+                updates[key] = _update(recipe[key], command.transition_seconds)
+        return updates
 
     def _restore(
         self, available: tuple[UUID, ...], lights: frozenset[str], seconds: float

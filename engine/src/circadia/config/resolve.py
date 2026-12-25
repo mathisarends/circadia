@@ -485,8 +485,8 @@ class _Resolver:
             message = "The schedule is empty. Add entries such as 22:00: reading."
             if starts:
                 message = (
-                    "The schedule needs an entry with a fixed time. Not every day has a "
-                    "sunrise or sunset everywhere."
+                    "The schedule needs an entry with a fixed time. Not every day has "
+                    "a sunrise or sunset everywhere."
                 )
             self._mistakes.add((*place, "schedule"), message)
         return starts

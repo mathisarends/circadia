@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -10,6 +12,7 @@ from circadia.application import Delivery
 from circadia.config import Config
 from circadia.domain import (
     ContextEvent,
+    Event,
     ModeEvent,
     OffRequestedEvent,
     PauseAutomaticScenesEvent,
@@ -87,48 +90,61 @@ class RequestDecoder:
         retained: bool = False,
         received_at: float | None = None,
     ) -> list[Delivery]:
-        room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)
-        if retained or not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
-            return []
-        room = room_topic.removesuffix(MqttTopic.INTENT_SUFFIX)
-        if "/" in room:
+        room = _addressed_room(topic)
+        if retained or room is None:
             return []
         if room not in self._config.rooms:
             raise ValueError(f"Unknown room {room}")
         request = _IntentRequest.model_validate_json(data)
-        settings = self._config.rooms[room].settings
+        return [(room, self._event(room, request, received_at))]
+
+    def _event(
+        self, room: str, request: _IntentRequest, received_at: float | None
+    ) -> Event:
         if request.action is _IntentAction.CONTEXT:
-            supplied = request.model_fields_set - {"correlation_id"}
-            if supplied != {"action", "source", "state"} or not request.source:
-                raise ValueError("A context request needs source and state")
-            spec = settings.contexts.get(request.source)
-            if not spec or not request.state or request.state not in spec.states:
-                raise ValueError(f"Unknown context source or state in {room}")
-            return [(room, ContextEvent(request.source, request.state, received_at))]
+            return self._context(room, request, received_at)
         if {"state", "source"} & request.model_fields_set:
             raise ValueError("Unexpected context fields")
         if request.action is _IntentAction.MODE:
-            if request.scene is not None or "mode" not in request.model_fields_set:
-                raise ValueError("A mode request needs a mode name or null")
-            if request.mode is not None and request.mode not in settings.modes:
-                raise ValueError(f"Unknown mode {request.mode} in {room}")
-            return [(room, ModeEvent(request.mode))]
+            return self._mode(room, request)
         if request.mode is not None:
             raise ValueError("Unexpected mode")
         if request.action is _IntentAction.SCENE:
-            if (
-                request.scene is None
-                or request.scene not in self._config.rooms[room].scenes
-            ):
-                raise ValueError("Unknown scene")
-            return [(room, SceneRequestedEvent(request.scene))]
+            return self._scene(room, request)
         if request.scene is not None:
             raise ValueError("Unexpected scene")
         if request.action is _IntentAction.OFF:
-            return [(room, OffRequestedEvent())]
+            return OffRequestedEvent()
         if request.action is _IntentAction.PAUSE_AUTOMATIC_SCENES:
-            return [(room, PauseAutomaticScenesEvent())]
-        return [(room, ResumeAutomaticScenesEvent())]
+            return PauseAutomaticScenesEvent()
+        return ResumeAutomaticScenesEvent()
+
+    def _context(
+        self, room: str, request: _IntentRequest, received_at: float | None
+    ) -> ContextEvent:
+        supplied = request.model_fields_set - {"correlation_id"}
+        if supplied != {"action", "source", "state"} or not request.source:
+            raise ValueError("A context request needs source and state")
+        spec = self._config.rooms[room].settings.contexts.get(request.source)
+        if not spec or not request.state or request.state not in spec.states:
+            raise ValueError(f"Unknown context source or state in {room}")
+        return ContextEvent(request.source, request.state, received_at)
+
+    def _mode(self, room: str, request: _IntentRequest) -> ModeEvent:
+        if request.scene is not None or "mode" not in request.model_fields_set:
+            raise ValueError("A mode request needs a mode name or null")
+        modes = self._config.rooms[room].settings.modes
+        if request.mode is not None and request.mode not in modes:
+            raise ValueError(f"Unknown mode {request.mode} in {room}")
+        return ModeEvent(request.mode)
+
+    def _scene(self, room: str, request: _IntentRequest) -> SceneRequestedEvent:
+        if (
+            request.scene is None
+            or request.scene not in self._config.rooms[room].scenes
+        ):
+            raise ValueError("Unknown scene")
+        return SceneRequestedEvent(request.scene)
 
 
 def state_payload(
@@ -204,6 +220,14 @@ def state_payload(
         "off_at": combined_off_at,
         "override_until": paused_until,
     }
+
+
+def _addressed_room(topic: str) -> str | None:
+    room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)
+    if not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
+        return None
+    room = room_topic.removesuffix(MqttTopic.INTENT_SUFFIX)
+    return None if "/" in room else room
 
 
 def _lamp_rules(policy: Policy, state: State, elapsed: float) -> dict[str, _LampRule]:

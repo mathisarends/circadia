@@ -499,24 +499,7 @@ class _Comparison:
     def _group_sensors(
         self, assignments: Sequence[str], choose: Choose | None
     ) -> dict[str, list[FoundSensor]]:
-        wanted: dict[str, str] = {}
-        for item in assignments:
-            address, _, room = item.rpartition("=")
-            matches = [
-                device.ieee
-                for device in self._inventory.devices
-                if address in (device.ieee, device.name)
-            ]
-            if len(matches) > 1:
-                raise ValueError(
-                    f"Ambiguous {address}. Choose from {', '.join(matches)}."
-                )
-            if matches:
-                address = matches[0]
-            if room not in self._targets or address in wanted:
-                names = ", ".join(self._targets)
-                raise ValueError(f"Expected unique IEEE=ROOM. Available rooms: {names}")
-            wanted[address] = room
+        wanted = self._assigned_rooms(assignments)
         known: set[str] = set()
         for home in self._home.rooms.values():
             known.update(sensor.zigbee for sensor in home.sensors.values())
@@ -543,6 +526,27 @@ class _Comparison:
         if wanted:
             raise ValueError(f"Not a new sensor: {', '.join(wanted)}")
         return grouped
+
+    def _assigned_rooms(self, assignments: Sequence[str]) -> dict[str, str]:
+        rooms: dict[str, str] = {}
+        for item in assignments:
+            address, _, room = item.rpartition("=")
+            matches = [
+                device.ieee
+                for device in self._inventory.devices
+                if address in (device.ieee, device.name)
+            ]
+            if len(matches) > 1:
+                raise ValueError(
+                    f"Ambiguous {address}. Choose from {', '.join(matches)}."
+                )
+            if matches:
+                address = matches[0]
+            if room not in self._targets or address in rooms:
+                names = ", ".join(self._targets)
+                raise ValueError(f"Expected unique IEEE=ROOM. Available rooms: {names}")
+            rooms[address] = room
+        return rooms
 
     def _room_in_name(self, sensor: FoundSensor) -> str | None:
         head, separator, _ = sensor.name.partition("/")

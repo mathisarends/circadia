@@ -1,8 +1,12 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from hueify.clip.models import LightEvent, LightUpdate
 
 _ECHO_SECONDS = 3
+_BRIGHTNESS_TOLERANCE = 0.6
+_MIREK_TOLERANCE = 1
 _COLOR_TOLERANCE = 0.002
 
 
@@ -28,70 +32,78 @@ class ExpectedUpdate:
 
     def matches(self, event: LightEvent, now: float) -> bool:
         elapsed = now - self.sent
-        if elapsed > self.duration_seconds + self.echo_after_fade_seconds:
-            return False
-        if event.is_on is not None and event.is_on != self.desired.is_on:
+        too_late = elapsed > self.duration_seconds + self.echo_after_fade_seconds
+        other_power = event.is_on is not None and event.is_on != self.desired.is_on
+        if too_late or other_power:
             return False
         off_acknowledged = event.is_on is False
         if off_acknowledged:
             return True
-        if any(
-            value is not None and value != expected
+        same_extras = all(
+            value is None or value == expected
             for value, expected in zip(_extra(event), _extra(self.desired), strict=True)
-        ):
-            return False
+        )
+        fade = _Fade(elapsed, self.duration_seconds)
+        return (
+            same_extras
+            and self._brightness_matches(event, fade)
+            and self._color_matches(event, fade)
+        )
 
-        def follows(
-            value: float | None,
-            start: float | None,
-            end: float | None,
-            tolerance: float,
-        ) -> bool:
-            if value is None:
-                return True
-            if end is None:
-                return False
-            if abs(value - end) <= tolerance:
-                return True
-            if (
-                start is None
-                or not self.duration_seconds
-                or elapsed > self.duration_seconds
-            ):
-                return False
-            fraction = elapsed / self.duration_seconds
-            delivery_margin = min(0.25, _ECHO_SECONDS / self.duration_seconds)
-            expected_by_now = start + (end - start) * fraction
-            between_endpoints = (
-                min(start, end) - tolerance <= value <= max(start, end) + tolerance
-            )
-            on_schedule = (
-                abs(value - expected_by_now)
-                <= tolerance + abs(end - start) * delivery_margin
-            )
-            return between_endpoints and on_schedule
-
+    def _brightness_matches(self, event: LightEvent, fade: _Fade) -> bool:
         before = self.start
         initial = before.brightness if before else None
         if before and before.is_on is False:
             initial = 0
         target = 0 if self.desired.is_on is False else self.desired.brightness
-        if not follows(event.brightness, initial, target, 0.6):
-            return False
-        if not follows(
-            event.mirek, before.mirek if before else None, self.desired.mirek, 1
-        ):
+        return fade.passes(event.brightness, initial, target, _BRIGHTNESS_TOLERANCE)
+
+    def _color_matches(self, event: LightEvent, fade: _Fade) -> bool:
+        before, desired = self.start, self.desired
+        mirek = before.mirek if before else None
+        if not fade.passes(event.mirek, mirek, desired.mirek, _MIREK_TOLERANCE):
             return False
         if event.xy is None:
             return True
+        if desired.xy is None:
+            return False
         origin = before.xy if before else None
-        color = self.desired.xy
-        return color is not None and (
-            follows(event.xy.x, origin.x if origin else None, color.x, _COLOR_TOLERANCE)
-            and follows(
-                event.xy.y, origin.y if origin else None, color.y, _COLOR_TOLERANCE
-            )
+        x, y = (origin.x, origin.y) if origin else (None, None)
+        x_matches = fade.passes(event.xy.x, x, desired.xy.x, _COLOR_TOLERANCE)
+        y_matches = fade.passes(event.xy.y, y, desired.xy.y, _COLOR_TOLERANCE)
+        return x_matches and y_matches
+
+
+@dataclass(frozen=True, slots=True)
+class _Fade:
+    elapsed_seconds: float
+    duration_seconds: float
+
+    def passes(
+        self,
+        value: float | None,
+        start: float | None,
+        end: float | None,
+        tolerance: float,
+    ) -> bool:
+        if value is None:
+            return True
+        if end is None:
+            return False
+        if abs(value - end) <= tolerance:
+            return True
+        running = self.duration_seconds > 0 and (
+            self.elapsed_seconds <= self.duration_seconds
         )
+        if start is None or not running:
+            return False
+        fraction = self.elapsed_seconds / self.duration_seconds
+        delivery_margin = min(0.25, _ECHO_SECONDS / self.duration_seconds)
+        expected_by_now = start + (end - start) * fraction
+        deviation = tolerance + abs(end - start) * delivery_margin
+        lowest, highest = min(start, end) - tolerance, max(start, end) + tolerance
+        on_schedule = abs(value - expected_by_now) <= deviation
+        return lowest <= value <= highest and on_schedule
 
 
 def changed_properties(update: LightEvent) -> frozenset[str]:

@@ -95,12 +95,15 @@ class ZigbeeSensors:
             case ConnectionRestored():
                 self._journal.record("zigbee_reconnected", "")
             case Resynced():
-                self.resyncing = False
-                if self._zigbee.bridge_online:
-                    self._set_bridge(online=True)
-                    for report in self._held_reports:
-                        self._report(report)
-                self._held_reports.clear()
+                self._finish_resync()
+
+    def _finish_resync(self) -> None:
+        self.resyncing = False
+        if self._zigbee.bridge_online:
+            self._set_bridge(online=True)
+            for report in self._held_reports:
+                self._report(report)
+        self._held_reports.clear()
 
     def _report(self, report: StateReported) -> None:
         found = self._sensors.get(report.device.ieee)
@@ -325,12 +328,8 @@ def _number(
         value = report.payload[key]
     else:
         return None
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or value < 0
-        or not isfinite(value)
-    ):
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not is_number or value < 0 or not isfinite(value):
         raise ValueError(f"Invalid numeric field {key}")
     if kind is Battery:
         unrounded = report.payload[key]

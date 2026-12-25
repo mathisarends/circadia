@@ -36,10 +36,7 @@ def assignment(
     changes: dict[tuple[str, ...], object] = {}
     if room is not None and room not in home.rooms:
         raise ValueError(f"Unknown room {room}. Choose from {', '.join(home.rooms)}.")
-    if command == "assign" and binding and previous != room:
-        raise ValueError(f"Already assigned to {previous}. Use move.")
-    if command == "move" and binding is None:
-        raise ValueError("This sensor has no room. Use assign.")
+    _check_command(command, previous, room)
     if room is not None and previous == room:
         return Assignment(address, previous, {})
     if binding:
@@ -57,6 +54,13 @@ def assignment(
             changes["ignored", key] = None
         changes.update(_attach(home, room, device, binding))
     return Assignment(address, previous, changes)
+
+
+def _check_command(command: str, previous: str | None, room: str | None) -> None:
+    if command == "assign" and previous is not None and previous != room:
+        raise ValueError(f"Already assigned to {previous}. Use move.")
+    if command == "move" and previous is None:
+        raise ValueError("This sensor has no room. Use assign.")
 
 
 def _find(home: Home, inventory: SensorInventory, name: str) -> FoundSensor:

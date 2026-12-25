@@ -94,38 +94,13 @@ class Document:
 
 
 def read_document(file: str, text: str) -> Document:
-    problems: list[Problem] = []
-    lines: dict[Place, int] = {}
-
-    def complain(node: yaml.Node, place: Place, message: str) -> None:
-        problems.append(Problem(file, node.start_mark.line + 1, place, message))
-
-    def walk(loader: _TextByDefaultLoader, node: yaml.Node, place: Place) -> JsonValue:
-        lines.setdefault(place, node.start_mark.line + 1)
-        if isinstance(node, yaml.SequenceNode):
-            return [
-                walk(loader, item, (*place, i)) for i, item in enumerate(node.value)
-            ]
-        if not isinstance(node, yaml.MappingNode):
-            return loader.construct_object(node)
-        content: dict[str, JsonValue] = {}
-        for key, value in node.value:
-            if not isinstance(key, yaml.ScalarNode):
-                complain(key, place, "Use plain text as a key.")
-                continue
-            inner = (*place, key.value)
-            if key.value in content:
-                complain(key, inner, f"This entry is already on line {lines[inner]}.")
-                continue
-            lines[inner] = key.start_mark.line + 1
-            content[key.value] = walk(loader, value, inner)
-        return content
-
+    outline = _Outline(file)
+    problems = outline.problems
     data = None
     try:
         loader = _TextByDefaultLoader(text)
         root = loader.get_single_node()
-        data = walk(loader, root, ()) if root is not None else {}
+        data = outline.read(loader, root, ()) if root is not None else {}
     except yaml.MarkedYAMLError as exc:
         mark = exc.problem_mark or exc.context_mark
         message = f"This is not valid YAML: {exc.problem or exc.context}."
@@ -136,7 +111,7 @@ def read_document(file: str, text: str) -> Document:
         problems.append(Problem(file, 1, (), 'Expected entries such as "rooms:".'))
     if problems or not isinstance(data, dict):
         raise ConfigError(problems)
-    return Document(file, text, data, lines)
+    return Document(file, text, data, outline.lines)
 
 
 def render(entries: Mapping[str, object]) -> str:
@@ -159,6 +134,42 @@ def save(path: Path, original: bytes, updated: str) -> None:
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+class _Outline:
+    def __init__(self, file: str) -> None:
+        self._file = file
+        self.problems: list[Problem] = []
+        self.lines: dict[Place, int] = {}
+
+    def read(
+        self, loader: _TextByDefaultLoader, node: yaml.Node, place: Place
+    ) -> JsonValue:
+        self.lines.setdefault(place, node.start_mark.line + 1)
+        if isinstance(node, yaml.SequenceNode):
+            return [
+                self.read(loader, item, (*place, i))
+                for i, item in enumerate(node.value)
+            ]
+        if not isinstance(node, yaml.MappingNode):
+            return loader.construct_object(node)
+        content: dict[str, JsonValue] = {}
+        for key, value in node.value:
+            if not isinstance(key, yaml.ScalarNode):
+                self._complain(key, place, "Use plain text as a key.")
+                continue
+            inner = (*place, key.value)
+            if key.value in content:
+                first = self.lines[inner]
+                self._complain(key, inner, f"This entry is already on line {first}.")
+                continue
+            self.lines[inner] = key.start_mark.line + 1
+            content[key.value] = self.read(loader, value, inner)
+        return content
+
+    def _complain(self, node: yaml.Node, place: Place, message: str) -> None:
+        line = node.start_mark.line + 1
+        self.problems.append(Problem(self._file, line, place, message))
 
 
 def _remove(text: str, place: Place) -> str:
