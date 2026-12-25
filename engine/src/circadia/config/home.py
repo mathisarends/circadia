@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Collection, Mapping
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from circadia.config.behavior import Behavior, Light, PhaseLight, Rule
 from circadia.config.types import (
@@ -20,6 +20,7 @@ from circadia.config.types import (
     Shorthand,
     Wait,
     ZigbeeId,
+    advise,
 )
 
 
@@ -78,6 +79,23 @@ class Sensor(SensorSettings):
     zigbee: ZigbeeId = Field(description="The name of the device in Zigbee2MQTT.")
 
 
+class Thermostat(Model):
+    zigbee: ZigbeeId
+
+
+class Presence(Model):
+    """Home occupancy is independent of motion in individual rooms."""
+
+    devices: tuple[Label, ...] = ()
+    away_after: Wait = 1200
+
+    @model_validator(mode="after")
+    def unique_devices(self) -> Self:
+        if len(set(map(str.casefold, self.devices))) != len(self.devices):
+            raise advise("Use each FRITZ!Box device name only once.")
+        return self
+
+
 class Equipment(Model):
     """What is in a room. Defaults cannot set it because it belongs to one room."""
 
@@ -114,6 +132,7 @@ class Equipment(Model):
         default=None, description="Which sensor to use if several report a light level."
     )
     lamps: dict[Name, Lamp] = Field(default_factory=dict)
+    thermostats: dict[Name, Thermostat] = Field(default_factory=dict)
     sensors: dict[Name, Sensor] = Field(default_factory=dict)
     hue_scenes: dict[Name, HueId] = Field(
         default_factory=dict,
@@ -190,6 +209,7 @@ class Ids(Model):
 
 
 class Home(Model):
+    presence: Presence = Field(default_factory=Presence)
     timezone: str = Field(description="IANA name, for example Europe/Berlin.")
     location: Location | None = Field(
         default=None, description="For sunrise and sunset."

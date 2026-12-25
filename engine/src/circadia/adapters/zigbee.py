@@ -31,6 +31,7 @@ from z2mify import (
 )
 from z2mify.transport import BrokerAddress, MqttTransport, Transport
 
+from circadia.adapters.radiators import Radiators
 from circadia.application import Journal
 from circadia.config import Config, MqttSettings, Sensor
 from circadia.domain import (
@@ -219,8 +220,10 @@ class ZigbeeLink:
         journal: Journal,
         *,
         client_id: str = _CLIENT_ID,
+        radiators: Radiators | None = None,
     ) -> None:
         self._config = config
+        self._radiators = radiators
         self._deliver = deliver
         self._journal = journal
         self._client_id = client_id
@@ -228,6 +231,8 @@ class ZigbeeLink:
 
     def rebind(self, config: Config) -> None:
         self._config = config
+        if self._radiators is not None:
+            self._radiators.rebind(config)
         if self._sensors is not None:
             self._sensors.rebind(config)
 
@@ -238,6 +243,8 @@ class ZigbeeLink:
             sensors = ZigbeeSensors(self._config, self._deliver, self._journal, z2m)
             self._sensors = sensors
             z2m.on(None, sensors.handle)
+            if self._radiators is not None:
+                self._radiators.attach(z2m)
             try:
                 with muted_z2mify_logs():
                     async with z2m:
@@ -245,6 +252,9 @@ class ZigbeeLink:
             except Z2MError as error:
                 self._journal.record("zigbee_disconnected", "", error=str(error))
                 sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
+            finally:
+                if self._radiators is not None:
+                    self._radiators.disconnect()
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)
 

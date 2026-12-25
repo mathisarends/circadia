@@ -503,6 +503,7 @@ class _Comparison:
         known: set[str] = set()
         for home in self._home.rooms.values():
             known.update(sensor.zigbee for sensor in home.sensors.values())
+            known.update(valve.zigbee for valve in home.thermostats.values())
         grouped: dict[str, list[FoundSensor]] = {}
         for sensor in sorted(
             self._inventory.devices, key=lambda item: (item.name, item.ieee)

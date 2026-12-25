@@ -5,6 +5,7 @@ from math import isfinite
 from zoneinfo import ZoneInfo
 
 from circadia.calibration import calibrate
+from circadia.cli.day import show_day
 from circadia.cli.event_loop import run
 from circadia.cli.hardware import devices, init, sync
 from circadia.cli.parser import Command, build_parser
@@ -82,19 +83,32 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
             if args.json:
                 hints = records(config.hints)
                 print_report(
-                    {"valid": True, "rooms": list(config.rooms), "hints": hints},
+                    {"valid": True, "rooms": list(config.room_names), "hints": hints},
                     as_json=True,
                 )
             else:
                 for hint in config.hints:
                     print(hint)
-                print(f"Valid configuration for {', '.join(config.rooms)}")
+                print(f"Valid configuration for {', '.join(config.room_names)}")
+        case Command.DAY:
+            show_day(config, args)
         case Command.REPLAY:
             run(replay(config, args.trace, args.start))
         case Command.RUN:
-            run(serve(config, simulate_lights=args.simulate_lights, path=args.config))
+            run(
+                serve(
+                    config,
+                    simulate_lights=args.simulate_lights,
+                    control_heating=args.control_heating,
+                    path=args.config,
+                )
+            )
         case Command.SHOW:
-            _check_room(config, args.room)
+            if args.room not in config.room_names:
+                raise ValueError(
+                    f"Unknown room {args.room}. "
+                    f"Automated rooms: {', '.join(config.room_names)}"
+                )
             day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
             report = overview(config, args.room, day)
             if args.json:

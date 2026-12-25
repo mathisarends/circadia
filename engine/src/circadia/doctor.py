@@ -35,6 +35,7 @@ def diagnose(config: Config, inventory: Inventory) -> Diagnosis:
         excluded.add(str(room.hue_room))
         excluded.update(str(lamp.hue) for lamp in room.lamps.values())
         excluded.update(sensor.zigbee for sensor in room.sensors.values())
+        excluded.update(valve.zigbee for valve in room.thermostats.values())
     sensors = [
         {"name": d.name, "ieee": d.ieee, "detects": d.detects}
         for d in inventory.devices
@@ -62,19 +63,18 @@ def _room_health(
     hue = next((found for found in inventory.rooms if found.id == room.hue_room), None)
     if room.hue_room and not hue:
         issues.append("missing_hue_room")
-    if not room.lamps:
-        issues.append("no_lamps")
-    if all(sensor.detects == "daylight" for sensor in room.sensors.values()):
-        issues.append("no_detector")
+    if key not in config.heating or room.lamps or room.sensors:
+        if not room.lamps:
+            issues.append("no_lamps")
+        if all(sensor.detects == "daylight" for sensor in room.sensors.values()):
+            issues.append("no_detector")
     waits_for_dark = (
         key in config.rooms and config.rooms[key].settings.turn_on_when == "dark"
     )
     if waits_for_dark and not _measures_light(room, inventory):
         issues.append("no_lux_source")
-    devices = {item.ieee: item.available for item in inventory.devices}
     lamps = {str(light.id): light.available for light in inventory.lights}
     lights = {}
-    states = {}
     for lamp in room.lamps.values():
         identifier = str(lamp.hue)
         name = names[identifier]
@@ -83,20 +83,30 @@ def _room_health(
             issues.append(f"{lights[name]}_lamp: {name}")
         elif hue and lamp.hue not in hue.lights:
             issues.append(f"moved_lamp: {name}")
-    for sensor in room.sensors.values():
-        name = names[sensor.zigbee]
-        states[name] = _status(devices, sensor.zigbee)
-        if states[name] in ("missing", "offline"):
-            issues.append(f"{states[name]}_sensor: {name}")
+    states = _zigbee_health(room, inventory, names, issues)
     return RoomHealth(
         room=key,
-        automated=key in config.rooms,
+        automated=key in config.room_names,
         lamps=len(room.lamps),
         sensors=len(room.sensors),
         issues=issues,
         availability=states,
         lights=lights,
     )
+
+
+def _zigbee_health(
+    room: HomeRoom, inventory: Inventory, names: dict[str, str], issues: list[str]
+) -> dict[str, str]:
+    devices = {item.ieee: item.available for item in inventory.devices}
+    states = {}
+    for kind, equipment in (("sensor", room.sensors), ("thermostat", room.thermostats)):
+        for device in equipment.values():
+            name = names.get(device.zigbee, device.zigbee)
+            states[name] = _status(devices, device.zigbee)
+            if states[name] in ("missing", "offline"):
+                issues.append(f"{states[name]}_{kind}: {name}")
+    return states
 
 
 def _measures_light(room: HomeRoom, inventory: Inventory) -> bool:

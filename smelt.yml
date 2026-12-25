@@ -35,6 +35,9 @@ architecture:
     dishka:
       only: [circadia.wiring, backend.features.home.infrastructure.di]
       reason: One module assembles the engine and one each backend feature; nothing else knows the container.
+    fritzconnection:
+      only: [circadia.adapters.fritz]
+      reason: Only the presence adapter needs the router's device list.
     hue:
       dependencies: [hueify, httpx2]
       only: [circadia.adapters.**]
@@ -46,7 +49,7 @@ architecture:
       only: [circadia.config.documents]
       reason: One module reads and edits the YAML file, keeping comments and line numbers.
     z2mify:
-      only: [circadia.adapters.zigbee, circadia.adapters.diagnostics, circadia.replay]
+      only: [circadia.adapters.zigbee, circadia.adapters.radiators, circadia.adapters.diagnostics, circadia.replay]
       reason: Live operation and replay decode Zigbee2MQTT messages with the same decoder.
 
 tests:
