@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from itertools import pairwise
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -178,7 +179,7 @@ async def test_seated_visitor_clouds_blinds_and_sensor_loss(
     assert values[0]["brightness"] == 46 < values[1]["brightness"]
     assert values[4]["brightness"] < values[5]["brightness"] < values[-1]["brightness"]
     assert values[4]["protected"] == [LAMPS["reading"]]
-    for previous, current in zip(values, values[1:], strict=False):
+    for previous, current in pairwise(values):
         assert abs(current["brightness"] - previous["brightness"]) <= 5
         assert abs(current["kelvin"] - previous["kelvin"]) <= 150
         assert 10 <= current["brightness"] <= 55 and 2200 <= current["kelvin"] <= 3000
@@ -231,7 +232,7 @@ async def test_silent_sensor_after_opened_blinds_still_reaches_its_target() -> N
     assert levels[0] == Levels(46, 2357)
     assert levels[-1] == Levels(10, 2995)
     assert len(levels) == 9
-    for previous, current in zip(levels, levels[1:], strict=False):
+    for previous, current in pairwise(levels):
         assert (
             previous and current and 0 < previous.brightness - current.brightness <= 5
         )

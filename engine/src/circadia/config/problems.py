@@ -67,10 +67,7 @@ class Source(Protocol):
 
 
 def dotted(place: Place) -> str:
-    parts = []
-    for part in place:
-        parts.append(f"[{part}]" if isinstance(part, int) else f".{part}")
-    return "".join(parts).removeprefix(".")
+    return "".join(map(_accessor, place)).removeprefix(".")
 
 
 def suggest(message: str, name: object, choices: Iterable[str]) -> str:
@@ -114,6 +111,10 @@ def validate[T: Model](
         return model.model_validate(repaired), problems
     except ValidationError:
         return None, problems
+
+
+def _accessor(part: str | int) -> str:
+    return f"[{part}]" if isinstance(part, int) else f".{part}"
 
 
 def _closest(name: object, choices: Iterable[str]) -> list[str]:

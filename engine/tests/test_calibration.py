@@ -1,5 +1,4 @@
 import json
-import os
 import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -18,6 +17,10 @@ from circadia.preview import Visit, simulate
 AMBIENT = Path("config/ambient.yml")
 ROOM = "wohnzimmer"
 SENSOR = "0x0000000000000004"
+
+
+def files_in(folder: Path) -> list[Path]:
+    return list(folder.iterdir())
 
 
 def observation(lux: float = 50, age: int = 5) -> dict[str, Any]:
@@ -161,7 +164,7 @@ async def test_the_measured_level_still_counts_as_dark_in_that_room_only(
     )
     config = load(path)
     assert config.policies()["study"].daylight == 150
-    evening = datetime(2026, 1, 1, 20)
+    evening = datetime(2026, 1, 1, 20, tzinfo=UTC)
     for lux, reason in [(75, "occupied"), (76, "daylight")]:
         visit = Visit(evening.date(), evening.time(), lux, None, False)
         result = await simulate(config, "hallway", visit)
@@ -187,4 +190,4 @@ async def test_concurrent_edit_wins(
             path, ROOM, readings=None, samples=1, timeout_seconds=1, apply=True
         )
     assert path.read_text(encoding="utf-8") == "# user edited this"
-    assert os.listdir(tmp_path) == [path.name]
+    assert files_in(tmp_path) == [path]

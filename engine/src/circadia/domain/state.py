@@ -42,8 +42,8 @@ class Context:  # pylint: disable=too-many-instance-attributes # one flat snapsh
     lux: float | None = None
     ambient: AmbientReading | None = None
     mode: str | None = None
-    inputs: Inputs = Inputs()
-    control: DaylightControl = DaylightControl()
+    inputs: Inputs = field(default_factory=Inputs)
+    control: DaylightControl = field(default_factory=DaylightControl)
     manual_until: float | None = None
     fading_until: float | None = None
     leaving: bool = False
@@ -51,9 +51,9 @@ class Context:  # pylint: disable=too-many-instance-attributes # one flat snapsh
     unreachable_lights: frozenset[str] = frozenset()
     recovery: Recovery | None = None
     holds: tuple[LampHold, ...] = ()
-    zones: ZoneState = ZoneState()
+    zones: ZoneState = field(default_factory=ZoneState)
     hands_off: bool = False
-    waking: Waking = Waking()
+    waking: Waking = field(default_factory=Waking)
 
 
 @dataclass(frozen=True, slots=True)

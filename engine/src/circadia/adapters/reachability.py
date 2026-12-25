@@ -199,9 +199,12 @@ def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:
     if previous.is_on is not None and previous.is_on != light.is_on:
         data["on"] = light.on
     if light.is_on:
-        if previous.brightness is not None and light.brightness is not None:
-            if abs(previous.brightness - light.brightness) > _BRIGHTNESS_ROUNDING:
-                data["dimming"] = {"brightness": light.brightness}
+        if (
+            previous.brightness is not None
+            and light.brightness is not None
+            and abs(previous.brightness - light.brightness) > _BRIGHTNESS_ROUNDING
+        ):
+            data["dimming"] = {"brightness": light.brightness}
         if (
             previous.mirek is not None
             and light.mirek is not None

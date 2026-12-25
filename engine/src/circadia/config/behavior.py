@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, override
 
 from pydantic import Field, model_validator
 
@@ -33,6 +33,7 @@ class Light(Model):
             raise advise("Use either warmth or color, not both.")
         return self
 
+    @override
     def inherit(self, base: Model) -> Self:
         return self
 

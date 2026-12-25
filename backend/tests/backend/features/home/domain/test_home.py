@@ -7,7 +7,7 @@ from backend.features.home.domain import HomeChange, HomeRejectedError
 
 
 def test_rejects_a_device_that_is_placed_and_spare() -> None:
-    with pytest.raises(HomeRejectedError, match="device .* repeated: .*f1"):
+    with pytest.raises(HomeRejectedError, match=r"device .* repeated: .*f1"):
         replace(SAMPLE_HOME, spare=HALLWAY.lamps)
 
 

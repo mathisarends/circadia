@@ -67,11 +67,14 @@ def _room_health(
     if all(sensor.detects == "daylight" for sensor in room.sensors.values()):
         issues.append("no_detector")
     lux = {device.ieee for device in inventory.devices if device.measures_light}
-    if key in config.rooms and config.rooms[key].settings.turn_on_when == "dark":
-        if not any(
-            sensor.zigbee in lux or sensor.lux_field for sensor in room.sensors.values()
-        ):
-            issues.append("no_lux_source")
+    needs_lux = (
+        key in config.rooms and config.rooms[key].settings.turn_on_when == "dark"
+    )
+    has_lux = any(
+        sensor.zigbee in lux or sensor.lux_field for sensor in room.sensors.values()
+    )
+    if needs_lux and not has_lux:
+        issues.append("no_lux_source")
     devices = {item.ieee: item.available for item in inventory.devices}
     lamps = {str(light.id): light.available for light in inventory.lights}
     lights = {}

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import stat
 from collections.abc import Mapping, Sequence
@@ -32,7 +31,7 @@ _NON_TEXT_SCALARS = (
 
 
 class _TextByDefaultLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors # PyYAML builds loaders from mixins
-    yaml_implicit_resolvers: dict[str, list[tuple[str, re.Pattern[str]]]] = {}
+    yaml_implicit_resolvers: dict[str, list[tuple[str, re.Pattern[str]]]] = {}  # noqa: RUF012 -- types-pyyaml declares it as an instance attribute
 
     def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
         if self.check_event(yaml.AliasEvent):
@@ -157,7 +156,7 @@ def save(path: Path, original: bytes, updated: str) -> None:
         temp.chmod(stat.S_IMODE(path.stat().st_mode))
         if path.read_bytes() != original:
             raise ValueError(f"{path} changed in the meantime. Please try again.")
-        os.replace(temp, path)
+        temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -221,7 +220,8 @@ def _block_levels(section: str | int) -> int:
 def _entry(key: str, value: object, levels: int, key_column: int, newline: str) -> str:
     inner = newline + " " * (key_column + _INDENT)
     if isinstance(value, dict) and value:
-        if levels > 0 or any(isinstance(item, dict) for item in value.values()):
+        nested = any(isinstance(item, dict) for item in value.values())
+        if levels > 0 or nested:
             entries = [
                 _entry(name, item, levels - 1, key_column + _INDENT, newline)
                 for name, item in value.items()

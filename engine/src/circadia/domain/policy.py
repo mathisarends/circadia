@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
 
@@ -80,7 +80,7 @@ class Policy:
     modes: tuple[ModeScene, ...] = ()
     calendar: Callable[[date], Schedule] | None = None
     lights: tuple[str, ...] = ()
-    rules: RoomRules = RoomRules()
+    rules: RoomRules = field(default_factory=RoomRules)
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)

@@ -180,9 +180,9 @@ def _text(pattern: str, advice: str) -> Callable[[object], object]:
 
 def _number(advice: str, highest: float = float("inf")) -> Callable[[object], object]:
     def check(value: object) -> object:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            if 0 <= value <= highest:
-                return float(value)
+        is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if is_number and 0 <= value <= highest:
+            return float(value)
         raise advise(advice)
 
     return check

@@ -2,7 +2,7 @@ import io
 import json
 import sys
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -355,4 +355,7 @@ def test_accepting_everything_settles_a_new_room(sync: Inspect, path: Path) -> N
     kitchen = config.home.rooms["kueche"]
     assert kitchen.name == "Küche" and kitchen.dark_below_lux == 100
     assert list(kitchen.lamps) == ["herd"] and list(kitchen.sensors) == ["radar"]
-    assert config.policies()["kueche"].scene_at(datetime(2026, 12, 12, 20)) == "cosy"
+    assert (
+        config.policies()["kueche"].scene_at(datetime(2026, 12, 12, 20, tzinfo=UTC))
+        == "cosy"
+    )

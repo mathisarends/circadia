@@ -29,6 +29,7 @@ from circadia.config.settings import HueSettings, MqttSettings
 from circadia.config.types import Address, duration
 
 __all__ = [
+    "DEFAULT_SCENES",
     "AdaptiveRange",
     "Address",
     "Config",
@@ -53,7 +54,6 @@ __all__ = [
     "Sensor",
     "Setting",
     "compact_rooms",
-    "DEFAULT_SCENES",
     "duration",
     "expanded",
     "home_schema",

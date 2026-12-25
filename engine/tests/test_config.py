@@ -1,6 +1,7 @@
 import json
 from datetime import date, datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from homes import Entries, edited, example
@@ -8,6 +9,7 @@ from homes import Entries, edited, example
 from circadia.config import ConfigError, Setting, home_schema, load, parse, read_text
 
 LIVING = "rooms/wohnzimmer"
+BERLIN = ZoneInfo("Europe/Berlin")
 HUE_ID = "00000000-0000-4000-8000-000000000020"
 
 
@@ -203,10 +205,10 @@ def test_all_mistakes_show_up_at_once_with_their_lines() -> None:
 
 def test_a_missing_file_is_named(tmp_path: Path) -> None:
     with pytest.raises(
-        ValueError, match="There is no .*circadia.yml. Run circadia init"
+        ValueError, match=r"There is no .*circadia\.yml\. Run circadia init"
     ):
         load(tmp_path / "circadia.yml")
-    with pytest.raises(ValueError, match="is a folder. Use the YAML file in it."):
+    with pytest.raises(ValueError, match=r"is a folder\. Use the YAML file in it\."):
         load(tmp_path)
 
 
@@ -341,7 +343,7 @@ def test_a_skipped_entry_keeps_the_scene_before_it(
     schedule: dict[str, str], scene: str
 ) -> None:
     policy = example("ambient", {"rooms/flur/schedule": schedule}).policies()["flur"]
-    assert policy.scene_at(datetime(2026, 12, 12, 22, 30)) == scene
+    assert policy.scene_at(datetime(2026, 12, 12, 22, 30, tzinfo=BERLIN)) == scene
 
 
 def test_every_phase_needs_a_scene_in_every_room() -> None:
@@ -359,10 +361,10 @@ def test_a_schedule_of_solar_phases_needs_a_fixed_time() -> None:
 def test_the_phase_clock_is_shared_by_rooms_with_other_scenes() -> None:
     config = load(Path("config/ambient.yml"))
     phase_at = config.phase_clock()
-    assert phase_at(datetime(2026, 12, 12, 12)) == "day"
-    assert phase_at(datetime(2026, 12, 12, 17)) == "evening"
-    assert phase_at(datetime(2026, 6, 21, 17)) == "day"
-    assert phase_at(datetime(2026, 12, 12, 23)) == "night"
+    assert phase_at(datetime(2026, 12, 12, 12, tzinfo=BERLIN)) == "day"
+    assert phase_at(datetime(2026, 12, 12, 17, tzinfo=BERLIN)) == "evening"
+    assert phase_at(datetime(2026, 6, 21, 17, tzinfo=BERLIN)) == "day"
+    assert phase_at(datetime(2026, 12, 12, 23, tzinfo=BERLIN)) == "night"
 
 
 def test_comments_and_layout_do_not_count_as_a_change() -> None:
@@ -380,10 +382,11 @@ def test_named_phases_follow_local_sunset_and_room_times() -> None:
     assert winter[0] == (time(6, 30), "hell")
     assert winter[1][1] == "abendrot"
     assert winter[1][0] < time(17) < summer[1][0]
-    assert living.scene_at(datetime(2026, 12, 12, 2)) == "orientierung"
-    assert living.scene_at(datetime(2026, 12, 12, 22)) == "abendrot"
+    assert living.scene_at(datetime(2026, 12, 12, 2, tzinfo=BERLIN)) == "orientierung"
+    assert living.scene_at(datetime(2026, 12, 12, 22, tzinfo=BERLIN)) == "abendrot"
     assert (
-        config.policies()["flur"].scene_at(datetime(2026, 12, 12, 22)) == "orientierung"
+        config.policies()["flur"].scene_at(datetime(2026, 12, 12, 22, tzinfo=BERLIN))
+        == "orientierung"
     )
 
 
@@ -413,7 +416,9 @@ def test_a_room_can_set_its_light_directly_for_each_phase() -> None:
     lamp = hallway.settings.lamps["flurlicht"].hue
 
     def light_at(hour: int) -> object:
-        scene = hallway.scenes[hallway.policy.scene_at(datetime(2026, 12, 12, hour))]
+        scene = hallway.scenes[
+            hallway.policy.scene_at(datetime(2026, 12, 12, hour, tzinfo=BERLIN))
+        ]
         assert isinstance(scene, dict)
         return scene[lamp]
 
@@ -425,7 +430,9 @@ def test_a_room_can_set_its_light_directly_for_each_phase() -> None:
 def test_the_fade_of_a_phase_wins_over_the_fade_of_the_room() -> None:
     policies = example("ambient", PHASE_LIGHT).policies()
     living, hallway = policies["wohnzimmer"].transitions, policies["flur"].transitions
-    evening, day, late = (datetime(2026, 12, 12, hour) for hour in (19, 12, 22))
+    evening, day, late = (
+        datetime(2026, 12, 12, hour, tzinfo=BERLIN) for hour in (19, 12, 22)
+    )
     assert living.phase_seconds_at(evening) == 75 * 60
     assert hallway.phase_seconds_at(day) == 15 * 60
     own_entry_at_ten = hallway.phase_seconds_at(late)
