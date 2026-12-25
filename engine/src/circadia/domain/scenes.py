@@ -92,7 +92,7 @@ class SceneContext:
             return state, command
         scene = self.policy.scene_at(self.local)
         waking = state.context.waking.observe(
-            plan, phase_at(self.local), scene, bool(state.occupied), self.now
+            plan, phase_at(self.local), scene, self.now, occupied=bool(state.occupied)
         )
         state = state.with_context(waking=waking)
         levels = waking.levels(plan, scene, self.now)

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from datetime import date, datetime, time
 from typing import TypedDict
 from zoneinfo import ZoneInfo
@@ -21,6 +21,7 @@ from circadia.domain import (
 class Visit:
     day: date
     at: time
+    _: KW_ONLY
     lux: float | None
     mode: str | None
     presence: bool
@@ -50,17 +51,17 @@ async def simulate(config: Config, room: str, visit: Visit) -> Arrival:
             f"No {'presence' if visit.presence else 'motion'} sensor in {room}"
         )
     sensor = min(sensors)
-    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(True))
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
     for address in config.sensors_for(room):
-        await engine.handle(room, SensorAvailabilityEvent(address, True))
+        await engine.handle(room, SensorAvailabilityEvent(address, online=True))
     if visit.mode is not None:
         if visit.mode not in config.rooms[room].settings.modes:
             raise ValueError(f"Unknown mode {visit.mode} in {room}")
         await engine.handle(room, ModeEvent(visit.mode))
     if visit.lux is not None:
         source = policy.ambient.sensor or sensor
-        await engine.handle(room, SensorReportEvent(source, None, visit.lux))
-    await engine.handle(room, SensorReportEvent(sensor, True))
+        await engine.handle(room, SensorReportEvent(source, active=None, lux=visit.lux))
+    await engine.handle(room, SensorReportEvent(sensor, active=True))
     state = engine.states[room]
     return {
         "room": room,

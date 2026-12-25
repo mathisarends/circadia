@@ -77,7 +77,7 @@ class _TraceWorld:
         if frame.topic is not None:
             data = json.dumps(frame.payload).encode()
             if frame.topic.startswith(MqttTopic.ROOM_PREFIX):
-                return self._requests.decode(frame.topic, data, frame.retained)
+                return self._requests.decode(frame.topic, data, retained=frame.retained)
             at = self._clock.local()
             for event in self._decoder.feed(
                 frame.topic, data, at=at, retained=frame.retained
@@ -95,12 +95,14 @@ class _TraceWorld:
             return [
                 (
                     manual.room,
-                    ManualLightChangeEvent(manual.on, light, manual.properties),
+                    ManualLightChangeEvent(
+                        on=manual.on, light=light, properties=manual.properties
+                    ),
                 )
             ]
         if link := frame.connectivity:
             light = self._light(link.room, link.light)
-            return [(link.room, LightAvailabilityEvent(light, link.online))]
+            return [(link.room, LightAvailabilityEvent(light, online=link.online))]
         return []
 
     def _light(self, room: str, name: str) -> str:

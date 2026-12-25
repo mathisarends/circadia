@@ -126,7 +126,7 @@ async def test_failed_writes_retry_while_sensor_is_online(
     await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
     assert not lights.commands
     lights.fail = True
-    await engine.handle(room, SensorReportEvent(sensor, True, 40))
+    await engine.handle(room, SensorReportEvent(sensor, active=True, lux=40))
     assert publisher.states[-1].light_on is None
     lights.fail = False
     clock.seconds = 4
@@ -167,7 +167,7 @@ async def test_a_new_lamp_gets_the_scene_of_an_occupied_room() -> None:
     engine, clock, lights = hallway_engine()
     await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True))
-    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, True))
+    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, active=True))
     lit = example(
         "circadia",
         {
@@ -179,7 +179,7 @@ async def test_a_new_lamp_gets_the_scene_of_an_occupied_room() -> None:
     clock.seconds = 1
     await engine.handle("hallway", TickEvent())
     assert engine.states["hallway"].occupied is None
-    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, True))
+    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, active=True))
     await engine.handle("hallway", TickEvent())
     assert lights.commands == [("hallway", ApplyScene("bright"))] * 2
     restarted_vacancy_deadline = 31
@@ -192,7 +192,9 @@ async def test_a_light_still_goes_off_when_its_only_sensor_moves_away() -> None:
     engine, clock, lights = hallway_engine()
     await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True))
-    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, True, 20))
+    await engine.handle(
+        "hallway", SensorReportEvent(HALLWAY_MOTION, active=True, lux=20)
+    )
     replacement = "0x0000000000000009"
     swapped = example(
         "circadia",
@@ -220,11 +222,13 @@ async def test_a_new_light_level_applies_to_the_last_reading(
     engine, clock, lights = hallway_engine()
     await engine.handle("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True))
-    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, None, 200))
+    await engine.handle(
+        "hallway", SensorReportEvent(HALLWAY_MOTION, active=None, lux=200)
+    )
     calibrated = example("circadia", {"rooms/hallway/dark_below_lux": dark_below})
     engine.update_policies(calibrated.policies(), changed_scenes={})
     clock.seconds = 5
-    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, True))
+    await engine.handle("hallway", SensorReportEvent(HALLWAY_MOTION, active=True))
     assert [command for _, command in lights.commands] == expected
 
 
@@ -243,7 +247,7 @@ async def test_rooms_come_and_go_without_disturbing_the_others() -> None:
     assert engine.states["study"] == State()
     await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True))
-    await engine.handle("study", SensorReportEvent(STUDY_PRESENCE, True))
+    await engine.handle("study", SensorReportEvent(STUDY_PRESENCE, active=True))
     assert lights.commands == [("study", ApplyScene("bright"))]
 
 

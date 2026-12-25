@@ -27,19 +27,21 @@ def main() -> None:
         if as_json:
             problems = records(exc.problems)
             print_report(
-                {"valid": False, "problems": problems, "error": str(exc)}, True
+                {"valid": False, "problems": problems, "error": str(exc)}, as_json=True
             )
             parser.exit(2)
         count = len(exc.problems)
         parser.exit(2, f"{exc}\n{count} problem{'s' if count > 1 else ''} to fix.\n")
     except AmbiguousSensorError as exc:
         if as_json:
-            print_report({"error": str(exc), "candidates": exc.candidates}, True)
+            print_report(
+                {"error": str(exc), "candidates": exc.candidates}, as_json=True
+            )
             parser.exit(2)
         parser.exit(2, f"circadia: {exc}\n")
     except (ValueError, OSError, KeyError) as exc:
         if as_json:
-            print_report({"error": str(exc)}, True)
+            print_report({"error": str(exc)}, as_json=True)
             parser.exit(2)
         parser.exit(2, f"circadia: {exc}\n")
     except KeyboardInterrupt:
@@ -51,7 +53,7 @@ def _run_command(args: argparse.Namespace) -> None:
         case Command.SCHEMA:
             print(json.dumps(home_schema(), indent=2, ensure_ascii=False))
         case Command.DISCOVER:
-            print_report(run(discover(include_hue=args.hue)), args.json)
+            print_report(run(discover(include_hue=args.hue)), as_json=args.json)
         case Command.INIT:
             init(args)
         case Command.SYNC:
@@ -69,7 +71,7 @@ def _run_command(args: argparse.Namespace) -> None:
                     apply=args.apply,
                 )
             )
-            print_calibration(report, args.json)
+            print_calibration(report, as_json=args.json)
         case _:
             _execute(load(args.config), args)
 
@@ -80,7 +82,8 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
             if args.json:
                 hints = records(config.hints)
                 print_report(
-                    {"valid": True, "rooms": list(config.rooms), "hints": hints}, True
+                    {"valid": True, "rooms": list(config.rooms), "hints": hints},
+                    as_json=True,
                 )
             else:
                 for hint in config.hints:
@@ -89,17 +92,17 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
         case Command.REPLAY:
             run(replay(config, args.trace, args.start))
         case Command.RUN:
-            run(serve(config, args.simulate_lights, path=args.config))
+            run(serve(config, simulate_lights=args.simulate_lights, path=args.config))
         case Command.SHOW:
             _check_room(config, args.room)
             day = args.date or datetime.now(ZoneInfo(config.timezone)).date()
             report = overview(config, args.room, day)
             if args.json:
-                print_report(report, True)
+                print_report(report, as_json=True)
             else:
                 print(render(report), end="")
         case _:
-            print_report(_room_report(config, args), args.json)
+            print_report(_room_report(config, args), as_json=args.json)
 
 
 def _room_report(config: Config, args: argparse.Namespace) -> Explanation | Arrival:
@@ -111,7 +114,7 @@ def _room_report(config: Config, args: argparse.Namespace) -> Explanation | Arri
         raise ValueError("--lux must be a finite nonnegative number")
     if args.at.tzinfo is not None:
         raise ValueError("--at takes a local wall time")
-    visit = Visit(day, args.at, args.lux, args.mode, args.presence)
+    visit = Visit(day, args.at, lux=args.lux, mode=args.mode, presence=args.presence)
     return run(simulate(config, args.room, visit))
 
 

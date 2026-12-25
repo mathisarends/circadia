@@ -79,7 +79,7 @@ async def enter(engine: Engine, room: str, sensor: str) -> None:
     await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
     for known in engine.policy(room).sensors:
         await engine.handle(room, SensorAvailabilityEvent(known, online=True))
-    await engine.handle(room, SensorReportEvent(sensor, True, 20))
+    await engine.handle(room, SensorReportEvent(sensor, active=True, lux=20))
 
 
 async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
@@ -113,10 +113,10 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
             ApplyScene("bright")
         ]
 
-        await engine.handle(ROOM, SensorReportEvent(CHAIR, False))
+        await engine.handle(ROOM, SensorReportEvent(CHAIR, active=False))
         service.clock.seconds = 30
         await engine.handle(ROOM, TickEvent())
-        await engine.handle(ROOM, SensorReportEvent(CHAIR, True))
+        await engine.handle(ROOM, SensorReportEvent(CHAIR, active=True))
         expected = [ApplyScene("bright"), TurnOff(), ApplyScene("abendrot")]
         assert commands == expected
 

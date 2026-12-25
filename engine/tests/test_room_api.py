@@ -36,7 +36,7 @@ def test_nonretained_intent_and_schema() -> None:
     assert requests.decode(topic, b'{"action":"clear_override"}') == [
         ("hallway", ResumeAutomaticScenesEvent())
     ]
-    assert requests.decode(topic, msg, True) == []
+    assert requests.decode(topic, msg, retained=True) == []
     assert requests.decode("circadia/rooms/intent", msg) == []
     assert requests.decode("circadia/rooms/hallway/extra/intent", msg) == []
     with pytest.raises(ValueError, match="Unknown scene"):

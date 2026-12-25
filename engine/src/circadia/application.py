@@ -189,15 +189,15 @@ class Engine:
             if isinstance(command, TurnOff):
                 return replace(maybe_written, turn_off_retry_at=retry_at)
             return maybe_written
-        return self._written(policy, state, command, power, now=now)
+        return self._written(policy, state, command, power=power, now=now)
 
     def _written(
         self,
         policy: Policy,
         state: State,
         command: LightCommand,
-        power: bool | None,
         *,
+        power: bool | None,
         now: float,
     ) -> State:
         match command:

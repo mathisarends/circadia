@@ -75,8 +75,8 @@ async def explain(config: Config, room: str) -> Explanation:
 
 async def serve(
     config: Config,
-    simulate_lights: bool = False,
     *,
+    simulate_lights: bool = False,
     path: Path | None = None,
 ) -> None:
     clock = SystemClock(ZoneInfo(config.timezone))

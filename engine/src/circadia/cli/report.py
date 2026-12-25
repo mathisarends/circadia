@@ -6,7 +6,7 @@ from circadia.calibration import Calibration
 from circadia.config import Problem
 
 
-def print_report(report: Mapping[str, object], as_json: bool) -> None:
+def print_report(report: Mapping[str, object], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(report, ensure_ascii=False))
         return
@@ -30,7 +30,7 @@ def print_report(report: Mapping[str, object], as_json: bool) -> None:
             print(f"{label:<24} {value if value is not None else '-'}")
 
 
-def print_calibration(result: Calibration, as_json: bool) -> None:
+def print_calibration(result: Calibration, *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(result))
         return

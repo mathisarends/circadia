@@ -116,7 +116,7 @@ def held_markers(
 
 
 def bridge(*, online: bool) -> list[tuple[str, Event]]:
-    return [(room, ZigbeeBridgeAvailabilityEvent(online)) for room in ROOMS]
+    return [(room, ZigbeeBridgeAvailabilityEvent(online=online)) for room in ROOMS]
 
 
 async def test_connecting_reports_the_bridge_and_online_sensors(fake: FakeZ2M) -> None:
@@ -125,8 +125,8 @@ async def test_connecting_reports_the_bridge_and_online_sensors(fake: FakeZ2M) -
         pass
     assert rooms.deliveries == [
         *bridge(online=True),
-        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
-        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True)),
     ]
     assert rooms.notes == []
 
@@ -142,11 +142,11 @@ async def test_each_message_reports_once_with_its_light_level(fake: FakeZ2M) -> 
         await z2m.sync()
         await fake.report("desk", {"presence": True, "illuminance": 12})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True, 60, 83)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, 70)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, False)),
-        ("study", SensorReportEvent(STUDY_PRESENCE, True, 12)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True, lux=60, battery=83)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=None, lux=70)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=False)),
+        ("study", SensorReportEvent(STUDY_PRESENCE, active=True, lux=12)),
     ]
 
 
@@ -163,9 +163,9 @@ async def test_partial_reports_respect_numeric_motion_values() -> None:
         await fake.report("pir", {"occupancy": False})
         await fake.report("pir", {"occupancy": 0})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, 34)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, False)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=None, lux=34)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=False)),
     ]
     assert rooms.notes == [("invalid_payload", "hallway")]
 
@@ -192,8 +192,13 @@ async def test_delayed_lux_keeps_its_age_across_partial_reports(
         )
         await fake.report("pir", {"occupancy": True})
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, 500, lux_age_seconds=480)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
+        (
+            "hallway",
+            SensorReportEvent(
+                HALLWAY_MOTION, active=None, lux=500, lux_age_seconds=480
+            ),
+        ),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True)),
     ]
 
 
@@ -215,9 +220,9 @@ async def test_partial_reports_do_not_advance_the_motion_timestamp() -> None:
             "pir", {"occupancy": True, "last_seen": "2026-01-01T10:00:03Z"}
         )
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, False)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, None, battery=75)),
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=False)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=None, battery=75)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True)),
     ]
 
 
@@ -260,9 +265,14 @@ async def test_older_presence_cannot_reverse_a_newer_report(
             "desk", {key: not present, "last_seen": "2026-12-12T12:08:00Z"}
         )
     assert rooms.reports() == [
-        ("study", SensorReportEvent(STUDY_PRESENCE, present)),
-        ("study", SensorReportEvent(STUDY_PRESENCE, None, 24, 71, lux_age_seconds=4)),
-        ("study", SensorReportEvent(STUDY_PRESENCE, not present)),
+        ("study", SensorReportEvent(STUDY_PRESENCE, active=present)),
+        (
+            "study",
+            SensorReportEvent(
+                STUDY_PRESENCE, active=None, lux=24, battery=71, lux_age_seconds=4
+            ),
+        ),
+        ("study", SensorReportEvent(STUDY_PRESENCE, active=not present)),
     ]
 
 
@@ -284,9 +294,12 @@ async def test_exposed_properties_and_binary_values_are_decoded(fake: FakeZ2M) -
         fake.publish("zigbee2mqtt/kitchen", b'{"detected":"unknown","lux":1}')
         await z2m.sync()
     assert rooms.reports() == [
-        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, True, 0, 42)),
-        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, False)),
-        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, None, 1)),
+        (
+            "kitchen",
+            SensorReportEvent(KITCHEN_PRESENCE, active=True, lux=0, battery=42),
+        ),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, active=False)),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, active=None, lux=1)),
     ]
     assert rooms.notes == [("invalid_payload", "kitchen")]
 
@@ -299,7 +312,7 @@ async def test_a_sensor_without_its_reading_is_noted(fake: FakeZ2M) -> None:
         await fake.report("kitchen", {"presence": True, "illuminance": 5})
     assert rooms.notes == [("sensor_without_capability", "kitchen")]
     assert rooms.reports() == [
-        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, None, 5))
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, active=None, lux=5))
     ]
 
 
@@ -316,7 +329,7 @@ async def test_a_presence_sensor_that_only_declares_occupancy_reports_it(
         await fake.report("kitchen", {"occupancy": True, "illuminance": 4})
     assert rooms.notes == []
     assert rooms.reports() == [
-        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, True, 4))
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, active=True, lux=4))
     ]
 
 
@@ -329,8 +342,8 @@ async def test_a_reading_brings_a_sensor_without_availability_online(
         rooms.deliveries.clear()
         await fake.report("kitchen", {"presence": True})
     assert rooms.deliveries == [
-        ("kitchen", SensorAvailabilityEvent(KITCHEN_PRESENCE, True)),
-        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, True)),
+        ("kitchen", SensorAvailabilityEvent(KITCHEN_PRESENCE, online=True)),
+        ("kitchen", SensorReportEvent(KITCHEN_PRESENCE, active=True)),
     ]
 
 
@@ -347,7 +360,7 @@ async def test_configured_keys_replace_the_devices_readings(fake: FakeZ2M) -> No
         )
         await fake.settle()
     assert rooms.reports() == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True, 3, 50))
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True, lux=3, battery=50))
     ]
     assert rooms.notes == []
 
@@ -369,7 +382,9 @@ async def test_configured_field_selects_the_exposed_endpoint(fake: FakeZ2M) -> N
         fake.publish("zigbee2mqtt/pir", b'{"near":"OFF","far":"ON"}')
         fake.publish("zigbee2mqtt/pir", b'{"far":"OFF"}')
         await z2m.sync()
-    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, False))]
+    assert rooms.reports() == [
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=False))
+    ]
     assert rooms.notes == []
 
 
@@ -386,8 +401,8 @@ async def test_a_reconnect_forgets_sensors_and_skips_retained_readings(
     assert rooms.deliveries == [
         *bridge(online=False),
         *bridge(online=True),
-        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
-        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True)),
     ]
     assert rooms.notes == [("zigbee_disconnected", ""), ("zigbee_reconnected", "")]
     assert rooms.errors == ["FakeZ2M dropped the connection"]
@@ -405,12 +420,12 @@ async def test_after_a_reconnect_the_sensors_count_once_the_broker_has_resynced(
         fake.online = True
         await rooms.until(lambda: len(rooms.deliveries) == 2 * len(ROOMS) + 2)
         await fake.settle()
-    replayed_outage = ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, False))
+    replayed_outage = ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=False))
     assert rooms.deliveries == [
         *bridge(online=False),
         replayed_outage,
         *bridge(online=True),
-        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True)),
     ]
 
 
@@ -428,9 +443,13 @@ async def test_live_entry_during_replay_is_delivered_after_the_marker(
         assert not rooms.reports()
         fake.publish(SYNC, marker)
         await rooms.until(lambda: bool(rooms.reports()))
-        assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True))]
+        assert rooms.reports() == [
+            ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True))
+        ]
         assert (
-            rooms.deliveries.index(("hallway", ZigbeeBridgeAvailabilityEvent(True)))
+            rooms.deliveries.index(
+                ("hallway", ZigbeeBridgeAvailabilityEvent(online=True))
+            )
             < len(rooms.deliveries) - 1
         )
 
@@ -455,7 +474,9 @@ async def test_timed_out_replay_discards_activity_from_the_failed_session(
         await anext(resynced)
         await fake.report("pir", {"occupancy": False})
     assert rooms.notes.count(("zigbee_reconnected", "")) == 2
-    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, False))]
+    assert rooms.reports() == [
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=False))
+    ]
 
 
 async def test_a_bridge_that_stopped_during_the_outage_stays_offline(
@@ -483,8 +504,8 @@ async def test_the_sensors_return_with_the_bridge(fake: FakeZ2M) -> None:
     assert rooms.deliveries == [
         *bridge(online=False),
         *bridge(online=True),
-        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
-        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
+        ("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True)),
     ]
 
 
@@ -498,8 +519,8 @@ async def test_a_renamed_sensor_reports_until_it_is_removed(fake: FakeZ2M) -> No
         fake.remove_device("hall/pir")
         await fake.settle()
     assert rooms.deliveries == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
-        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, False)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=False)),
     ]
 
 
@@ -551,7 +572,7 @@ async def test_live_decoder_failures_are_journaled_once_per_session(
             await fake.report("pir", {"occupancy": True})
             await rooms.until(lambda: bool(rooms.reports()))
             assert rooms.reports() == [
-                ("hallway", SensorReportEvent(HALLWAY_MOTION, True))
+                ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True))
             ]
     assert rooms.notes == [("invalid_payload", "")] * 2
     assert rooms.errors == ["Expecting value: line 1 column 1 (char 0)"] * 2
@@ -570,7 +591,9 @@ async def test_invalid_optional_field_preserves_movement(
     rooms = Rooms()
     async with connected(fake, rooms):
         await fake.report("pir", {"occupancy": True, **invalid})
-    assert rooms.reports() == [("hallway", SensorReportEvent(HALLWAY_MOTION, True))]
+    assert rooms.reports() == [
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True))
+    ]
     assert rooms.notes == [("invalid_payload", "hallway")]
 
 
@@ -601,7 +624,7 @@ async def test_a_deadline_check_waits_for_the_reports_before_its_echo(
         fake.publish(SYNC, marker)
         await rooms.until(lambda: rooms.ticks() == 1)
     assert rooms.deliveries == [
-        ("hallway", SensorReportEvent(HALLWAY_MOTION, True)),
+        ("hallway", SensorReportEvent(HALLWAY_MOTION, active=True)),
         TICK,
     ]
 
@@ -654,7 +677,7 @@ async def test_follow_retries_until_the_first_connection_succeeds(
     async with following(fake, rooms):
         await rooms.until(lambda: bool(rooms.notes))
         fake.online = True
-        online = ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True))
+        online = ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True))
         await rooms.until(lambda: online in rooms.deliveries)
     assert rooms.notes == [("zigbee_disconnected", "")]
     assert rooms.deliveries[: 2 * len(ROOMS)] == [
@@ -680,7 +703,7 @@ async def test_a_sensor_reports_to_its_new_room_without_a_reconnect(
     async with following(fake, rooms) as link:
         await rooms.until(
             lambda: (
-                ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True))
+                ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True))
                 in rooms.deliveries
             )
         )
@@ -689,11 +712,13 @@ async def test_a_sensor_reports_to_its_new_room_without_a_reconnect(
         link.rebind(moved)
         assert rooms.deliveries == [
             *bridge(online=True),
-            ("study", SensorAvailabilityEvent(STUDY_PRESENCE, True)),
-            ("kitchen", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
+            ("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True)),
+            ("kitchen", SensorAvailabilityEvent(HALLWAY_MOTION, online=True)),
         ]
         await fake.report("pir", {"occupancy": True})
-    assert rooms.reports() == [("kitchen", SensorReportEvent(HALLWAY_MOTION, True))]
+    assert rooms.reports() == [
+        ("kitchen", SensorReportEvent(HALLWAY_MOTION, active=True))
+    ]
     assert rooms.notes == []
 
 
@@ -712,8 +737,8 @@ async def test_a_new_configuration_waits_for_the_end_of_an_outage(
         fake.online = True
         await rooms.until(lambda: len(rooms.deliveries) >= 2)
     assert rooms.deliveries[:2] == [
-        ("hallway", ZigbeeBridgeAvailabilityEvent(True)),
-        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, True)),
+        ("hallway", ZigbeeBridgeAvailabilityEvent(online=True)),
+        ("hallway", SensorAvailabilityEvent(HALLWAY_MOTION, online=True)),
     ]
 
 

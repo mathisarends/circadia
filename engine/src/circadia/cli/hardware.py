@@ -32,7 +32,7 @@ def devices(args: argparse.Namespace) -> None:
     file = HomeFile(args.config)
     if args.command == Command.DOCTOR:
         inventory = Inventory.model_validate(_inventory(args))
-        print_report(diagnose(file.config, inventory), args.json)
+        print_report(diagnose(file.config, inventory), as_json=args.json)
         return
     room = getattr(args, "room", None)
     sensors = SensorInventory.model_validate(_inventory(args, include_hue=False))
@@ -50,7 +50,7 @@ def devices(args: argparse.Namespace) -> None:
         "saved": bool(plan.changes) and not args.dry_run,
         "hints": records(file.config.hints),
     }
-    print_report(report, args.json)
+    print_report(report, as_json=args.json)
 
 
 def init(args: argparse.Namespace) -> None:

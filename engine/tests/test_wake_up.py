@@ -59,8 +59,8 @@ class Hallway:
         )
 
     async def begin(self) -> None:
-        await self.handle(ZigbeeBridgeAvailabilityEvent(True))
-        await self.handle(SensorAvailabilityEvent(DOOR, True))
+        await self.handle(ZigbeeBridgeAvailabilityEvent(online=True))
+        await self.handle(SensorAvailabilityEvent(DOOR, online=True))
         await self.handle(TickEvent())
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
@@ -71,7 +71,7 @@ class Hallway:
         return [command for _, command in self.lamps.commands[before:]]
 
     async def visit(self, at: int) -> list[LightCommand]:
-        commands = await self.handle(SensorReportEvent(DOOR, True), at)
+        commands = await self.handle(SensorReportEvent(DOOR, active=True), at)
         commands += await self.handle(TickEvent(), at + 1)
         commands += await self.handle(TickEvent(), at + TURN_OFF_AFTER)
         return commands
@@ -85,12 +85,12 @@ async def morning(entries: Entries | None = None) -> Hallway:
 
 async def test_the_first_visit_of_the_day_starts_with_the_night_light() -> None:
     hallway = await morning()
-    assert await hallway.handle(SensorReportEvent(DOOR, True), DAY) == [
+    assert await hallway.handle(SensorReportEvent(DOOR, active=True), DAY) == [
         ApplyScene("hell", 0.2, levels=NIGHT_LIGHT)
     ]
     assert await hallway.handle(TickEvent(), DAY + 1) == [REST_OF_RAMP]
     assert await hallway.handle(TickEvent(), DAY + 2) == []
-    assert await hallway.handle(SensorReportEvent(DOOR, True), DAY + 10) == []
+    assert await hallway.handle(SensorReportEvent(DOOR, active=True), DAY + 10) == []
 
 
 async def test_a_later_visit_continues_the_ramp_where_it_is() -> None:
@@ -142,15 +142,17 @@ async def test_a_choice_during_the_ramp_ends_it(
     event: Event, expected: ApplyScene
 ) -> None:
     hallway = await morning({f"rooms/{ROOM}/modes": {"movie": "orientierung"}})
-    await hallway.handle(SensorReportEvent(DOOR, True), DAY)
+    await hallway.handle(SensorReportEvent(DOOR, active=True), DAY)
     assert await hallway.handle(event, DAY + 1) == [expected]
     assert await hallway.handle(TickEvent(), DAY + 2) == []
 
 
 async def test_an_adjusted_lamp_keeps_its_light() -> None:
     hallway = await morning()
-    await hallway.handle(SensorReportEvent(DOOR, True), DAY)
-    adjusted = ManualLightChangeEvent(True, LAMP, frozenset({"brightness"}))
+    await hallway.handle(SensorReportEvent(DOOR, active=True), DAY)
+    adjusted = ManualLightChangeEvent(
+        on=True, light=LAMP, properties=frozenset({"brightness"})
+    )
     assert await hallway.handle(adjusted, DAY + 1) == []
     assert await hallway.handle(TickEvent(), DAY + 2) == []
 

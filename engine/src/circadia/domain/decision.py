@@ -76,7 +76,7 @@ def decide(
             command = scenes.adapt_to_daylight(command)
     state, command = scenes.wake_up(command)
     if isinstance(command, ApplyScene) and state.context.holds:
-        command = _protect_lamps(state, command, warned)
+        command = _protect_lamps(state, command, warned=warned)
     return state, command
 
 
@@ -107,7 +107,7 @@ def _expire_holds(state: State, now: float) -> State:
     return replace(state.with_context(holds=active), schedule_scene_at_last_write=None)
 
 
-def _protect_lamps(state: State, command: ApplyScene, warned: bool) -> ApplyScene:
+def _protect_lamps(state: State, command: ApplyScene, *, warned: bool) -> ApplyScene:
     protected = frozenset(hold.light for hold in state.context.holds)
     recovery = state.context.recovery
     if warned:
@@ -145,7 +145,7 @@ def _room_decision(
         case ManualLightChangeEvent():
             return adjust_light(policy, state, event, now, scheduled_scene), None
         case OffRequestedEvent():
-            choice = manual_change(policy, state, False, now)
+            choice = manual_change(policy, state, now, on=False)
             return replace(choice, light_on=state.light_on), TurnOff()
         case PauseAutomaticScenesEvent():
             if not state.manual_override:

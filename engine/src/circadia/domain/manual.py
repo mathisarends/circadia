@@ -33,7 +33,7 @@ def adjust_light(
     light = event.light
     whole_room = event.on is False or len(policy.lights) < 2 or state.manual_override
     if light is None or whole_room:
-        return manual_change(policy, state, event.on, now)
+        return manual_change(policy, state, now, on=event.on)
     if light not in policy.lights:
         return state
     holds = {hold.light: hold for hold in state.context.holds}
@@ -56,7 +56,9 @@ def adjust_light(
     )
 
 
-def manual_change(policy: Policy, state: State, on: bool | None, now: float) -> State:
+def manual_change(
+    policy: Policy, state: State, now: float, *, on: bool | None
+) -> State:
     report_after_off = on is None and state.scene_override == "manual_off"
     if report_after_off:
         return state

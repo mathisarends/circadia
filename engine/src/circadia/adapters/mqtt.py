@@ -129,7 +129,7 @@ class MqttGateway:
             events = self._requests.decode(
                 topic,
                 bytes(message.payload),
-                message.retain,
+                retained=message.retain,
                 received_at=self._clock.elapsed(),
             )
         except (ValueError, OverflowError, RecursionError) as exc:

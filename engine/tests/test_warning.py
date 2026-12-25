@@ -69,10 +69,10 @@ class Visit:
         self.engine = Engine(policies, self.clock, self.lamps, NoPublisher(), log)
 
     async def begin(self) -> None:
-        await self.handle(ZigbeeBridgeAvailabilityEvent(True))
+        await self.handle(ZigbeeBridgeAvailabilityEvent(online=True))
         for sensor in self.config.sensors_for(ROOM):
-            await self.handle(SensorAvailabilityEvent(sensor, True))
-        await self.handle(SensorReportEvent(DOOR, True))
+            await self.handle(SensorAvailabilityEvent(sensor, online=True))
+        await self.handle(SensorReportEvent(DOOR, active=True))
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
         if at is not None:
@@ -108,10 +108,13 @@ async def test_motion_returns_the_light_and_keeps_an_adjusted_lamp() -> None:
     visit = Visit()
     await visit.begin()
     await visit.handle(
-        ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})), 100
+        ManualLightChangeEvent(
+            on=True, light=FLOOR, properties=frozenset({"brightness"})
+        ),
+        100,
     )
     assert await visit.handle(TickEvent(), LIGHTS_OUT) == [WARNING]
-    assert await visit.handle(SensorReportEvent(DOOR, True), 310) == [Undim(0.5)]
+    assert await visit.handle(SensorReportEvent(DOOR, active=True), 310) == [Undim(0.5)]
     assert [hold.light for hold in visit.engine.states[ROOM].context.holds] == [FLOOR]
     assert visit.reason == "manual_lights"
     assert await visit.handle(TickEvent(), 609) == []
@@ -121,12 +124,17 @@ async def test_motion_returns_the_light_and_keeps_an_adjusted_lamp() -> None:
 @pytest.mark.parametrize(
     ("event", "expected"),
     [
-        (ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})), [Undim(0.5)]),
+        (
+            ManualLightChangeEvent(
+                on=True, light=FLOOR, properties=frozenset({"brightness"})
+            ),
+            [Undim(0.5)],
+        ),
         (PauseAutomaticScenesEvent(), [Undim(0.5)]),
         (ModeEvent("movie"), [ApplyScene("kino", 0.2)]),
         (SceneRequestedEvent("warm"), [ApplyScene("warm", 0.2)]),
         (OffRequestedEvent(), [TurnOff()]),
-        (ManualLightChangeEvent(False), []),
+        (ManualLightChangeEvent(on=False), []),
     ],
 )
 async def test_using_the_lights_ends_the_warning(
@@ -143,7 +151,10 @@ async def test_a_mode_brightens_lamps_that_keep_a_manual_setting() -> None:
     visit = Visit()
     await visit.begin()
     await visit.handle(
-        ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})), 100
+        ManualLightChangeEvent(
+            on=True, light=FLOOR, properties=frozenset({"brightness"})
+        ),
+        100,
     )
     await visit.handle(TickEvent(), LIGHTS_OUT)
     floor = frozenset({FLOOR})
@@ -158,13 +169,13 @@ async def test_a_phase_waits_until_somebody_is_back() -> None:
     assert await visit.handle(TickEvent(), 299) == []
     assert await visit.handle(TickEvent(), LIGHTS_OUT) == [WARNING]
     assert await visit.handle(TickEvent(), 301) == []
-    assert await visit.handle(SensorReportEvent(DOOR, True), 302) == [Undim(0.5)]
+    assert await visit.handle(SensorReportEvent(DOOR, active=True), 302) == [Undim(0.5)]
     assert await visit.handle(TickEvent(), 303) == [ApplyScene("warm", 900)]
 
 
 async def test_an_offline_sensor_ends_the_warning_and_leaves_the_light_on() -> None:
     visit = await warned()
-    assert await visit.handle(SensorAvailabilityEvent(DOOR, False), 305) == []
+    assert await visit.handle(SensorAvailabilityEvent(DOOR, online=False), 305) == []
     assert await visit.handle(TickEvent(), 306) == [Undim(0.5)]
     assert await visit.handle(TickEvent(), 900) == []
 
@@ -182,11 +193,14 @@ async def test_a_return_is_retried_until_the_lamps_answer() -> None:
     visit = Visit()
     await visit.begin()
     await visit.handle(
-        ManualLightChangeEvent(True, None, frozenset({"brightness"})), 100
+        ManualLightChangeEvent(
+            on=True, light=None, properties=frozenset({"brightness"})
+        ),
+        100,
     )
     await visit.handle(TickEvent(), LIGHTS_OUT)
     visit.lamps.available = False
-    assert await visit.handle(SensorReportEvent(DOOR, True), 305) == []
+    assert await visit.handle(SensorReportEvent(DOOR, active=True), 305) == []
     visit.lamps.available = True
     assert await visit.handle(TickEvent(), 309) == []
     everything = frozenset({FLOOR, TV, CEILING})
@@ -278,7 +292,9 @@ async def test_hue_notices_somebody_dimming_during_the_warning() -> None:
         bridge.report("light", FLOOR, dimming={"brightness": 70})
         await bridge.settle()
         assert reports == [
-            ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"}))
+            ManualLightChangeEvent(
+                on=True, light=FLOOR, properties=frozenset({"brightness"})
+            )
         ]
         bridge.writes.clear()
         await lights.apply(ROOM, Undim(0.5))
@@ -312,7 +328,9 @@ async def test_hue_catches_up_with_a_change_during_an_outage() -> None:
         bridge.disconnect()
         await bridge.settle()
         assert reports == [
-            ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"}))
+            ManualLightChangeEvent(
+                on=True, light=FLOOR, properties=frozenset({"brightness"})
+            )
         ]
         bridge.writes.clear()
         await lights.apply(ROOM, WARNING)

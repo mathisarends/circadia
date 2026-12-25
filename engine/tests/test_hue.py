@@ -72,7 +72,9 @@ async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
         await bridge.settle()
         tv_light_still_on = True
         assert reports == [
-            ManualLightChangeEvent(tv_light_still_on, lamp, frozenset({prop}))
+            ManualLightChangeEvent(
+                on=tv_light_still_on, light=lamp, properties=frozenset({prop})
+            )
         ]
         bridge.writes.clear()
         await lights.apply(
@@ -157,12 +159,19 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
         bridge.disconnect()
         await bridge.settle()
         assert reports == [
-            (room, ManualLightChangeEvent(True, lamp, frozenset({"brightness"})))
+            (
+                room,
+                ManualLightChangeEvent(
+                    on=True, light=lamp, properties=frozenset({"brightness"})
+                ),
+            )
         ]
         reports.clear()
         bridge.report("light", lamp, on={"on": False})
         await bridge.settle()
-        off_change = ManualLightChangeEvent(False, lamp, frozenset({"power"}))
+        off_change = ManualLightChangeEvent(
+            on=False, light=lamp, properties=frozenset({"power"})
+        )
         assert reports == [(room, off_change)]
         reports.clear()
         for value in (
@@ -175,8 +184,8 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
             bridge.report("light", lamp, on={"on": True})
         await bridge.settle()
         assert reports == [
-            (room, LightAvailabilityEvent(lamp, False)),
-            (room, LightAvailabilityEvent(lamp, True)),
+            (room, LightAvailabilityEvent(lamp, online=False)),
+            (room, LightAvailabilityEvent(lamp, online=True)),
         ]
         clock.seconds += 2
         bridge.report("light", lamp, on={"on": False})
@@ -186,15 +195,20 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
         bridge.disconnect()
         await bridge.settle()
         assert reports == [
-            (room, ManualLightChangeEvent(True, lamp, frozenset({"power"})))
+            (
+                room,
+                ManualLightChangeEvent(
+                    on=True, light=lamp, properties=frozenset({"power"})
+                ),
+            )
         ]
         for value in ("connectivity_issue", "connected"):
             connectivity["status"] = value
             bridge.disconnect()
             await bridge.settle()
         assert reports[-2:] == [
-            (room, LightAvailabilityEvent(lamp, False)),
-            (room, LightAvailabilityEvent(lamp, True)),
+            (room, LightAvailabilityEvent(lamp, online=False)),
+            (room, LightAvailabilityEvent(lamp, online=True)),
         ]
 
 
@@ -248,7 +262,9 @@ async def test_lights_are_followed_again_after_missing_too_many_events(
         await bridge.settle()
         assert reports.empty()
         bridge.report("light", lamp, dimming={"brightness": 70})
-        dim = ManualLightChangeEvent(True, lamp, frozenset({"brightness"}))
+        dim = ManualLightChangeEvent(
+            on=True, light=lamp, properties=frozenset({"brightness"})
+        )
         assert await asyncio.wait_for(reports.get(), 5) == dim
 
 
@@ -268,7 +284,11 @@ async def test_a_rejected_key_is_tried_again() -> None:
             await lights.apply("hallway", ApplyScene("bright"))
         bridge.report("light", light, on={"on": False})
         await bridge.settle()
-        assert reports == [ManualLightChangeEvent(False, light, frozenset({"power"}))]
+        assert reports == [
+            ManualLightChangeEvent(
+                on=False, light=light, properties=frozenset({"power"})
+            )
+        ]
         assert await lights.apply("hallway", ApplyScene("bright")) is True
 
 
@@ -336,7 +356,9 @@ async def test_rest_command_and_own_vs_manual_stream_updates() -> None:
         for brightness in [84.8, 42]:
             bridge.report("light", light, dimming={"brightness": brightness})
         await bridge.settle()
-        dim = ManualLightChangeEvent(True, light, frozenset({"brightness"}))
+        dim = ManualLightChangeEvent(
+            on=True, light=light, properties=frozenset({"brightness"})
+        )
         assert changes == [("hallway", dim)]
         await lights.apply("hallway", TurnOff())
         assert bridge.writes[1][1]["on"] == {"on": False}
@@ -349,7 +371,12 @@ async def test_rest_command_and_own_vs_manual_stream_updates() -> None:
         await bridge.settle()
         assert changes == [
             ("hallway", dim),
-            ("hallway", ManualLightChangeEvent(False, light, frozenset({"power"}))),
+            (
+                "hallway",
+                ManualLightChangeEvent(
+                    on=False, light=light, properties=frozenset({"power"})
+                ),
+            ),
         ]
 
 
@@ -634,7 +661,9 @@ async def test_native_scene_recall_and_colored_light_feedback(
         bridge.report("light", second_light, on={"on": False})
         await bridge.settle()
         assert feedback == [
-            ManualLightChangeEvent(True, second_light, frozenset({"power"}))
+            ManualLightChangeEvent(
+                on=True, light=second_light, properties=frozenset({"power"})
+            )
         ]
         requests.clear()
         await lights.apply("hallway", ApplyScene("red", 2, frozenset({second_light})))
@@ -671,7 +700,11 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
             await lights.apply("hallway", TurnOff())
         bridge.report("light", light, on={"on": False})
         await bridge.settle()
-        assert changes == [ManualLightChangeEvent(False, light, frozenset({"power"}))]
+        assert changes == [
+            ManualLightChangeEvent(
+                on=False, light=light, properties=frozenset({"power"})
+            )
+        ]
 
 
 async def test_scene_removed_by_a_reload_is_unavailable(

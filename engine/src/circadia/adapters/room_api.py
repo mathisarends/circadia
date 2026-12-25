@@ -83,8 +83,8 @@ class RequestDecoder:
         self,
         topic: str,
         data: bytes,
-        retained: bool = False,
         *,
+        retained: bool = False,
         received_at: float | None = None,
     ) -> list[Delivery]:
         room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)

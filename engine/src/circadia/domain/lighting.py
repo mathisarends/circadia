@@ -34,7 +34,7 @@ class Waking:
     fading: bool = False
 
     def observe(
-        self, plan: WakeUp, phase: str | None, scene: str, occupied: bool, now: float
+        self, plan: WakeUp, phase: str | None, scene: str, now: float, *, occupied: bool
     ) -> Waking:
         if phase != plan.phase:
             return Waking(night=scene)

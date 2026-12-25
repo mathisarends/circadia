@@ -164,10 +164,9 @@ class _Comparison:
             self._targets[name] = _ProposedRoom(
                 found,
                 room,
-                False,
-                set(room.lamps),
-                set(room.sensors),
-                set(room.hue_scenes),
+                lamps=set(room.lamps),
+                sensors=set(room.sensors),
+                scenes=set(room.hue_scenes),
             )
             if found is None:
                 unlinked.append(name)

@@ -166,7 +166,9 @@ async def test_the_measured_level_still_counts_as_dark_in_that_room_only(
     assert config.policies()["study"].daylight == 150
     evening = datetime(2026, 1, 1, 20, tzinfo=UTC)
     for lux, reason in [(75, "occupied"), (76, "daylight")]:
-        visit = Visit(evening.date(), evening.time(), lux, None, False)
+        visit = Visit(
+            evening.date(), evening.time(), lux=lux, mode=None, presence=False
+        )
         result = await simulate(config, "hallway", visit)
         assert result["reason"] == reason
 

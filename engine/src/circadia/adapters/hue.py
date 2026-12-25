@@ -165,7 +165,10 @@ class HueLights:
         feedback_after_off = on is False and event.is_on is None
         if feedback_after_off:
             return
-        report(room, ManualLightChangeEvent(on, str(event.id), properties))
+        report(
+            room,
+            ManualLightChangeEvent(on=on, light=str(event.id), properties=properties),
+        )
 
     async def _apply_scene(
         self, room: str, command: ApplyScene, available: tuple[UUID, ...]

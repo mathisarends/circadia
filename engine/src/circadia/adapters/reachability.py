@@ -170,7 +170,9 @@ class Reachability:
             room = self._rooms[key]
             report(
                 room,
-                ManualLightChangeEvent(self.room_is_on(room), str(key), properties),
+                ManualLightChangeEvent(
+                    on=self.room_is_on(room), light=str(key), properties=properties
+                ),
             )
         return lights.data
 
@@ -191,7 +193,9 @@ class Reachability:
                 self._settling[light] = self._clock.elapsed() + LIGHT_RECOVERY_SECONDS
             else:
                 self._offline.add(light)
-            report(self._rooms[light], LightAvailabilityEvent(str(light), online))
+            report(
+                self._rooms[light], LightAvailabilityEvent(str(light), online=online)
+            )
 
 
 def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:

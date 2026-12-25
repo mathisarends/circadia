@@ -140,7 +140,14 @@ class ZigbeeSensors:
             if availability_unknown and self._zigbee.bridge_online:
                 self._set_availability(report.device, online=True)
             self._deliver(
-                room, SensorReportEvent(report.device.ieee, active, lux, battery, age)
+                room,
+                SensorReportEvent(
+                    report.device.ieee,
+                    active=active,
+                    lux=lux,
+                    battery=battery,
+                    lux_age_seconds=age,
+                ),
             )
 
     def _accept_activity(self, report: StateReported, sensor: Sensor) -> bool:
@@ -178,7 +185,7 @@ class ZigbeeSensors:
 
     def _set_bridge(self, *, online: bool) -> None:
         for room in self._rooms:
-            self._deliver(room, ZigbeeBridgeAvailabilityEvent(online))
+            self._deliver(room, ZigbeeBridgeAvailabilityEvent(online=online))
         if not online:
             return
         for device in self._zigbee.devices:
@@ -188,7 +195,7 @@ class ZigbeeSensors:
     def _set_availability(self, device: Device, *, online: bool) -> None:
         found = self._sensors.get(device.ieee)
         if found is not None:
-            self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online))
+            self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online=online))
 
 
 def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Transport:

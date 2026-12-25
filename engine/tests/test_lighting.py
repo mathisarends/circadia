@@ -51,9 +51,9 @@ def test_a_room_extends_the_shared_schedule_and_can_skip_entries() -> None:
 async def prepared(room: str, clock: VirtualClock, lamps: RecordingLights) -> Engine:
     config = load(EXAMPLE)
     engine = Engine(config.policies(), clock, lamps, NoPublisher(), JsonLog(clock))
-    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(True))
+    await engine.handle(room, ZigbeeBridgeAvailabilityEvent(online=True))
     for sensor in config.sensors_for(room):
-        await engine.handle(room, SensorAvailabilityEvent(sensor, True))
+        await engine.handle(room, SensorAvailabilityEvent(sensor, online=True))
     return engine
 
 
@@ -66,14 +66,14 @@ async def test_lamp_lux_never_blocks_a_return_even_mid_fade(return_at: int) -> N
     lamps = RecordingLights()
     engine = await prepared(room, clock, lamps)
     pir = "0x0000000000000005"
-    await engine.handle(room, SensorReportEvent(pir, True, 8))
+    await engine.handle(room, SensorReportEvent(pir, active=True, lux=8))
     clock.seconds = 5
-    await engine.handle(room, SensorReportEvent(pir, None, 310))
+    await engine.handle(room, SensorReportEvent(pir, active=None, lux=310))
     clock.seconds = 30
     await engine.handle(room, TickEvent())
     assert engine.states[room].context.fading_until == 33
     clock.seconds = return_at
-    await engine.handle(room, SensorReportEvent(pir, True))
+    await engine.handle(room, SensorReportEvent(pir, active=True))
     assert engine.states[room].context.fading_until is None
     assert lamps.commands == [
         (room, ApplyScene("warm", 0)),
@@ -88,7 +88,7 @@ async def test_mode_manual_and_solar_phase_have_distinct_priorities() -> None:
     )
     lamps = RecordingLights()
     engine = await prepared(ROOM, clock, lamps)
-    await engine.handle(ROOM, SensorReportEvent("0x0000000000000002", True))
+    await engine.handle(ROOM, SensorReportEvent("0x0000000000000002", active=True))
     clock.seconds = 7200
     await engine.handle(ROOM, TickEvent())
     await engine.handle(ROOM, ModeEvent("movie"))
@@ -108,7 +108,7 @@ def test_room_mode_intents_are_scoped_and_reversible() -> None:
     topic = "circadia/rooms/wohnzimmer/intent"
     start = b'{"action":"mode","mode":"movie"}'
     assert requests.decode(topic, start) == [(ROOM, ModeEvent("movie"))]
-    assert requests.decode(topic, start, True) == []
+    assert requests.decode(topic, start, retained=True) == []
     assert requests.decode(topic, b'{"action":"mode","mode":null}') == [
         (ROOM, ModeEvent(None))
     ]
@@ -133,10 +133,14 @@ def test_daylight_source_hysteresis_and_age(
     )
     window = "0x0000000000000004"
     door = "0x0000000000000001"
-    state, _ = decide(policy, state, SensorReportEvent(window, None, 90), 0, time(12))
-    state, _ = decide(policy, state, SensorReportEvent(window, None, lux), 1, time(12))
+    state, _ = decide(
+        policy, state, SensorReportEvent(window, active=None, lux=90), 0, time(12)
+    )
+    state, _ = decide(
+        policy, state, SensorReportEvent(window, active=None, lux=lux), 1, time(12)
+    )
     state, cmd = decide(
-        policy, state, SensorReportEvent(door, True, 800), 1 + age, time(12)
+        policy, state, SensorReportEvent(door, active=True, lux=800), 1 + age, time(12)
     )
     assert state.lux == lux
     assert cmd == (ApplyScene("hell") if expected else None)
@@ -148,7 +152,9 @@ def test_missing_or_stale_light_reading_allows_entry() -> None:
     state = State(
         zigbee_bridge_online=True, online_sensors=frozenset(config.sensors_for(ROOM))
     )
-    old = SensorReportEvent("0x0000000000000004", None, 600, lux_age_seconds=400)
+    old = SensorReportEvent(
+        "0x0000000000000004", active=None, lux=600, lux_age_seconds=400
+    )
     state, _ = decide(policy, state, old, 0, time(12))
-    event = SensorReportEvent("0x0000000000000001", True)
+    event = SensorReportEvent("0x0000000000000001", active=True)
     assert decide(policy, state, event, 1, time(12))[1] == ApplyScene("hell")
