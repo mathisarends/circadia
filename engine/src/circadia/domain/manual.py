@@ -84,11 +84,10 @@ def manual_change(
 
 
 def resume(state: State) -> State:
-    manual = state.manual_override or bool(state.context.holds)
     resumed = replace(
         state.with_context(manual_until=None, holds=()), scene_override=None
     )
-    if manual:
+    if state.adjusted_by_hand:
         resumed = replace(
             resumed, applied_scene=None, schedule_scene_at_last_write=None
         )

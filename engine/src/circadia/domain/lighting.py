@@ -68,12 +68,11 @@ class ZoneRule:
     phases: frozenset[str]
 
     def covers(self, other: ZoneRule) -> bool:
-        return (
-            self.sensors == other.sensors
-            and self.dwell_seconds <= other.dwell_seconds
-            and set(self.lights).issuperset(other.lights)
-            and self._covers_phases(other.phases)
-        )
+        same_spot = self.sensors == other.sensors
+        same_lights = set(self.lights).issuperset(other.lights)
+        starts_first = self.dwell_seconds <= other.dwell_seconds
+        always_active = starts_first and self._covers_phases(other.phases)
+        return same_spot and same_lights and always_active
 
     def _covers_phases(self, phases: frozenset[str]) -> bool:
         if not self.phases:

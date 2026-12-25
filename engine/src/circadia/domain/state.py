@@ -23,6 +23,10 @@ class AmbientReading:
     at: float
     dark: bool
 
+    def still_dark(self, sensor: str, at: float, max_age_seconds: float) -> bool:
+        same_place = self.sensor == sensor
+        return self.dark and same_place and at - self.at <= max_age_seconds
+
 
 @dataclass(frozen=True, slots=True)
 class Recovery:
@@ -105,6 +109,19 @@ class State:
             self.scene_override in ("manual", "manual_off")
             or self.requested_scene is not None
         )
+
+    @property
+    def adjusted_by_hand(self) -> bool:
+        return self.manual_override or bool(self.context.holds)
+
+    @property
+    def in_use(self) -> bool:
+        return bool(self.occupied) and not self.context.leaving
+
+    @property
+    def scene_write_pending(self) -> bool:
+        retrying = self.automatic_scene_retry_at is not None
+        return retrying or self.context.recovery is not None
 
     @property
     def automatic_scenes_blocked(self) -> bool:
