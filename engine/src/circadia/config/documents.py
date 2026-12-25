@@ -31,7 +31,7 @@ _NON_TEXT_SCALARS = (
 
 
 class _TextByDefaultLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors # PyYAML builds loaders from mixins
-    yaml_implicit_resolvers: dict[str, list[tuple[str, re.Pattern[str]]]] = {}  # noqa: RUF012 -- types-pyyaml declares it as an instance attribute
+    yaml_implicit_resolvers = {}  # noqa: RUF012 -- ty rejects a ClassVar here
 
     def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
         if self.check_event(yaml.AliasEvent):

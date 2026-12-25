@@ -388,10 +388,12 @@ class _Resolver:
         )
         source = _light_level_sensor(room)
         modes = tuple(ModeScene(mode, scene) for mode, scene in room.modes.items())
-        until_empty = room.manual_override == "until_empty"
-        manual_seconds = None if until_empty else room.manual_override
-        uses_phases = self._uses_phases(rules, adaptive, wake_up)
-        phase_at = self._phase_at if uses_phases else None
+        manual_seconds = room.manual_override
+        if manual_seconds == "until_empty":
+            manual_seconds = None
+        phase_at = None
+        if self._uses_phases(rules, adaptive, wake_up):
+            phase_at = self._phase_at
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(

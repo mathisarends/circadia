@@ -1,6 +1,6 @@
 from typing import TypedDict
 
-from circadia.config import Config
+from circadia.config import Config, HomeRoom
 from circadia.reconcile import Inventory
 
 
@@ -66,14 +66,10 @@ def _room_health(
         issues.append("no_lamps")
     if all(sensor.detects == "daylight" for sensor in room.sensors.values()):
         issues.append("no_detector")
-    lux = {device.ieee for device in inventory.devices if device.measures_light}
-    needs_lux = (
+    waits_for_dark = (
         key in config.rooms and config.rooms[key].settings.turn_on_when == "dark"
     )
-    has_lux = any(
-        sensor.zigbee in lux or sensor.lux_field for sensor in room.sensors.values()
-    )
-    if needs_lux and not has_lux:
+    if waits_for_dark and not _measures_light(room, inventory):
         issues.append("no_lux_source")
     devices = {item.ieee: item.available for item in inventory.devices}
     lamps = {str(light.id): light.available for light in inventory.lights}
@@ -100,6 +96,13 @@ def _room_health(
         issues=issues,
         availability=states,
         lights=lights,
+    )
+
+
+def _measures_light(room: HomeRoom, inventory: Inventory) -> bool:
+    lux = {device.ieee for device in inventory.devices if device.measures_light}
+    return any(
+        sensor.zigbee in lux or sensor.lux_field for sensor in room.sensors.values()
     )
 
 
