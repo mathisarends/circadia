@@ -6,10 +6,11 @@ import shutil
 import socket
 import subprocess
 import time
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import aiomqtt
@@ -73,11 +74,23 @@ MOTION = {**binary("occupancy", value_on="ON", value_off="OFF"), "property": "mo
 PIR_DEFINITION = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
 
 
+HALLWAY_STATE = "circadia/rooms/hallway/state"
+
+
+async def hallway_state(
+    device: aiomqtt.Client, reached: Callable[[dict[str, Any]], object]
+) -> None:
+    async for message in device.messages:
+        if str(message.topic) == HALLWAY_STATE:
+            state = json.loads(bytes(message.payload))
+            if reached(state):
+                return
+
+
 async def exercise(
     config: Config, port: int
 ) -> tuple[list[bool | None], aiomqtt.Message]:
     address = next(iter(config.sensors_for("hallway")))
-    state_topic = "circadia/rooms/hallway/state"
     async with aiomqtt.Client("127.0.0.1", port) as device:
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
@@ -96,7 +109,7 @@ async def exercise(
         try:
             async with asyncio.timeout(15):
                 async for message in device.messages:
-                    if str(message.topic) == state_topic:
+                    if str(message.topic) == HALLWAY_STATE:
                         state = json.loads(bytes(message.payload))
                         assert state["light_on"] is None
                         assert state["zigbee_ready"] == state["ready"]
@@ -109,7 +122,7 @@ async def exercise(
                 )
                 observed: list[bool | None] = []
                 async for message in device.messages:
-                    if str(message.topic) == state_topic:
+                    if str(message.topic) == HALLWAY_STATE:
                         state = json.loads(bytes(message.payload))
                         observed.append(state["light_on"])
                         assert state["turn_off_retry_at"] is None
@@ -121,13 +134,12 @@ async def exercise(
                 intent_topic = "circadia/rooms/hallway/intent"
                 await device.publish(intent_topic, b"broken", qos=1)
                 await device.publish(intent_topic, b'{"action":"set_override"}', qos=1)
-                async for message in device.messages:
-                    if str(message.topic) == state_topic:
-                        state = json.loads(bytes(message.payload))
-                        if state["automatic_scenes_paused_until"] is not None:
-                            break
+                await hallway_state(
+                    device,
+                    lambda state: state["automatic_scenes_paused_until"] is not None,
+                )
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
-                    await observer.subscribe(state_topic)
+                    await observer.subscribe(HALLWAY_STATE)
                     retained = await anext(observer.messages)
                     return observed, retained
         finally:
@@ -180,7 +192,7 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
 
     async def probe() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
-            await device.subscribe("circadia/rooms/hallway/state")
+            await device.subscribe(HALLWAY_STATE)
             for line in (
                 await asyncio.to_thread(Path("examples/hallway.jsonl").read_text)
             ).splitlines()[:3]:
@@ -193,9 +205,7 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
             )
             service = asyncio.create_task(serve(home))
             try:
-                async for message in device.messages:
-                    if json.loads(bytes(message.payload))["ready"]:
-                        break
+                await hallway_state(device, lambda state: state["ready"])
                 await bridge.settle()
                 for _ in range(2):
                     await device.publish(
@@ -207,15 +217,13 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
                     '{"action":"off","correlation_id":"screen-42"}',
                     qos=1,
                 )
-                async for message in device.messages:
-                    if json.loads(bytes(message.payload))["reason"] == "manual_off":
-                        break
+                await hallway_state(
+                    device, lambda state: state["reason"] == "manual_off"
+                )
                 bridge.report("light", lamp, on={"on": False})
                 bridge.report("light", lamp, on={"on": True})
                 await bridge.settle()
-                async for message in device.messages:
-                    if json.loads(bytes(message.payload))["reason"] == "manual":
-                        break
+                await hallway_state(device, lambda state: state["reason"] == "manual")
             finally:
                 service.cancel()
                 with suppress(asyncio.CancelledError):
