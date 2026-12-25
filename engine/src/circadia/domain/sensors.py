@@ -29,13 +29,13 @@ def sensor_report(
             and can_clear(policy, state)
         ):
             vacancy_deadline = now + policy.vacancy_timeout_seconds
+        kept_off = state.scene_override == "manual_off"
+        turn_off_retry_at = state.turn_off_retry_at if kept_off else None
         state = replace(
             state.with_context(leaving=False, warning=False),
             occupied=True,
             vacancy_deadline=vacancy_deadline,
-            turn_off_retry_at=state.turn_off_retry_at
-            if state.scene_override == "manual_off"
-            else None,
+            turn_off_retry_at=turn_off_retry_at,
         )
         if state.light_on or state.automatic_scenes_blocked or state.context.recovery:
             return state, None

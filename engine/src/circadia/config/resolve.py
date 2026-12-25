@@ -388,6 +388,10 @@ class _Resolver:
         )
         source = _light_level_sensor(room)
         modes = tuple(ModeScene(mode, scene) for mode, scene in room.modes.items())
+        until_empty = room.manual_override == "until_empty"
+        manual_seconds = None if until_empty else room.manual_override
+        uses_phases = self._uses_phases(rules, adaptive, wake_up)
+        phase_at = self._phase_at if uses_phases else None
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
             sensors=frozenset(
@@ -403,9 +407,7 @@ class _Resolver:
             schedule=fixed,
             calendar=calendar,
             modes=modes,
-            manual_seconds=None
-            if room.manual_override == "until_empty"
-            else room.manual_override,
+            manual_seconds=manual_seconds,
             transitions=Transitions(
                 room.transitions.enter,
                 room.transitions.leave,
@@ -421,9 +423,7 @@ class _Resolver:
                     for name, item in contexts
                 ),
                 adaptive=adaptive,
-                phase_at=self._phase_at
-                if self._uses_phases(rules, adaptive, wake_up)
-                else None,
+                phase_at=phase_at,
                 wake_up=wake_up,
             ),
         )
@@ -482,13 +482,13 @@ class _Resolver:
                     "defaults.schedule or to this room. skip makes the room ignore it.",
                 )
         if clear and not any(isinstance(start, time) for start in starts):
-            self._mistakes.add(
-                (*place, "schedule"),
-                "The schedule needs an entry with a fixed time. Not every day has a "
-                "sunrise or sunset everywhere."
-                if starts
-                else "The schedule is empty. Add entries such as 22:00: reading.",
-            )
+            message = "The schedule is empty. Add entries such as 22:00: reading."
+            if starts:
+                message = (
+                    "The schedule needs an entry with a fixed time. Not every day has a "
+                    "sunrise or sunset everywhere."
+                )
+            self._mistakes.add((*place, "schedule"), message)
         return starts
 
     def _fade_clock(self, room: HomeRoom) -> _FadeClock | None:

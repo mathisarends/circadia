@@ -83,20 +83,18 @@ def manual_change(policy: Policy, state: State, on: bool | None, now: float) -> 
 
 def resume(state: State) -> State:
     manual = state.manual_override or bool(state.context.holds)
-    return replace(
-        state.with_context(manual_until=None, holds=()),
-        scene_override=None,
-        applied_scene=None if manual else state.applied_scene,
-        schedule_scene_at_last_write=None
-        if manual
-        else state.schedule_scene_at_last_write,
-        turn_off_retry_at=None
-        if state.scene_override == "manual_off"
-        else state.turn_off_retry_at,
-        automatic_scene_retry_at=None
-        if state.manual_override
-        else state.automatic_scene_retry_at,
+    resumed = replace(
+        state.with_context(manual_until=None, holds=()), scene_override=None
     )
+    if manual:
+        resumed = replace(
+            resumed, applied_scene=None, schedule_scene_at_last_write=None
+        )
+    if state.manual_override:
+        resumed = replace(resumed, automatic_scene_retry_at=None)
+    if state.scene_override == "manual_off":
+        resumed = replace(resumed, turn_off_retry_at=None)
+    return resumed
 
 
 def _manual_until(policy: Policy, now: float) -> float | None:

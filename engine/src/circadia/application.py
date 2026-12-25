@@ -228,6 +228,7 @@ class Engine:
                         now,
                         next_at=self._clock.elapsed() + pause_seconds,
                     )
+                override = "manual" if state.requested_scene else state.scene_override
                 return replace(
                     state,
                     context=replace(
@@ -240,9 +241,7 @@ class Engine:
                     light_on=lit if power is None else power,
                     applied_scene=command.scene,
                     automatic_scene_retry_at=None,
-                    scene_override="manual"
-                    if state.requested_scene
-                    else state.scene_override,
+                    scene_override=override,
                 )
             case TurnOff():
                 until = (
