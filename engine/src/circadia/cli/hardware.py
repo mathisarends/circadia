@@ -13,7 +13,13 @@ from circadia.devices import assignment
 from circadia.doctor import diagnose
 from circadia.files import HomeFile
 from circadia.onboarding import draft
-from circadia.reconcile import Comparison, Inventory, Proposal, SensorInventory, reconcile
+from circadia.reconcile import (
+    Comparison,
+    Inventory,
+    Proposal,
+    SensorInventory,
+    reconcile,
+)
 from circadia.runtime import discover
 
 
@@ -26,7 +32,7 @@ def devices(args: argparse.Namespace) -> None:
     file = HomeFile(args.config)
     if args.command == Command.DOCTOR:
         inventory = Inventory.model_validate(_inventory(args))
-        print_report(diagnose(file.config, inventory), args.json)
+        print_report(diagnose(file.config, inventory), as_json=args.json)
         return
     room = getattr(args, "room", None)
     sensors = SensorInventory.model_validate(_inventory(args, include_hue=False))
@@ -44,14 +50,16 @@ def devices(args: argparse.Namespace) -> None:
         "saved": bool(plan.changes) and not args.dry_run,
         "hints": records(file.config.hints),
     }
-    print_report(report, args.json)
+    print_report(report, as_json=args.json)
 
 
 def init(args: argparse.Namespace) -> None:
     if args.dry_run:
         args.output = None
     if args.output and args.output.exists():
-        raise ValueError(f"{args.output} already exists. Use circadia sync or another --output.")
+        raise ValueError(
+            f"{args.output} already exists. Use circadia sync or another --output."
+        )
     inventory = _inventory(args)
     location = None
     if args.location:
@@ -69,7 +77,11 @@ def init(args: argparse.Namespace) -> None:
         with args.output.open("x", encoding="utf-8", newline="\n") as handle:
             handle.write(result.text)
     if args.json:
-        report = {"rooms": result.rooms, "warnings": result.warnings, "yaml": result.text}
+        report = {
+            "rooms": result.rooms,
+            "warnings": result.warnings,
+            "yaml": result.text,
+        }
         print(json.dumps(report, ensure_ascii=False))
         return
     for warning in result.warnings:
@@ -130,7 +142,12 @@ def _choose_room(label: str, rooms: tuple[str, ...], default: str | None) -> str
     options = ", ".join(f"{number} {name}" for number, name in enumerate(rooms, 1))
     print(f"{label} -> {options}", file=sys.stderr)
     while True:
-        print(f"Room [{default or 'skip'}], '-' to skip: ", file=sys.stderr, end="", flush=True)
+        print(
+            f"Room [{default or 'skip'}], '-' to skip: ",
+            file=sys.stderr,
+            end="",
+            flush=True,
+        )
         answer = sys.stdin.readline()
         if not answer:
             raise ValueError("Cancelled. Nothing was written.")
@@ -150,20 +167,28 @@ def _review(proposals: Iterable[Proposal]) -> _Answers:
     answers: dict[str, list[str]] = {"y": [], "i": [], "": []}
     for proposal in proposals:
         print(f"{proposal.key}: {proposal.message}", file=sys.stderr)
-        options = "y to accept, i to ignore for good" if proposal.device else "y to accept"
+        options = (
+            "y to accept, i to ignore for good" if proposal.device else "y to accept"
+        )
         print(f"{options}, Enter to skip: ", file=sys.stderr, end="", flush=True)
         answer = sys.stdin.readline().strip().lower()
         answers.get(answer, answers[""]).append(proposal.key)
     return _Answers(accepted=answers["y"], ignored=answers["i"])
 
 
-def _print_sync(args: argparse.Namespace, comparison: Comparison, *, settled: set[str]) -> None:
+def _print_sync(
+    args: argparse.Namespace, comparison: Comparison, *, settled: set[str]
+) -> None:
     if args.dry_run:
         settled = set()
     open_ones = [item for item in comparison.proposals if item.key not in settled]
     if args.json:
         proposals = [{"key": item.key, "message": item.message} for item in open_ones]
-        report = {"saved": sorted(settled), "proposals": proposals, "notes": comparison.notes}
+        report = {
+            "saved": sorted(settled),
+            "proposals": proposals,
+            "notes": comparison.notes,
+        }
         print(json.dumps(report, ensure_ascii=False))
         return
     for item in open_ones:

@@ -36,7 +36,7 @@ def test_nonretained_intent_and_schema() -> None:
     assert requests.decode(topic, b'{"action":"clear_override"}') == [
         ("hallway", ResumeAutomaticScenesEvent())
     ]
-    assert requests.decode(topic, msg, True) == []
+    assert requests.decode(topic, msg, retained=True) == []
     assert requests.decode("circadia/rooms/intent", msg) == []
     assert requests.decode("circadia/rooms/hallway/extra/intent", msg) == []
     with pytest.raises(ValueError, match="Unknown scene"):
@@ -61,7 +61,9 @@ def test_room_intents_decode_to_events(payload: bytes, expected: Event) -> None:
     topic = "circadia/rooms/study/intent"
     decoder = RequestDecoder(load(CONFIG))
     assert decoder.decode(topic, payload) == [("study", expected)]
-    with_correlation_id = json.dumps({**json.loads(payload), "correlation_id": "screen-42"})
+    with_correlation_id = json.dumps(
+        {**json.loads(payload), "correlation_id": "screen-42"}
+    )
     assert decoder.decode(topic, with_correlation_id.encode()) == [("study", expected)]
 
 

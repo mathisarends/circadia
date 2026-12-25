@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping, Set
 from contextlib import asynccontextmanager
 from math import inf
 from uuid import UUID
@@ -88,7 +88,9 @@ class HueLights:
         if not self._hue.events.connected:
             raise LightUnavailable("Hue event stream disconnected")
         lights = self._config.lights_for(room)
-        available = tuple(light for light in lights if self._reachability.available(light))
+        available = tuple(
+            light for light in lights if self._reachability.available(light)
+        )
         if not available:
             raise LightUnavailable("No reachable lights in the room")
         seconds = command.transition_seconds
@@ -96,7 +98,9 @@ class HueLights:
             match command:
                 case TurnOff():
                     off = _update(Setting(0), seconds)
-                    await self._apply_lamps(room, dict.fromkeys(available, off), seconds)
+                    await self._apply_lamps(
+                        room, dict.fromkeys(available, off), seconds
+                    )
                 case Dim():
                     await self._dim(available, command)
                 case Undim():
@@ -111,7 +115,9 @@ class HueLights:
         return self._reachability.room_is_on(room)
 
     async def _watch_until_rebind(self, report: _Report) -> bool:
-        def missed(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+        def missed(
+            room: str, event: ManualLightChangeEvent | LightAvailabilityEvent
+        ) -> None:
             if isinstance(event, ManualLightChangeEvent) and event.light is not None:
                 self._expected_updates.pop(UUID(event.light), None)
             report(room, event)
@@ -121,7 +127,9 @@ class HueLights:
                 self._watch_deadline = deadline
                 try:
                     async with self._hue.watch() as changes_in_order:
-                        lights = await self._reachability.refresh(missed, self._expected_updates)
+                        lights = await self._reachability.refresh(
+                            missed, self._expected_updates
+                        )
                         await self._targets.prepare(self._config, lights)
                         async for event in changes_in_order:
                             self._handle(event, report)
@@ -157,7 +165,10 @@ class HueLights:
         feedback_after_off = on is False and event.is_on is None
         if feedback_after_off:
             return
-        report(room, ManualLightChangeEvent(on, str(event.id), properties))
+        report(
+            room,
+            ManualLightChangeEvent(on=on, light=str(event.id), properties=properties),
+        )
 
     async def _apply_scene(
         self, room: str, command: ApplyScene, available: tuple[UUID, ...]
@@ -168,14 +179,9 @@ class HueLights:
         if command.only:
             eligible = {key for key in eligible if str(key) in command.only}
         targets = self._restore(available, command.restore, seconds)
-        for choice in command.zones:
-            key = UUID(choice.light)
-            if key in eligible:
-                recipe = self._scene(room, choice.scene)
-                if isinstance(recipe, HueScene):
-                    raise LightUnavailable(f"A rule cannot use the Hue scene {choice.scene}")
-                targets[key] = _update(recipe[key], seconds)
-                eligible.remove(key)
+        zoned = self._zone_updates(room, command, eligible)
+        targets.update(zoned)
+        eligible -= zoned.keys()
         if not eligible:
             await self._apply_lamps(room, targets, seconds)
             return
@@ -197,6 +203,21 @@ class HueLights:
                     self._reachability.limit_levels(key, targets[key])
         await self._apply_lamps(room, targets, seconds)
 
+    def _zone_updates(
+        self, room: str, command: ApplyScene, eligible: Set[UUID]
+    ) -> dict[UUID, LightUpdate]:
+        updates = {}
+        for choice in command.zones:
+            key = UUID(choice.light)
+            if key in eligible:
+                recipe = self._scene(room, choice.scene)
+                if isinstance(recipe, HueScene):
+                    raise LightUnavailable(
+                        f"A rule cannot use the Hue scene {choice.scene}"
+                    )
+                updates[key] = _update(recipe[key], command.transition_seconds)
+        return updates
+
     def _restore(
         self, available: tuple[UUID, ...], lights: frozenset[str], seconds: float
     ) -> dict[UUID, LightUpdate]:
@@ -217,13 +238,19 @@ class HueLights:
             present = self._current_setting(light)
             if present is None or not present.is_on or present.brightness is None:
                 continue
-            target = _brightness_only(present.brightness * command.brightness_share, seconds)
+            target = _brightness_only(
+                present.brightness * command.brightness_share, seconds
+            )
             self._reachability.limit_levels(light, target)
             if target.brightness is None or target.brightness >= present.brightness:
                 continue
             desired = copy.replace(present, dimming=target.dimming)
             echo = ExpectedUpdate(
-                desired, present, sent, seconds, echo_after_fade_seconds=until_next_write
+                desired,
+                present,
+                sent,
+                seconds,
+                echo_after_fade_seconds=until_next_write,
             )
             writes.append(self._expect({light: echo}, self._send(light, target)))
         await _await_whole_batch(writes)
@@ -256,7 +283,9 @@ class HueLights:
             raise LightUnavailable(f"Scene {name} is no longer configured")
         return scene
 
-    async def _native_actions(self, scene_id: UUID, room: str) -> dict[UUID, LightUpdate]:
+    async def _native_actions(
+        self, scene_id: UUID, room: str
+    ) -> dict[UUID, LightUpdate]:
         policy_before_read = self._config.rooms[room].policy
         scene = await self._targets.scene(scene_id)
         targets = {entry.target.rid: entry.action for entry in scene.actions}
@@ -265,10 +294,14 @@ class HueLights:
             or not {str(light) for light in targets} <= set(policy_before_read.lights)
             or any(entry.target.rtype != ResourceType.LIGHT for entry in scene.actions)
         ):
-            raise LightUnavailable(f"Hue scene {scene_id} must target lights assigned to this room")
+            raise LightUnavailable(
+                f"Hue scene {scene_id} must target lights assigned to this room"
+            )
         for rule in policy_before_read.rules.zones:
             if any(UUID(light) not in targets for light in rule.lights):
-                raise LightUnavailable(f"Hue scene {scene_id} must cover the lamps of all rules")
+                raise LightUnavailable(
+                    f"Hue scene {scene_id} must cover the lamps of all rules"
+                )
         return targets
 
     async def _apply_lamps(
@@ -281,7 +314,9 @@ class HueLights:
             return
         writes = []
         for light, desired in targets.items():
-            writes.append(self._write({light: desired}, self._send(light, desired), seconds))
+            writes.append(
+                self._write({light: desired}, self._send(light, desired), seconds)
+            )
         await _await_whole_batch(writes)
 
     async def _send_group(self, group: UUID, desired: LightUpdate) -> None:
@@ -293,7 +328,10 @@ class HueLights:
         response.raise_for_errors()
 
     async def _write(
-        self, targets: Mapping[UUID, LightUpdate], write: Awaitable[None], seconds: float
+        self,
+        targets: Mapping[UUID, LightUpdate],
+        write: Awaitable[None],
+        seconds: float,
     ) -> None:
         sent = self._clock.elapsed()
         updates = {
@@ -302,12 +340,14 @@ class HueLights:
         }
         await self._expect(updates, write)
         for light, expected in updates.items():
-            if self._expected_updates.get(light) is expected and self._reachability.available(
+            if self._expected_updates.get(
                 light
-            ):
+            ) is expected and self._reachability.available(light):
                 self._reachability.remember(light, expected.desired)
 
-    async def _expect(self, updates: Mapping[UUID, ExpectedUpdate], write: Awaitable[None]) -> None:
+    async def _expect(
+        self, updates: Mapping[UUID, ExpectedUpdate], write: Awaitable[None]
+    ) -> None:
         self._expected_updates.update(updates)
         try:
             await write
@@ -334,10 +374,14 @@ def _open_bridge() -> Hue:
             transport=shared_with_event_stream,
         )
     except ValidationError:
-        raise ValueError("Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment") from None
+        raise ValueError(
+            "Check HUE_BRIDGE_IP and HUE_APP_KEY in the environment"
+        ) from None
 
 
-async def _follow_bridge(hue: Hue, watch_until_rebind: Callable[[], Awaitable[bool]]) -> None:
+async def _follow_bridge(
+    hue: Hue, watch_until_rebind: Callable[[], Awaitable[bool]]
+) -> None:
     async with asyncio.TaskGroup() as tasks:
         observer: asyncio.Task[None] | None = None
         async for status in hue.events.watch_connection():
@@ -392,17 +436,23 @@ def _brightness_only(percent: float, seconds: float) -> LightUpdate:
     )
 
 
-def _update(setting: Setting, seconds: float, levels: Levels | None = None) -> LightUpdate:
+def _update(
+    setting: Setting, seconds: float, levels: Levels | None = None
+) -> LightUpdate:
     dynamics = fade_over(seconds)
     if setting.brightness == 0:
         return LightUpdate(on=OnState(on=False), dynamics=dynamics)
     brightness = levels.brightness if levels else setting.brightness
     desired = LightUpdate(
-        on=OnState(on=True), dimming=DimmingState(brightness=brightness), dynamics=dynamics
+        on=OnState(on=True),
+        dimming=DimmingState(brightness=brightness),
+        dynamics=dynamics,
     )
     if setting.kelvin is not None:
         kelvin = levels.kelvin if levels else setting.kelvin
-        desired.color_temperature = ColorTemperatureState(mirek=Color.from_kelvin(kelvin).mirek)
+        desired.color_temperature = ColorTemperatureState(
+            mirek=Color.from_kelvin(kelvin).mirek
+        )
     if setting.color is not None:
         desired.color = ColorState(xy=Color.from_hex(setting.color).xy)
     return desired

@@ -98,19 +98,26 @@ class SunTimesSchema(Schema):
 
 class HomeSchema(Schema):
     sun: SunTimesSchema | None = Field(
-        description="Minutes after midnight today, or null when the home has no location"
+        description=(
+            "Minutes after midnight today, or null when the home has no location"
+        )
     )
     phases: list[PhaseSchema]
     rooms: list[RoomSchema]
     doors: list[DoorSchema]
-    spare: list[LampSchema | SensorSchema] = Field(description="Found, but not placed yet")
-    waiting_rooms: list[WaitingRoomSchema] = Field(description="Hue rooms without a floor plan")
+    spare: list[LampSchema | SensorSchema] = Field(
+        description="Found, but not placed yet"
+    )
+    waiting_rooms: list[WaitingRoomSchema] = Field(
+        description="Hue rooms without a floor plan"
+    )
 
 
 class HomeChangeSchema(Schema):
     phases: list[PhaseSchema] | None = None
     rooms: dict[_Id, RoomSchema | None] = Field(
-        default_factory=dict, description="Changed rooms. Null takes a room off the floor plan."
+        default_factory=dict,
+        description="Changed rooms. Null takes a room off the floor plan.",
     )
     doors: list[DoorSchema] | None = None
 

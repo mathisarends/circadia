@@ -1,7 +1,14 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 
-from backend.features.home.domain import Home, HomeChange, LampId, Light, RoomId, SensorId
+from backend.features.home.domain import (
+    Home,
+    HomeChange,
+    LampId,
+    Light,
+    RoomId,
+    SensorId,
+)
 
 
 class HomeStore(ABC):

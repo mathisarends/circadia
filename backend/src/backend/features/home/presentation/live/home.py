@@ -9,7 +9,11 @@ from backend.features.home.presentation.mapper import (
     to_home_change,
     to_home_schema,
 )
-from backend.features.home.presentation.schema import HomeChangeSchema, HomeEventSchema, HomeSchema
+from backend.features.home.presentation.schema import (
+    HomeChangeSchema,
+    HomeEventSchema,
+    HomeSchema,
+)
 
 namespace = WebSocketNamespace("home")
 
@@ -21,7 +25,8 @@ async def watch(live: Inject[LiveHome]) -> AsyncIterator[HomeEventSchema]:
 
 
 @namespace.method(
-    summary="Save the changed parts and return the home as it is now.", raises=[HOME_REJECTED_ERROR]
+    summary="Save the changed parts and return the home as it is now.",
+    raises=[HOME_REJECTED_ERROR],
 )
 async def change(params: HomeChangeSchema, live: Inject[LiveHome]) -> HomeSchema:
     await live.change(to_home_change(params))

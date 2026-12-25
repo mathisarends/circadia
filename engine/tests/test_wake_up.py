@@ -51,12 +51,16 @@ class Hallway:
         self.lamps = RecordingLights()
         config = example("ambient", {**WAKE_UP, **(entries or {})})
         self.engine = Engine(
-            config.policies(), self.clock, self.lamps, NoPublisher(), JsonLog(self.clock)
+            config.policies(),
+            self.clock,
+            self.lamps,
+            NoPublisher(),
+            JsonLog(self.clock),
         )
 
     async def begin(self) -> None:
-        await self.handle(ZigbeeBridgeAvailabilityEvent(True))
-        await self.handle(SensorAvailabilityEvent(DOOR, True))
+        await self.handle(ZigbeeBridgeAvailabilityEvent(online=True))
+        await self.handle(SensorAvailabilityEvent(DOOR, online=True))
         await self.handle(TickEvent())
 
     async def handle(self, event: Event, at: int | None = None) -> list[LightCommand]:
@@ -67,7 +71,7 @@ class Hallway:
         return [command for _, command in self.lamps.commands[before:]]
 
     async def visit(self, at: int) -> list[LightCommand]:
-        commands = await self.handle(SensorReportEvent(DOOR, True), at)
+        commands = await self.handle(SensorReportEvent(DOOR, active=True), at)
         commands += await self.handle(TickEvent(), at + 1)
         commands += await self.handle(TickEvent(), at + TURN_OFF_AFTER)
         return commands
@@ -81,12 +85,12 @@ async def morning(entries: Entries | None = None) -> Hallway:
 
 async def test_the_first_visit_of_the_day_starts_with_the_night_light() -> None:
     hallway = await morning()
-    assert await hallway.handle(SensorReportEvent(DOOR, True), DAY) == [
+    assert await hallway.handle(SensorReportEvent(DOOR, active=True), DAY) == [
         ApplyScene("hell", 0.2, levels=NIGHT_LIGHT)
     ]
     assert await hallway.handle(TickEvent(), DAY + 1) == [REST_OF_RAMP]
     assert await hallway.handle(TickEvent(), DAY + 2) == []
-    assert await hallway.handle(SensorReportEvent(DOOR, True), DAY + 10) == []
+    assert await hallway.handle(SensorReportEvent(DOOR, active=True), DAY + 10) == []
 
 
 async def test_a_later_visit_continues_the_ramp_where_it_is() -> None:
@@ -134,17 +138,21 @@ async def test_without_a_night_the_day_keeps_its_light() -> None:
         (ModeEvent("movie"), ApplyScene("orientierung", 0.2)),
     ],
 )
-async def test_a_choice_during_the_ramp_ends_it(event: Event, expected: ApplyScene) -> None:
+async def test_a_choice_during_the_ramp_ends_it(
+    event: Event, expected: ApplyScene
+) -> None:
     hallway = await morning({f"rooms/{ROOM}/modes": {"movie": "orientierung"}})
-    await hallway.handle(SensorReportEvent(DOOR, True), DAY)
+    await hallway.handle(SensorReportEvent(DOOR, active=True), DAY)
     assert await hallway.handle(event, DAY + 1) == [expected]
     assert await hallway.handle(TickEvent(), DAY + 2) == []
 
 
 async def test_an_adjusted_lamp_keeps_its_light() -> None:
     hallway = await morning()
-    await hallway.handle(SensorReportEvent(DOOR, True), DAY)
-    adjusted = ManualLightChangeEvent(True, LAMP, frozenset({"brightness"}))
+    await hallway.handle(SensorReportEvent(DOOR, active=True), DAY)
+    adjusted = ManualLightChangeEvent(
+        on=True, light=LAMP, properties=frozenset({"brightness"})
+    )
     assert await hallway.handle(adjusted, DAY + 1) == []
     assert await hallway.handle(TickEvent(), DAY + 2) == []
 
@@ -159,9 +167,16 @@ async def test_a_scene_that_does_not_blend_comes_at_once() -> None:
 
 def test_the_phase_must_exist() -> None:
     with pytest.raises(ConfigError) as error:
-        parse(edited("ambient", {f"rooms/{ROOM}/wake_up": {"after": "dya", "over": "10m"}}))
+        parse(
+            edited(
+                "ambient", {f"rooms/{ROOM}/wake_up": {"after": "dya", "over": "10m"}}
+            )
+        )
     [problem] = error.value.problems
-    assert 'rooms.flur.wake_up.after: There is no phase "dya". Did you mean "day"?' in str(problem)
+    assert (
+        'rooms.flur.wake_up.after: There is no phase "dya". Did you mean "day"?'
+        in str(problem)
+    )
 
 
 def test_adaptive_light_sets_the_brightness_on_its_own() -> None:
@@ -174,7 +189,9 @@ def test_adaptive_light_sets_the_brightness_on_its_own() -> None:
 
 
 def test_a_scene_with_several_lights_is_named() -> None:
-    config = example("ambient", {"rooms/wohnzimmer/wake_up": {"after": "evening", "over": "5m"}})
+    config = example(
+        "ambient", {"rooms/wohnzimmer/wake_up": {"after": "evening", "over": "5m"}}
+    )
     hints = {hint.path: hint.message for hint in config.hints}
     assert hints["rooms.wohnzimmer.wake_up"] == (
         "abendrot keeps its light. Only scenes with one white light for all lamps brighten slowly."
@@ -185,6 +202,11 @@ def test_show_includes_the_ramp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = write_example(tmp_path, "ambient", WAKE_UP)
-    monkeypatch.setattr(sys, "argv", ["circadia", "--config", str(path), "show", ROOM, "--json"])
+    monkeypatch.setattr(
+        sys, "argv", ["circadia", "--config", str(path), "show", ROOM, "--json"]
+    )
     main()
-    assert json.loads(capsys.readouterr().out)["wake_up"] == {"after": "day", "over": "10m"}
+    assert json.loads(capsys.readouterr().out)["wake_up"] == {
+        "after": "day",
+        "over": "10m",
+    }

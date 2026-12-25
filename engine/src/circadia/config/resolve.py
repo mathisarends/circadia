@@ -11,7 +11,14 @@ from circadia.config.behavior import AdaptiveRange, Behavior, Light, Rule
 from circadia.config.documents import Document, read_document
 from circadia.config.home import Home, HomeRoom, Sensor, light_scenes
 from circadia.config.names import look_up
-from circadia.config.problems import ConfigError, Place, Problem, dotted, suggest, validate
+from circadia.config.problems import (
+    ConfigError,
+    Place,
+    Problem,
+    dotted,
+    suggest,
+    validate,
+)
 from circadia.config.sun import (
     EntryClock,
     Start,
@@ -108,13 +115,19 @@ class Config:
         return {name: room.policy for name, room in self.rooms.items()}
 
     def sensors_for(self, room: str) -> dict[str, Sensor]:
-        return {sensor.zigbee: sensor for sensor in self.rooms[room].settings.sensors.values()}
+        return {
+            sensor.zigbee: sensor
+            for sensor in self.rooms[room].settings.sensors.values()
+        }
 
     def lights_for(self, room: str) -> tuple[UUID, ...]:
         return tuple(lamp.hue for lamp in self.rooms[room].settings.lamps.values())
 
     def lamp_names(self, room: str) -> dict[str, str]:
-        return {str(lamp.hue): name for name, lamp in self.rooms[room].settings.lamps.items()}
+        return {
+            str(lamp.hue): name
+            for name, lamp in self.rooms[room].settings.lamps.items()
+        }
 
     def phase_clock(self) -> EntryClock:
         return phase_clock(self.home)
@@ -208,7 +221,8 @@ class _Resolver:
                 names = ", ".join(dedicated)
                 self._mistakes.add(
                     (*place, "sensors"),
-                    f"Several sensors detect daylight. Name one of them in daylight_from: {names}.",
+                    "Several sensors detect daylight. Name one of them in "
+                    f"daylight_from: {names}.",
                 )
 
     def _claim(self, owners: dict[object, str], device: object, place: Place) -> None:
@@ -232,7 +246,9 @@ class _Resolver:
         for phase, settings in home.phases.items():
             start = settings.at
             if starts.setdefault(start, phase) != phase:
-                self._mistakes.add(("phases", phase), f"{starts[start]} starts at the same time.")
+                self._mistakes.add(
+                    ("phases", phase), f"{starts[start]} starts at the same time."
+                )
             if not is_clock(start) and home.location is None:
                 self._mistakes.add(
                     ("phases", phase),
@@ -251,12 +267,16 @@ class _Resolver:
         elif all(sensor.detects == "daylight" for sensor in room.sensors.values()):
             missing = "motion or presence sensor"
         if missing is not None:
-            self._hints.add(place, f"Circadia leaves this room alone. It has no {missing}.")
+            self._hints.add(
+                place, f"Circadia leaves this room alone. It has no {missing}."
+            )
             return None
         for scene, lights in room.scenes.items():
             off = [lamp for lamp in room.lamps if lamp not in lights]
             if off and scene in (*room.schedule.values(), *room.modes.values()):
-                message = f"Lamps that a scene does not name stay off, here {', '.join(off)}."
+                message = (
+                    f"Lamps that a scene does not name stay off, here {', '.join(off)}."
+                )
                 self._hints.add((*place, "scenes", scene), message)
         policy = self._policy(place, room, scenes)
         if policy is None:
@@ -271,7 +291,8 @@ class _Resolver:
                 self._mistakes.add(where, suggest(message, phase, self._home.phases))
             if phase in room.schedule:
                 self._mistakes.add(
-                    (*place, "schedule", phase), f"light already sets {phase}. Remove one of them."
+                    (*place, "schedule", phase),
+                    f"light already sets {phase}. Remove one of them.",
                 )
             self._check_light(where, light)
             for alias, own_light in light.lamps.items():
@@ -296,7 +317,9 @@ class _Resolver:
             }
         for name, light in light_scenes(room).items():
             scenes[name] = {
-                lamp.hue: _setting(light.lamps.get(alias, light), fixed=lamp.tone == "fixed")
+                lamp.hue: _setting(
+                    light.lamps.get(alias, light), fixed=lamp.tone == "fixed"
+                )
                 for alias, lamp in room.lamps.items()
             }
         for name, lights in room.scenes.items():
@@ -309,7 +332,9 @@ class _Resolver:
                 lamp = room.lamps.get(alias)
                 if lamp is None:
                     message = f'There is no lamp "{alias}" in this room.'
-                    self._mistakes.add((*where, alias), suggest(message, alias, room.lamps))
+                    self._mistakes.add(
+                        (*where, alias), suggest(message, alias, room.lamps)
+                    )
                     continue
                 fixed = lamp.tone == "fixed"
                 self._check_light((*where, alias), light, fixed=fixed)
@@ -329,7 +354,8 @@ class _Resolver:
         if name in _RESERVED:
             self._mistakes.add(
                 place,
-                f"{name} is reserved. In a schedule it {_RESERVED[name]}. Choose another name.",
+                f"{name} is reserved. In a schedule it {_RESERVED[name]}. Choose "
+                "another name.",
             )
 
     def _check_light(self, place: Place, light: Light, *, fixed: bool = False) -> None:
@@ -337,9 +363,13 @@ class _Resolver:
             return
         tone = light.warmth is not None or light.color is not None
         if not fixed and not tone:
-            self._mistakes.add(place, "Add warmth from 0 (cold) to 100 (candlelight), or a color.")
+            self._mistakes.add(
+                place, "Add warmth from 0 (cold) to 100 (candlelight), or a color."
+            )
         if fixed and tone:
-            self._hints.add(place, f"{place[-1]} has a fixed tone. Only its brightness counts.")
+            self._hints.add(
+                place, f"{place[-1]} has a fixed tone. Only its brightness counts."
+            )
 
     def _policy(
         self, place: Place, room: HomeRoom, scenes: Mapping[str, Recipe | HueScene]
@@ -353,13 +383,25 @@ class _Resolver:
             return None
         fixed, calendar = schedules(starts, self._home)
         sensors = room.sensors.values()
-        contexts = sorted(room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0]))
+        contexts = sorted(
+            room.contexts.items(), key=lambda pair: (-pair[1].priority, pair[0])
+        )
         source = _light_level_sensor(room)
         modes = tuple(ModeScene(mode, scene) for mode, scene in room.modes.items())
+        manual_seconds = room.manual_override
+        if manual_seconds == "until_empty":
+            manual_seconds = None
+        phase_at = None
+        if self._uses_phases(rules, adaptive, wake_up):
+            phase_at = self._phase_at
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
-            sensors=frozenset(item.zigbee for item in sensors if item.detects != "daylight"),
-            presence=frozenset(item.zigbee for item in sensors if item.detects == "presence"),
+            sensors=frozenset(
+                item.zigbee for item in sensors if item.detects != "daylight"
+            ),
+            presence=frozenset(
+                item.zigbee for item in sensors if item.detects == "presence"
+            ),
             vacancy_timeout_seconds=room.turn_off_after,
             scene_pause_seconds=room.pause_for,
             daylight=room.dark_below_lux if room.turn_on_when == "dark" else None,
@@ -367,7 +409,7 @@ class _Resolver:
             schedule=fixed,
             calendar=calendar,
             modes=modes,
-            manual_seconds=None if room.manual_override == "until_empty" else room.manual_override,
+            manual_seconds=manual_seconds,
             transitions=Transitions(
                 room.transitions.enter,
                 room.transitions.leave,
@@ -383,19 +425,26 @@ class _Resolver:
                     for name, item in contexts
                 ),
                 adaptive=adaptive,
-                phase_at=self._phase_at if self._uses_phases(rules, adaptive, wake_up) else None,
+                phase_at=phase_at,
                 wake_up=wake_up,
             ),
         )
 
     def _uses_phases(
-        self, rules: tuple[ZoneRule, ...], adaptive: AdaptivePlan | None, wake_up: WakeUp | None
+        self,
+        rules: tuple[ZoneRule, ...],
+        adaptive: AdaptivePlan | None,
+        wake_up: WakeUp | None,
     ) -> bool:
         return bool(self._home.phases) and bool(rules or adaptive or wake_up)
 
-    def _check_modes(self, place: Place, room: HomeRoom, scenes: Mapping[str, object]) -> None:
+    def _check_modes(
+        self, place: Place, room: HomeRoom, scenes: Mapping[str, object]
+    ) -> None:
         for mode, scene in room.modes.items():
-            self._check_scene(self._origin(place, "modes", mode), scene, scenes, {HANDS_OFF})
+            self._check_scene(
+                self._origin(place, "modes", mode), scene, scenes, {HANDS_OFF}
+            )
         for name, context in room.contexts.items():
             for state, mode in context.states.items():
                 if mode is not None and mode not in room.modes:
@@ -422,29 +471,33 @@ class _Resolver:
             written_start = phases[key].at if key in phases else key
             start = start_of(written_start)
             if start in starts:
-                self._mistakes.add(where, f"Another entry also starts at {written_start}.")
+                self._mistakes.add(
+                    where, f"Another entry also starts at {written_start}."
+                )
             starts[start] = scene
         written = self._mistakes.document.lines
         for phase in phases.keys() - room.schedule.keys():
             if clear and ("defaults", "schedule", phase) not in written:
                 self._mistakes.add(
                     (*place, "schedule", phase),
-                    f"There is no scene for the phase {phase}. Add it to defaults.schedule or to "
-                    "this room. skip makes the room ignore it.",
+                    f"There is no scene for the phase {phase}. Add it to "
+                    "defaults.schedule or to this room. skip makes the room ignore it.",
                 )
         if clear and not any(isinstance(start, time) for start in starts):
-            self._mistakes.add(
-                (*place, "schedule"),
-                "The schedule needs an entry with a fixed time. Not every day has a sunrise or "
-                "sunset everywhere."
-                if starts
-                else "The schedule is empty. Add entries such as 22:00: reading.",
-            )
+            message = "The schedule is empty. Add entries such as 22:00: reading."
+            if starts:
+                message = (
+                    "The schedule needs an entry with a fixed time. Not every day has "
+                    "a sunrise or sunset everywhere."
+                )
+            self._mistakes.add((*place, "schedule"), message)
         return starts
 
     def _fade_clock(self, room: HomeRoom) -> _FadeClock | None:
         phases = self._home.phases
-        fades = {name: phase.fade for name, phase in phases.items() if phase.fade is not None}
+        fades = {
+            name: phase.fade for name, phase in phases.items() if phase.fade is not None
+        }
         if not fades:
             return None
         entries: dict[Start, str] = {}
@@ -468,13 +521,16 @@ class _Resolver:
                 message = f'There is no spot "{rule.at}" in this room.'
                 if not room.spots:
                     message = f"{message} Add spots: [{rule.at}] to it."
-                self._mistakes.add((*where, "at"), suggest(message, rule.at, room.spots))
+                self._mistakes.add(
+                    (*where, "at"), suggest(message, rule.at, room.spots)
+                )
                 continue
             for position, phase in enumerate(rule.phases):
                 if phase not in self._home.phases:
                     message = f'There is no phase "{phase}".'
                     self._mistakes.add(
-                        (*where, "phases", position), suggest(message, phase, self._home.phases)
+                        (*where, "phases", position),
+                        suggest(message, phase, self._home.phases),
                     )
             sensors = frozenset(
                 sensor.zigbee
@@ -490,7 +546,8 @@ class _Resolver:
             if isinstance(scenes.get(rule.scene), HueScene):
                 self._mistakes.add(
                     (*where, "scene"),
-                    "A rule cannot use a Hue scene. Name the lamps in a scene of this room.",
+                    "A rule cannot use a Hue scene. Name the lamps in a scene of this "
+                    "room.",
                 )
                 continue
             self._check_scene((*where, "scene"), rule.scene, scenes, set())
@@ -531,14 +588,15 @@ class _Resolver:
         if source is None or source.detects != "daylight":
             self._mistakes.add(
                 where,
-                f"Adaptive light needs a sensor in {place[-1]} that cannot see the lamps, with "
-                "detects: daylight.",
+                f"Adaptive light needs a sensor in {place[-1]} that cannot see the "
+                "lamps, with detects: daylight.",
             )
         target = room.bright_above_lux
         if target is None or target <= room.adaptive_step_lux:
             self._mistakes.add(
                 where,
-                f"Adaptive light needs bright_above_lux in {place[-1]}, above adaptive_step_lux.",
+                f"Adaptive light needs bright_above_lux in {place[-1]}, above "
+                "adaptive_step_lux.",
             )
             return None
         for phase in plan.phases.keys() - self._home.phases.keys():
@@ -550,7 +608,9 @@ class _Resolver:
         return AdaptivePlan(
             target_lux=target,
             bounds=_bounds(plan),
-            phases=tuple((phase, _bounds(value)) for phase, value in plan.phases.items()),
+            phases=tuple(
+                (phase, _bounds(value)) for phase, value in plan.phases.items()
+            ),
             interval_seconds=plan.interval,
             hysteresis_lux=room.adaptive_step_lux,
             exempt_scenes=frozenset(
@@ -569,20 +629,22 @@ class _Resolver:
         if plan.after not in phases:
             message = f'There is no phase "{plan.after}".'
             self._mistakes.add(
-                self._origin(place, "wake_up", "after"), suggest(message, plan.after, phases)
+                self._origin(place, "wake_up", "after"),
+                suggest(message, plan.after, phases),
             )
         if room.adaptive is not None:
             self._mistakes.add(
                 self._origin(place, "wake_up"),
-                "Adaptive light already sets the brightness. Use either wake_up or adaptive.",
+                "Adaptive light already sets the brightness. Use either wake_up or "
+                "adaptive.",
             )
         levels = {name: _shared_white_light(recipe) for name, recipe in scenes.items()}
         scene = room.schedule.get(plan.after)
         if scene in levels and levels[scene] is None:
             self._hints.add(
                 self._origin(place, "wake_up"),
-                f"{scene} keeps its light. Only scenes with one white light for all lamps "
-                "brighten slowly.",
+                f"{scene} keeps its light. Only scenes with one white light for all "
+                "lamps brighten slowly.",
             )
         return WakeUp(
             plan.after,
@@ -592,24 +654,32 @@ class _Resolver:
 
     def _origin(self, place: Place, *keys: str) -> Place:
         in_room = (*place, *keys)
-        return in_room if in_room in self._mistakes.document.lines else ("defaults", *keys)
+        return (
+            in_room if in_room in self._mistakes.document.lines else ("defaults", *keys)
+        )
 
     def _rule_lamps(self, where: Place, room: HomeRoom, rule: Rule) -> tuple[UUID, ...]:
         room_scene = room.scenes.get(rule.scene)
         if room_scene is not None:
-            return tuple(room.lamps[alias].hue for alias in room_scene if alias in room.lamps)
-        lamps_at_spot = tuple(lamp.hue for lamp in room.lamps.values() if lamp.spot == rule.at)
+            return tuple(
+                room.lamps[alias].hue for alias in room_scene if alias in room.lamps
+            )
+        lamps_at_spot = tuple(
+            lamp.hue for lamp in room.lamps.values() if lamp.spot == rule.at
+        )
         if not lamps_at_spot:
             self._mistakes.add(
                 (*where, "scene"),
-                f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or name the "
-                "lamps in a scene of this room.",
+                f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or "
+                "name the lamps in a scene of this room.",
             )
         return lamps_at_spot
 
 
 def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
-    return {name: item for name, item in room.sensors.items() if item.detects == "daylight"}
+    return {
+        name: item for name, item in room.sensors.items() if item.detects == "daylight"
+    }
 
 
 def _is_faint(recipe: Recipe | HueScene) -> bool:
@@ -636,10 +706,14 @@ def _light_level_sensor(room: HomeRoom) -> str | None:
 
 
 def _bounds(limits: AdaptiveRange) -> Bounds:
-    dark, bright = _setting(limits.dark, fixed=False), _setting(limits.bright, fixed=False)
+    dark, bright = (
+        _setting(limits.dark, fixed=False),
+        _setting(limits.bright, fixed=False),
+    )
     assert dark.kelvin is not None and bright.kelvin is not None
     return Bounds(
-        dark=Levels(dark.brightness, dark.kelvin), bright=Levels(bright.brightness, bright.kelvin)
+        dark=Levels(dark.brightness, dark.kelvin),
+        bright=Levels(bright.brightness, bright.kelvin),
     )
 
 
@@ -661,6 +735,8 @@ def _inherited(home: Home, name: str) -> HomeRoom:
     own = home.rooms[name]
     defaults = home.defaults
     if own.profile:
-        profile = Behavior.model_validate({"turn_off_after": _PROFILE_DELAYS[own.profile]})
+        profile = Behavior.model_validate(
+            {"turn_off_after": _PROFILE_DELAYS[own.profile]}
+        )
         defaults = profile.inherit(defaults)
     return own.inherit(defaults).with_scheduled_light(home.phases)

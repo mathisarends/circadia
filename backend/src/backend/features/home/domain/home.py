@@ -63,4 +63,6 @@ def _require_lamps_in_their_rooms(rooms: Iterable[Room]) -> None:
     for room in rooms:
         for lamp in room.lamps:
             if lamp.room_id != room.id:
-                raise HomeRejectedError(f"Hue keeps {lamp.name} in another room than {room.name}")
+                raise HomeRejectedError(
+                    f"Hue keeps {lamp.name} in another room than {room.name}"
+                )

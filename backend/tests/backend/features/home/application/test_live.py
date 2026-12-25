@@ -37,7 +37,9 @@ def _watch(live: LiveHome) -> AsyncGenerator[HomeEvent]:
     return cast(AsyncGenerator[HomeEvent], live.watch())
 
 
-async def test_a_new_watcher_first_gets_everything_that_is_known(live: LiveHome) -> None:
+async def test_a_new_watcher_first_gets_everything_that_is_known(
+    live: LiveHome,
+) -> None:
     live.report(_LIT)
 
     async with aclosing(_watch(live)) as events:
@@ -69,7 +71,9 @@ async def test_an_edit_from_outside_reaches_the_watchers(
         assert await anext(events) == store.home
 
 
-async def test_a_slow_watcher_only_gets_the_latest_state_of_a_lamp(live: LiveHome) -> None:
+async def test_a_slow_watcher_only_gets_the_latest_state_of_a_lamp(
+    live: LiveHome,
+) -> None:
     async with aclosing(_watch(live)) as events:
         await anext(events)
         dark = replace(_LIT, is_on=False)
@@ -102,7 +106,8 @@ async def test_a_rejected_change_leaves_the_home_alone(live: LiveHome) -> None:
 
 async def test_changes_from_two_screens_are_both_kept(live: LiveHome) -> None:
     await asyncio.gather(
-        live.change(HomeChange(rooms={"flur": _RENAMED})), live.change(HomeChange(doors=()))
+        live.change(HomeChange(rooms={"flur": _RENAMED})),
+        live.change(HomeChange(doors=())),
     )
 
     assert live.home.rooms == (_RENAMED,)

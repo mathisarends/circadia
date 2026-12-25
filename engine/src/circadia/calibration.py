@@ -48,7 +48,9 @@ async def calibrate(
         raise ValueError("Use finite, non-negative lux readings")
     level = median(readings)
     if level <= 0 or not isfinite(level):
-        raise ValueError("No useful daylight. Repeat at dusk before the room is fully dark.")
+        raise ValueError(
+            "No useful daylight. Repeat at dusk before the room is fully dark."
+        )
     deviations = [abs(lux - level) for lux in readings]
     deviation = median(deviations)
     if deviation > level / 4:
@@ -69,7 +71,9 @@ async def calibrate(
     }
 
 
-async def _measure(room: str, policy: Policy, count: int, timeout_seconds: float) -> list[float]:
+async def _measure(
+    room: str, policy: Policy, count: int, timeout_seconds: float
+) -> list[float]:
     source = policy.ambient.sensor
     values: list[float] = []
     previous: datetime | None = None
@@ -83,10 +87,13 @@ async def _measure(room: str, policy: Policy, count: int, timeout_seconds: float
                 if not sensor:
                     continue
                 if source is None and sensor not in policy.sensors:
-                    raise ValueError("Unknown daylight sensor. Check the running configuration.")
+                    raise ValueError(
+                        "Unknown daylight sensor. Check the running configuration."
+                    )
                 if source is not None and sensor != source:
                     raise ValueError(
-                        "Several sensors report daylight. Choose one with daylight_from."
+                        "Several sensors report daylight. Choose one with "
+                        "daylight_from."
                     )
                 at, reading = _sample(state, policy.ambient.max_age_seconds)
                 if previous is not None and at - previous <= _REPUBLISH_JITTER:
@@ -98,24 +105,37 @@ async def _measure(room: str, policy: Policy, count: int, timeout_seconds: float
                     return values
     except TimeoutError as exc:
         raise ValueError(
-            f"Collected {len(values)}/{count} daylight readings. Check the running service, "
-            "sensor and MQTT access or increase --timeout."
+            f"Collected {len(values)}/{count} daylight readings. Check the running "
+            "service, sensor and MQTT access or increase --timeout."
         ) from exc
     raise ValueError("Room stream ended during calibration")
 
 
 def _sample(state: RoomReport, max_age_seconds: float) -> tuple[datetime, float]:
-    if state.get("bridge") is not True or state["ambient_sensor"] not in state.get("online", []):
+    if state.get("bridge") is not True or state["ambient_sensor"] not in state.get(
+        "online", []
+    ):
         raise ValueError("Daylight sensor or Zigbee bridge offline")
     if state.get("light_on") is not False or state.get("fading_until") is not None:
-        raise ValueError("Wait until the room lights are confirmed off and the fade has finished")
+        raise ValueError(
+            "Wait until the room lights are confirmed off and the fade has finished"
+        )
     stamp = state.get("ambient_at")
     lux = state.get("ambient_lux")
-    if not isinstance(stamp, str) or isinstance(lux, bool) or not isinstance(lux, (int, float)):
+    if (
+        not isinstance(stamp, str)
+        or isinstance(lux, bool)
+        or not isinstance(lux, (int, float))
+    ):
         raise ValueError("Missing or invalid ambient daylight reading")
     at = datetime.fromisoformat(stamp)
-    if at.tzinfo is None or not 0 <= (datetime.now(UTC) - at).total_seconds() <= max_age_seconds:
-        raise ValueError("Stale or future daylight reading. Wait for fresh sensor data.")
+    if (
+        at.tzinfo is None
+        or not 0 <= (datetime.now(UTC) - at).total_seconds() <= max_age_seconds
+    ):
+        raise ValueError(
+            "Stale or future daylight reading. Wait for fresh sensor data."
+        )
     return at, lux
 
 

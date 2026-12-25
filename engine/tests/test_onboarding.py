@@ -30,7 +30,9 @@ def test_import_matches_room_names_and_preserves_lamp_capabilities() -> None:
         "fenster": "daylight",
         "sofa": "presence",
     }
-    assert living.name == "Wohnzimmer" and str(living.hue_room) == data["rooms"][0]["id"]
+    assert (
+        living.name == "Wohnzimmer" and str(living.hue_room) == data["rooms"][0]["id"]
+    )
     assert list(living.lamps) == ["stehlampe", "tv"]
     assert [sensor.detects for sensor in hallway.sensors.values()] == ["motion"]
     assert hallway.lamps["flur"].tone == "fixed"
@@ -46,7 +48,14 @@ def test_init_review_and_exclusive_output(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = tmp_path / "my/home.yml"
-    args = ["circadia", "init", "--inventory", str(INVENTORY), "--interactive", "--json"]
+    args = [
+        "circadia",
+        "init",
+        "--inventory",
+        str(INVENTORY),
+        "--interactive",
+        "--json",
+    ]
     monkeypatch.setattr(sys, "argv", [*args, "--output", str(path)])
     monkeypatch.setattr(sys, "stdin", io.StringIO("invalid\n1\n\n\n-\n"))
     main()
@@ -122,8 +131,9 @@ def test_a_room_without_a_light_level_turns_on_at_any_time() -> None:
     data["devices"] = [data["devices"][0]]
     files = draft(data, "UTC", [])
     assert parse(files.text).policies()["wohnzimmer"].daylight is None
-    assert "wohnzimmer: No sensor measures light, so the lamps also turn on by day." in (
-        files.warnings
+    assert (
+        "wohnzimmer: No sensor measures light, so the lamps also turn on by day."
+        in (files.warnings)
     )
 
 
@@ -138,7 +148,15 @@ def test_init_previews_live_discovery_without_a_config(
     monkeypatch.setattr(
         sys,
         "argv",
-        ["circadia", "--config", "nonexistent", "init", "--location", "52.52", "13.405"],
+        [
+            "circadia",
+            "--config",
+            "nonexistent",
+            "init",
+            "--location",
+            "52.52",
+            "13.405",
+        ],
     )
     main()
     config = parse(capsys.readouterr().out)

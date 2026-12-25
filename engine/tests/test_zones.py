@@ -45,9 +45,9 @@ async def ready(config: Config = HOME) -> tuple[Engine, VirtualClock, RecordingL
     clock = VirtualClock(START, ZoneInfo(config.timezone))
     lights = RecordingLights()
     engine = Engine(config.policies(), clock, lights, NoPublisher(), JsonLog(clock))
-    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(True))
+    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(online=True))
     for sensor in config.sensors_for(ROOM):
-        await engine.handle(ROOM, SensorAvailabilityEvent(sensor, True))
+        await engine.handle(ROOM, SensorAvailabilityEvent(sensor, online=True))
     return engine, clock, lights
 
 
@@ -68,11 +68,17 @@ async def test_two_occupants_share_a_light_and_release_their_own_lamps(
     await replay(HOME, Path("examples/zones.jsonl"), START)
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     timeline = [
-        (item["at"][14:19], item["command"]) for item in lines if item.get("kind") == "command"
+        (item["at"][14:19], item["command"])
+        for item in lines
+        if item.get("kind") == "command"
     ]
     assert [at for at, _ in timeline] == ["00:01", "00:11", "00:15", "00:25", "01:10"]
     first, sofa, both, again, off = [cmd for _, cmd in timeline]
-    assert first == {"action": "apply_scene", "scene": "abend", "transition_seconds": 0.5}
+    assert first == {
+        "action": "apply_scene",
+        "scene": "abend",
+        "transition_seconds": 0.5,
+    }
     assert sofa["only"] == sorted([FLOOR, CEILING])
     assert sofa["zones"][CEILING] == {"rule": "sofa.leselicht", "scene": "leselicht"}
     assert both["only"] == sorted([PENDANT, CEILING])
@@ -86,7 +92,7 @@ async def test_two_occupants_share_a_light_and_release_their_own_lamps(
 
 async def test_manual_lamp_wins_over_mode_then_dwell_and_phase_resume() -> None:
     engine, clock, lights = await ready()
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 10
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock) == {
@@ -95,7 +101,12 @@ async def test_manual_lamp_wins_over_mode_then_dwell_and_phase_resume() -> None:
         PENDANT: "schedule",
         WALL: "schedule",
     }
-    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})))
+    await engine.handle(
+        ROOM,
+        ManualLightChangeEvent(
+            on=True, light=FLOOR, properties=frozenset({"brightness"})
+        ),
+    )
     await engine.handle(ROOM, ModeEvent("movie"))
     assert lights.commands[-1] == (ROOM, ApplyScene("kino", 0.5, frozenset({FLOOR})))
     assert rules(engine, clock)[FLOOR] == "manual"
@@ -113,49 +124,70 @@ async def test_manual_lamp_wins_over_mode_then_dwell_and_phase_resume() -> None:
 
 async def test_daylight_manual_off_and_failed_write_never_claim_zone_success() -> None:
     engine, clock, lights = await ready()
-    await engine.handle(ROOM, SensorReportEvent(TABLE, True, 900))
+    await engine.handle(ROOM, SensorReportEvent(TABLE, active=True, lux=900))
     await engine.handle(ROOM, TickEvent())
     assert not lights.commands and rules(engine, clock)[CEILING] == "daylight"
     lights.available = False
-    await engine.handle(ROOM, SensorReportEvent(TABLE, True, 10))
+    await engine.handle(ROOM, SensorReportEvent(TABLE, active=True, lux=10))
     assert rules(engine, clock)[CEILING] == "light_retry"
     lights.available = True
     clock.seconds = 5
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[CEILING] == "esstisch.tischlicht"
-    await engine.handle(ROOM, ManualLightChangeEvent(False, PENDANT, frozenset({"power"})))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(
+        ROOM,
+        ManualLightChangeEvent(
+            on=False, light=PENDANT, properties=frozenset({"power"})
+        ),
+    )
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 30
     await engine.handle(ROOM, TickEvent())
-    assert len(lights.commands) == 1 and set(rules(engine, clock).values()) == {"manual_off"}
+    assert len(lights.commands) == 1 and set(rules(engine, clock).values()) == {
+        "manual_off"
+    }
 
 
-async def test_manual_light_in_daylight_recovers_without_lighting_its_neighbours() -> None:
+async def test_manual_light_in_daylight_recovers_without_lighting_its_neighbours() -> (
+    None
+):
     engine, clock, lights = await ready()
-    await engine.handle(ROOM, SensorReportEvent(TABLE, True, 900))
-    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"power"})))
+    await engine.handle(ROOM, SensorReportEvent(TABLE, active=True, lux=900))
+    await engine.handle(
+        ROOM,
+        ManualLightChangeEvent(on=True, light=FLOOR, properties=frozenset({"power"})),
+    )
     await engine.handle(ROOM, TickEvent())
     assert not lights.commands and rules(engine, clock)[WALL] == "no_scene"
-    await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, False))
-    await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, True))
+    await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, online=False))
+    await engine.handle(ROOM, LightAvailabilityEvent(FLOOR, online=True))
     clock.seconds = 5
     await engine.handle(ROOM, TickEvent())
     await engine.handle(ROOM, TickEvent())
     assert lights.commands == [(ROOM, RestoreManual(frozenset({FLOOR}), 0.5))]
 
 
-async def test_reloading_an_active_recipe_and_removing_a_zone_respects_a_manual_lamp() -> None:
+async def test_reloading_an_active_recipe_and_removing_a_zone_respects_a_manual_lamp() -> (
+    None
+):
     engine, clock, lights = await ready()
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 10
     await engine.handle(ROOM, TickEvent())
-    await engine.handle(ROOM, ManualLightChangeEvent(True, FLOOR, frozenset({"brightness"})))
+    await engine.handle(
+        ROOM,
+        ManualLightChangeEvent(
+            on=True, light=FLOOR, properties=frozenset({"brightness"})
+        ),
+    )
     brighter = {f"rooms/{ROOM}/scenes/leselicht/decke/brightness": 30}
     edited = example("zones", brighter)
     engine.update_policies(edited.policies(), changed_scenes={ROOM: {"leselicht"}})
     await engine.handle(ROOM, TickEvent())
     edited_command = lights.commands[-1][1]
-    assert isinstance(edited_command, ApplyScene) and edited_command.protected == {FLOOR}
+    assert isinstance(edited_command, ApplyScene) and edited_command.protected == {
+        FLOOR
+    }
     table = [{"at": "esstisch", "scene": "tischlicht"}]
     removed = example("zones", {**brighter, f"rooms/{ROOM}/rules": table})
     engine.update_policies(removed.policies(), changed_scenes={})
@@ -171,7 +203,7 @@ async def test_solar_phase_is_independent_of_room_schedule_at_midnight() -> None
     plan = {"location": location, "phases/evening": "sunset", "phases/night": "01:00"}
     config = example("zones", plan)
     engine, clock, _ = await ready(config)
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 4 * 3600
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[FLOOR] == "sofa.leselicht"
@@ -182,33 +214,35 @@ async def test_solar_phase_is_independent_of_room_schedule_at_midnight() -> None
 
 async def test_zone_dwell_restarts_after_outage_and_empty_visits() -> None:
     engine, clock, lights = await ready()
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 20
     await engine.handle(ROOM, TickEvent())
-    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(False))
-    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(True))
+    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(online=False))
+    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(online=True))
     for sensor in (SOFA, TABLE):
-        await engine.handle(ROOM, SensorAvailabilityEvent(sensor, True))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+        await engine.handle(ROOM, SensorAvailabilityEvent(sensor, online=True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     assert rules(engine, clock)[FLOOR] == "schedule"
     clock.seconds += 10
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[FLOOR] == "sofa.leselicht"
     for sensor in (SOFA, TABLE):
-        await engine.handle(ROOM, SensorReportEvent(sensor, False))
+        await engine.handle(ROOM, SensorReportEvent(sensor, active=False))
     clock.seconds += 30
     await engine.handle(ROOM, TickEvent())
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     assert lights.commands[-1] == (ROOM, ApplyScene("abend", 0.5))
 
 
-async def test_motion_zone_expires_independently_while_other_zone_remains_occupied() -> None:
+async def test_motion_zone_expires_independently_while_other_zone_remains_occupied() -> (
+    None
+):
     config = example("zones", {f"rooms/{ROOM}/sensors/esstisch/detects": "motion"})
     engine, clock, _ = await ready(config)
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
-    await engine.handle(ROOM, SensorReportEvent(TABLE, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
+    await engine.handle(ROOM, SensorReportEvent(TABLE, active=True))
     clock.seconds = 20
-    await engine.handle(ROOM, SensorReportEvent(TABLE, True))
+    await engine.handle(ROOM, SensorReportEvent(TABLE, active=True))
     clock.seconds = 49
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[CEILING] == "esstisch.tischlicht"
@@ -229,7 +263,9 @@ async def test_motion_zone_expires_independently_while_other_zone_remains_occupi
         ({"after": -1}, {}, "Write a duration with its unit"),
     ],
 )
-def test_rules_need_a_spot_a_sensor_and_lamps(rule: Entries, entries: Entries, error: str) -> None:
+def test_rules_need_a_spot_a_sensor_and_lamps(
+    rule: Entries, entries: Entries, error: str
+) -> None:
     changes = {"rules": [{"at": "sofa", "scene": "leselicht", **rule}], **entries}
     room = {f"rooms/{ROOM}/{path}": value for path, value in changes.items()}
     with pytest.raises(ValueError, match=error):
@@ -245,7 +281,7 @@ async def test_a_shared_scene_only_lights_the_lamps_at_the_spot() -> None:
         },
     )
     engine, clock, _ = await ready(config)
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     assert rules(engine, clock) == {
         FLOOR: "sofa.hell",
         PENDANT: "schedule",
@@ -280,13 +316,18 @@ async def test_the_topmost_rule_of_the_current_phase_wins() -> None:
             f"rooms/{ROOM}/schedule/night": "abend",
             f"rooms/{ROOM}/rules": [
                 {"at": "esstisch", "scene": "tischlicht", "phases": ["night"]},
-                {"at": "sofa", "scene": "leselicht", "after": "10s", "phases": ["evening"]},
+                {
+                    "at": "sofa",
+                    "scene": "leselicht",
+                    "after": "10s",
+                    "phases": ["evening"],
+                },
             ],
         },
     )
     engine, clock, _ = await ready(config)
     for sensor in (SOFA, TABLE):
-        await engine.handle(ROOM, SensorReportEvent(sensor, True))
+        await engine.handle(ROOM, SensorReportEvent(sensor, active=True))
     clock.seconds = 15
     await engine.handle(ROOM, TickEvent())
     assert rules(engine, clock)[CEILING] == "sofa.leselicht"
@@ -300,7 +341,7 @@ async def test_zone_writes_only_changed_lamps_and_restores_the_baseline() -> Non
     engine, clock, lights = await ready()
     bridge = FakeBridge()
     async with bridge.follow(HOME, clock, lambda *_: None) as lamps:
-        await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+        await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
         clock.seconds = 10
         await engine.handle(ROOM, TickEvent())
         await lamps.apply(*lights.commands[-1])
@@ -308,13 +349,13 @@ async def test_zone_writes_only_changed_lamps_and_restores_the_baseline() -> Non
         assert set(writes) == {FLOOR, CEILING}
         assert writes[FLOOR]["dimming"] == {"brightness": 55}
         bridge.writes.clear()
-        await engine.handle(ROOM, SensorReportEvent(TABLE, True))
+        await engine.handle(ROOM, SensorReportEvent(TABLE, active=True))
         await lamps.apply(*lights.commands[-1])
         writes = dict(bridge.writes)
         assert set(writes) == {PENDANT, CEILING}
         assert writes[CEILING]["dimming"] == {"brightness": 65}
         bridge.writes.clear()
-        await engine.handle(ROOM, SensorReportEvent(TABLE, False))
+        await engine.handle(ROOM, SensorReportEvent(TABLE, active=False))
         await lamps.apply(*lights.commands[-1])
         writes = dict(bridge.writes)
         assert set(writes) == {PENDANT, CEILING}
@@ -323,9 +364,11 @@ async def test_zone_writes_only_changed_lamps_and_restores_the_baseline() -> Non
 
 
 async def native_baseline() -> tuple[Config, VirtualClock, RecordingLights]:
-    config = example("zones", {**ABENDROT, f"rooms/{ROOM}/schedule/evening": "abendrot"})
+    config = example(
+        "zones", {**ABENDROT, f"rooms/{ROOM}/schedule/evening": "abendrot"}
+    )
     engine, clock, lights = await ready(config)
-    await engine.handle(ROOM, SensorReportEvent(TABLE, True))
+    await engine.handle(ROOM, SensorReportEvent(TABLE, active=True))
     return config, clock, lights
 
 

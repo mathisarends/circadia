@@ -11,12 +11,21 @@ from pydantic_core import ErrorDetails
 from circadia.config.types import Model
 
 _LONGEST_HELPFUL_LIST = 12
+_GENERIC_EXAMPLE = "Write entries such as key: value."
 _EXAMPLES = {
     "Light": "Write a light as {brightness: 40, warmth: 60}. {brightness: 0} is off.",
-    "PhaseLight": "Write a light as {brightness: 40, warmth: 60}. {brightness: 0} is off.",
+    "PhaseLight": (
+        "Write a light as {brightness: 40, warmth: 60}. {brightness: 0} is off."
+    ),
     "Phase": "Write a phase as evening: 18:30 or evening: {at: 18:30, fade: 30m}.",
     "Rule": "Write a rule as {at: sofa, scene: reading}.",
     "HomeRoom": "Write the lamps and sensors of the room below it.",
+    "tuple_type": "Write a list, with a dash in front of each entry.",
+}
+_FIXED_EXPLANATIONS = {
+    "missing": "This entry is missing.",
+    "uuid_parsing": "Use the ID that circadia discover --hue shows.",
+    "uuid_type": "Use the ID that circadia discover --hue shows.",
 }
 _RENAMED = {"vacant_after": "turn_off_after"}
 
@@ -32,7 +41,11 @@ class Problem:
 
     def __str__(self) -> str:
         where = f"{self.file}:{self.line}"
-        return f"{where}  {self.path}: {self.message}" if self.place else f"{where}  {self.message}"
+        return (
+            f"{where}  {self.path}: {self.message}"
+            if self.place
+            else f"{where}  {self.message}"
+        )
 
     @property
     def path(self) -> str:
@@ -61,10 +74,7 @@ class Source(Protocol):
 
 
 def dotted(place: Place) -> str:
-    parts = []
-    for part in place:
-        parts.append(f"[{part}]" if isinstance(part, int) else f".{part}")
-    return "".join(parts).removeprefix(".")
+    return "".join(map(_accessor, place)).removeprefix(".")
 
 
 def suggest(message: str, name: object, choices: Iterable[str]) -> str:
@@ -76,7 +86,9 @@ def suggest(message: str, name: object, choices: Iterable[str]) -> str:
     return message
 
 
-def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[Problem]]:
+def validate[T: Model](
+    model: type[T], source: Source
+) -> tuple[T | None, list[Problem]]:
     schema = model.model_json_schema()
     repaired = deepcopy(dict(source.data))
     problems: list[Problem] = []
@@ -95,7 +107,9 @@ def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[P
     for error in errors:
         if error["type"] == "extra_forbidden":
             *parent, name = error["loc"]
-            misspelled.update((*parent, key) for key in _closest(name, _allowed(schema, parent)))
+            misspelled.update(
+                (*parent, key) for key in _closest(name, _allowed(schema, parent))
+            )
     for error in errors:
         place = tuple(part for part in error["loc"] if part != "[key]")
         if error["type"] != "missing" or place not in misspelled:
@@ -106,6 +120,10 @@ def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[P
         return None, problems
 
 
+def _accessor(part: str | int) -> str:
+    return f"[{part}]" if isinstance(part, int) else f".{part}"
+
+
 def _closest(name: object, choices: Iterable[str]) -> list[str]:
     return get_close_matches(str(name), choices, 1)
 
@@ -113,36 +131,31 @@ def _closest(name: object, choices: Iterable[str]) -> list[str]:
 def _explain(error: ErrorDetails, schema: JsonSchemaValue) -> str:
     context = error.get("ctx", {})
     value = error["input"]
-    misfit = (
-        f'"{value}" does not fit here.' if isinstance(value, str) else "This does not fit here."
-    )
-    match error["type"]:
+    kind = error["type"]
+    match kind:
         case "advice":
             return context["advice"]
-        case "missing":
-            return "This entry is missing."
         case "extra_forbidden":
-            *parent, name = error["loc"]
-            if str(name) in _RENAMED:
-                return f"{name} is now called {_RENAMED[str(name)]}."
-            message = f'There is no setting "{name}" here.'
-            return suggest(message, name, _allowed(schema, parent))
+            return _explain_unknown(error["loc"], schema)
         case "literal_error":
             options = context["expected"].replace(" or ", ", ").split(", ")
             message = f'"{value}" is not possible here.'
             choices = [option.strip("'") for option in options]
             return suggest(message, value, choices)
-        case "model_type":
-            example = _EXAMPLES.get(context["class_name"], "Write entries such as key: value.")
-            return f"{misfit} {example}"
-        case "dict_type":
-            return f"{misfit} Write entries such as key: value."
-        case "tuple_type":
-            return f"{misfit} Write a list, with a dash in front of each entry."
-        case "uuid_parsing" | "uuid_type":
-            return "Use the ID that circadia discover --hue shows."
+        case "model_type" | "dict_type" | "tuple_type":
+            example = _EXAMPLES.get(context.get("class_name", kind), _GENERIC_EXAMPLE)
+            misfit = f'"{value}"' if isinstance(value, str) else "This"
+            return f"{misfit} does not fit here. {example}"
         case _:
-            return f"{error['msg']}."
+            return _FIXED_EXPLANATIONS.get(kind, f"{error['msg']}.")
+
+
+def _explain_unknown(place: Place, schema: JsonSchemaValue) -> str:
+    *parent, name = place
+    if str(name) in _RENAMED:
+        return f"{name} is now called {_RENAMED[str(name)]}."
+    message = f'There is no setting "{name}" here.'
+    return suggest(message, name, _allowed(schema, parent))
 
 
 def _empty_entries(node: object, place: Place = ()) -> Iterator[Place]:
@@ -217,10 +230,14 @@ def _descend(
         _, node = levels[-1]
         inner = node.get("properties", {}).get(part)
         if inner is None:
-            inner = node.get("items" if isinstance(part, int) else "additionalProperties")
+            inner = node.get(
+                "items" if isinstance(part, int) else "additionalProperties"
+            )
         if not isinstance(inner, dict):
             inner = {}
-        inner = next((item for item in inner.get("anyOf", ()) if item.get("$ref")), inner)
+        inner = next(
+            (item for item in inner.get("anyOf", ()) if item.get("$ref")), inner
+        )
         name = inner.get("$ref", "").removeprefix("#/$defs/")
         levels.append((name, schema["$defs"][name] if name else inner))
     return levels

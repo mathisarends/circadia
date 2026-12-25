@@ -1,5 +1,4 @@
 import json
-import os
 import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -20,6 +19,10 @@ ROOM = "wohnzimmer"
 SENSOR = "0x0000000000000004"
 
 
+def files_in(folder: Path) -> list[Path]:
+    return list(folder.iterdir())
+
+
 def observation(lux: float = 50, age: int = 5) -> dict[str, Any]:
     return {
         "bridge": True,
@@ -33,7 +36,9 @@ def observation(lux: float = 50, age: int = 5) -> dict[str, Any]:
 
 
 def publish(monkeypatch: pytest.MonkeyPatch, states: list[dict[str, Any]]) -> None:
-    async def stream(room: str, _settings: MqttSettings) -> AsyncIterator[dict[str, Any]]:
+    async def stream(
+        room: str, _settings: MqttSettings
+    ) -> AsyncIterator[dict[str, Any]]:
         assert room == ROOM
         for state in states:
             yield state
@@ -125,7 +130,9 @@ async def test_live_ineligible_reading_never_writes(
     original = path.read_bytes()
     publish(monkeypatch, [{**observation(), **change}])
     with pytest.raises(ValueError, match=error):
-        await calibrate(path, ROOM, readings=None, samples=1, timeout_seconds=2, apply=True)
+        await calibrate(
+            path, ROOM, readings=None, samples=1, timeout_seconds=2, apply=True
+        )
     assert path.read_bytes() == original
 
 
@@ -139,27 +146,41 @@ async def test_live_ineligible_reading_never_writes(
         pytest.param([1, 50, 100], "changed too much", id="unsteady"),
     ],
 )
-async def test_unreliable_measurements_are_rejected(values: list[float], error: str) -> None:
+async def test_unreliable_measurements_are_rejected(
+    values: list[float], error: str
+) -> None:
     with pytest.raises(ValueError, match=error):
-        await calibrate(AMBIENT, ROOM, readings=values, samples=1, timeout_seconds=1, apply=False)
+        await calibrate(
+            AMBIENT, ROOM, readings=values, samples=1, timeout_seconds=1, apply=False
+        )
 
 
-async def test_the_measured_level_still_counts_as_dark_in_that_room_only(tmp_path: Path) -> None:
+async def test_the_measured_level_still_counts_as_dark_in_that_room_only(
+    tmp_path: Path,
+) -> None:
     path = write_example(tmp_path, "circadia")
-    await calibrate(path, "hallway", readings=[75], samples=1, timeout_seconds=1, apply=True)
+    await calibrate(
+        path, "hallway", readings=[75], samples=1, timeout_seconds=1, apply=True
+    )
     config = load(path)
     assert config.policies()["study"].daylight == 150
-    evening = datetime(2026, 1, 1, 20)
+    evening = datetime(2026, 1, 1, 20, tzinfo=UTC)
     for lux, reason in [(75, "occupied"), (76, "daylight")]:
-        visit = Visit(evening.date(), evening.time(), lux, None, False)
+        visit = Visit(
+            evening.date(), evening.time(), lux=lux, mode=None, presence=False
+        )
         result = await simulate(config, "hallway", visit)
         assert result["reason"] == reason
 
 
-async def test_concurrent_edit_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+async def test_concurrent_edit_wins(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     path = write_example(tmp_path, "ambient")
 
-    async def edit(_room: str, _settings: MqttSettings) -> AsyncIterator[dict[str, Any]]:
+    async def edit(
+        _room: str, _settings: MqttSettings
+    ) -> AsyncIterator[dict[str, Any]]:
         path.write_text("# user edited this", encoding="utf-8")
         yield observation()
 
@@ -167,6 +188,8 @@ async def test_concurrent_edit_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     monkeypatch.setattr(calibration, "room_reports", edit)
     with pytest.raises(ValueError, match="changed in the meantime"):
-        await calibrate(path, ROOM, readings=None, samples=1, timeout_seconds=1, apply=True)
+        await calibrate(
+            path, ROOM, readings=None, samples=1, timeout_seconds=1, apply=True
+        )
     assert path.read_text(encoding="utf-8") == "# user edited this"
-    assert os.listdir(tmp_path) == [path.name]
+    assert files_in(tmp_path) == [path]

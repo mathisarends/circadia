@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from enum import StrEnum
 from typing import Literal
 
@@ -23,14 +23,17 @@ class EventKind(StrEnum):
 @dataclass(frozen=True, slots=True)
 class SensorReportEvent:
     sensor: str
+    _: KW_ONLY
     active: bool | None
     lux: float | None = None
     battery: float | None = None
     lux_age_seconds: float = 0
-    kind: Literal[EventKind.SENSOR_REPORT] = field(default=EventKind.SENSOR_REPORT, init=False)
+    kind: Literal[EventKind.SENSOR_REPORT] = field(
+        default=EventKind.SENSOR_REPORT, init=False
+    )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ZigbeeBridgeAvailabilityEvent:
     online: bool
     kind: Literal[EventKind.ZIGBEE_BRIDGE_AVAILABILITY] = field(
@@ -41,13 +44,14 @@ class ZigbeeBridgeAvailabilityEvent:
 @dataclass(frozen=True, slots=True)
 class SensorAvailabilityEvent:
     sensor: str
+    _: KW_ONLY
     online: bool
     kind: Literal[EventKind.SENSOR_AVAILABILITY] = field(
         default=EventKind.SENSOR_AVAILABILITY, init=False
     )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ManualLightChangeEvent:
     on: bool | None = None
     light: str | None = None
@@ -60,6 +64,7 @@ class ManualLightChangeEvent:
 @dataclass(frozen=True, slots=True)
 class LightAvailabilityEvent:
     light: str
+    _: KW_ONLY
     online: bool
     kind: Literal[EventKind.LIGHT_AVAILABILITY] = field(
         default=EventKind.LIGHT_AVAILABILITY, init=False
@@ -68,13 +73,17 @@ class LightAvailabilityEvent:
 
 @dataclass(frozen=True, slots=True)
 class OffRequestedEvent:
-    kind: Literal[EventKind.OFF_REQUESTED] = field(default=EventKind.OFF_REQUESTED, init=False)
+    kind: Literal[EventKind.OFF_REQUESTED] = field(
+        default=EventKind.OFF_REQUESTED, init=False
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class SceneRequestedEvent:
     scene: str
-    kind: Literal[EventKind.SCENE_REQUESTED] = field(default=EventKind.SCENE_REQUESTED, init=False)
+    kind: Literal[EventKind.SCENE_REQUESTED] = field(
+        default=EventKind.SCENE_REQUESTED, init=False
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
 
@@ -26,7 +26,9 @@ def scheduled_at(
         local = local.time()
     if not schedule:
         return None
-    return next((name for start, name in reversed(schedule) if start <= local), schedule[-1][1])
+    return next(
+        (name for start, name in reversed(schedule) if start <= local), schedule[-1][1]
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +41,11 @@ class Transitions:
     phase_fade_at: Callable[[time | datetime], float] | None = None
 
     def phase_seconds_at(self, local: time | datetime) -> float:
-        return self.phase_seconds if self.phase_fade_at is None else self.phase_fade_at(local)
+        return (
+            self.phase_seconds
+            if self.phase_fade_at is None
+            else self.phase_fade_at(local)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +80,7 @@ class Policy:
     modes: tuple[ModeScene, ...] = ()
     calendar: Callable[[date], Schedule] | None = None
     lights: tuple[str, ...] = ()
-    rules: RoomRules = RoomRules()
+    rules: RoomRules = field(default_factory=RoomRules)
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)

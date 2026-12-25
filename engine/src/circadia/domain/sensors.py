@@ -19,39 +19,10 @@ def sensor_report(
         return state, None
     readings = {**state.readings, report.sensor: report.active}
     state = replace(state, readings=readings)
-    presence_detected = any(readings.get(sensor) for sensor in policy.presence)
-    all_presence_sensors_reported = policy.presence <= readings.keys()
-    if report.active or presence_detected:
-        vacancy_deadline = None
-        if all_presence_sensors_reported and not presence_detected and can_clear(policy, state):
-            vacancy_deadline = now + policy.vacancy_timeout_seconds
-        state = replace(
-            state.with_context(leaving=False, warning=False),
-            occupied=True,
-            vacancy_deadline=vacancy_deadline,
-            turn_off_retry_at=state.turn_off_retry_at
-            if state.scene_override == "manual_off"
-            else None,
-        )
-        if state.light_on or state.automatic_scenes_blocked or state.context.recovery:
-            return state, None
-        if state.applied_scene == scene and state.schedule_scene_at_last_write == scene:
-            return state, None
-        if not needs_light(policy, state, now):
-            return state, None
-        return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
-    if (
-        all_presence_sensors_reported
-        and can_clear(policy, state)
-        and state.vacancy_deadline is None
-        and state.occupied is not False
-    ):
-        state = replace(
-            state.with_context(leaving=bool(policy.presence)),
-            vacancy_deadline=now + vacancy_delay_seconds(policy, state),
-        )
-    elif state.occupied and all_presence_sensors_reported and report.sensor in policy.presence:
-        state = state.with_context(leaving=True)
+    if report.active or _presence_detected(policy, state):
+        return _light_occupied_room(policy, _occupy(policy, state, now), now, scene)
+    if policy.presence <= readings.keys():
+        state = _start_vacancy(policy, state, report.sensor, now)
     return state, None
 
 
@@ -67,7 +38,11 @@ def needs_light(policy: Policy, state: State, now: float) -> bool:
     if state.context.mode is not None or policy.daylight is None:
         return True
     sample = state.context.ambient
-    return sample is None or now - sample.at > policy.ambient.max_age_seconds or sample.dark
+    return (
+        sample is None
+        or now - sample.at > policy.ambient.max_age_seconds
+        or sample.dark
+    )
 
 
 def can_clear(policy: Policy, state: State) -> bool:
@@ -76,21 +51,70 @@ def can_clear(policy: Policy, state: State) -> bool:
 
 
 def vacancy_delay_seconds(policy: Policy, state: State) -> float:
-    if (
-        state.occupied
-        or state.scene_override == "manual_off"
-        or (state.scene_override is None and not state.context.holds)
-    ):
-        return policy.vacancy_timeout_seconds
-    return max(policy.vacancy_timeout_seconds, policy.scene_pause_seconds)
+    timeout_seconds = policy.vacancy_timeout_seconds
+    if state.occupied or state.scene_override == "manual_off":
+        return timeout_seconds
+    if state.scene_override is None and not state.context.holds:
+        return timeout_seconds
+    return max(timeout_seconds, policy.scene_pause_seconds)
 
 
-def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: float) -> State:
+def _occupy(policy: Policy, state: State, now: float) -> State:
+    all_presence_sensors_clear = (
+        policy.presence <= state.readings.keys()
+        and not _presence_detected(policy, state)
+    )
+    vacancy_deadline = None
+    if all_presence_sensors_clear and can_clear(policy, state):
+        vacancy_deadline = now + policy.vacancy_timeout_seconds
+    kept_off = state.scene_override == "manual_off"
+    turn_off_retry_at = state.turn_off_retry_at if kept_off else None
+    return replace(
+        state.with_context(leaving=False, warning=False),
+        occupied=True,
+        vacancy_deadline=vacancy_deadline,
+        turn_off_retry_at=turn_off_retry_at,
+    )
+
+
+def _presence_detected(policy: Policy, state: State) -> bool:
+    return any(state.readings.get(sensor) for sensor in policy.presence)
+
+
+def _light_occupied_room(
+    policy: Policy, state: State, now: float, scene: str
+) -> Decision:
+    if state.light_on or state.automatic_scenes_blocked or state.context.recovery:
+        return state, None
+    written = state.applied_scene == scene == state.schedule_scene_at_last_write
+    if written or not needs_light(policy, state, now):
+        return state, None
+    return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)
+
+
+def _start_vacancy(policy: Policy, state: State, sensor: str, now: float) -> State:
+    waiting = state.vacancy_deadline is None and state.occupied is not False
+    if waiting and can_clear(policy, state):
+        return replace(
+            state.with_context(leaving=bool(policy.presence)),
+            vacancy_deadline=now + vacancy_delay_seconds(policy, state),
+        )
+    if state.occupied and sensor in policy.presence:
+        return state.with_context(leaving=True)
+    return state
+
+
+def _observe_lux(
+    policy: Policy, state: State, report: SensorReportEvent, now: float
+) -> State:
     lux = report.lux
     assert lux is not None
     state = state.with_context(lux=lux)
     at = now - report.lux_age_seconds
-    if policy.rules.adaptive and report.lux_age_seconds <= policy.ambient.max_age_seconds:
+    if (
+        policy.rules.adaptive
+        and report.lux_age_seconds <= policy.ambient.max_age_seconds
+    ):
         control = state.context.control.observe(
             policy.rules.adaptive, lux, at, policy.ambient.max_age_seconds
         )
@@ -102,11 +126,10 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
     dark_below = float("inf") if policy.daylight is None else policy.daylight
     if previous is not None and at < previous.at:
         return state
-    if (
-        previous is not None
-        and previous.sensor == report.sensor
-        and previous.dark
-        and at - previous.at <= policy.ambient.max_age_seconds
+    if previous is not None and previous.still_dark(
+        report.sensor, at, policy.ambient.max_age_seconds
     ):
         dark_below += policy.ambient.hysteresis_lux
-    return state.with_context(ambient=AmbientReading(report.sensor, lux, at, lux < dark_below))
+    return state.with_context(
+        ambient=AmbientReading(report.sensor, lux, at, lux < dark_below)
+    )

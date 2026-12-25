@@ -42,7 +42,7 @@ class Clock(Protocol):
 
 class Lights(Protocol):
     async def apply(self, room: str, command: LightCommand) -> bool | None:
-        """Apply the command and return observed power if known, or raise LightUnavailable."""
+        """Return the observed power if known, or raise LightUnavailable."""
 
 
 class Publisher(Protocol):
@@ -155,9 +155,17 @@ class Engine:
                 await self._publisher.publish(room, state)
 
     async def _write_light(
-        self, room: str, policy: Policy, state: State, command: LightCommand, *, now: float
+        self,
+        room: str,
+        policy: Policy,
+        state: State,
+        command: LightCommand,
+        *,
+        now: float,
     ) -> State:
-        self._journal.record("command", room, command=command, reason=reason(policy, state, now))
+        self._journal.record(
+            "command", room, command=command, reason=reason(policy, state, now)
+        )
         try:
             power = await self._lights.apply(room, command)
         except LightUnavailable as exc:
@@ -168,7 +176,8 @@ class Engine:
             if isinstance(command, Undim):
                 recovery = Recovery(retry_at, frozenset(policy.lights))
                 return replace(
-                    state.with_context(recovery=recovery), automatic_scene_retry_at=retry_at
+                    state.with_context(recovery=recovery),
+                    automatic_scene_retry_at=retry_at,
                 )
             maybe_written = replace(
                 state,
@@ -180,10 +189,16 @@ class Engine:
             if isinstance(command, TurnOff):
                 return replace(maybe_written, turn_off_retry_at=retry_at)
             return maybe_written
-        return self._written(policy, state, command, power, now=now)
+        return self._written(policy, state, command, power=power, now=now)
 
     def _written(
-        self, policy: Policy, state: State, command: LightCommand, power: bool | None, *, now: float
+        self,
+        policy: Policy,
+        state: State,
+        command: LightCommand,
+        *,
+        power: bool | None,
+        now: float,
     ) -> State:
         match command:
             case Dim() | Undim():
@@ -198,14 +213,22 @@ class Engine:
                 lit = command.scene != OFF or bool(command.zones)
                 control = state.context.control
                 plan = policy.rules.adaptive
-                zone_only_write = bool(command.only) and command.levels == control.applied
+                zone_only_write = (
+                    bool(command.only) and command.levels == control.applied
+                )
                 if not command.levels or not plan:
                     control = replace(control, applied=None, next_at=0)
                 elif not zone_only_write:
-                    pause_seconds = max(plan.interval_seconds, command.transition_seconds)
-                    control = control.confirm(
-                        plan, command.levels, now, next_at=self._clock.elapsed() + pause_seconds
+                    pause_seconds = max(
+                        plan.interval_seconds, command.transition_seconds
                     )
+                    control = control.confirm(
+                        plan,
+                        command.levels,
+                        now,
+                        next_at=self._clock.elapsed() + pause_seconds,
+                    )
+                override = "manual" if state.requested_scene else state.scene_override
                 return replace(
                     state,
                     context=replace(
@@ -218,7 +241,7 @@ class Engine:
                     light_on=lit if power is None else power,
                     applied_scene=command.scene,
                     automatic_scene_retry_at=None,
-                    scene_override="manual" if state.requested_scene else state.scene_override,
+                    scene_override=override,
                 )
             case TurnOff():
                 until = (
@@ -256,7 +279,9 @@ def _adopt(policy: Policy, previous: Policy, state: State) -> State:
         state = state.with_context(inputs=Inputs(), mode=mode)
     if policy.ambient.sensor != previous.ambient.sensor:
         state = state.with_context(control=replace(state.context.control, at=None))
-    adaptive_turned_off = policy.rules.adaptive is None and previous.rules.adaptive is not None
+    adaptive_turned_off = (
+        policy.rules.adaptive is None and previous.rules.adaptive is not None
+    )
     if adaptive_turned_off:
         if state.context.control.applied:
             state = replace(state, schedule_scene_at_last_write=None)

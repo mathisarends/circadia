@@ -34,7 +34,9 @@ _ACTIONS = {
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="circadia")
     parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {version('ambient-light-engine')}"
+        "--version",
+        action="version",
+        version=f"%(prog)s {version('ambient-light-engine')}",
     )
     parser.add_argument(
         "--config",
@@ -49,10 +51,16 @@ def build_parser() -> argparse.ArgumentParser:
     listing = commands.add_parser(
         Command.DISCOVER, help="list Zigbee sensors and optional Hue resources"
     )
-    listing.add_argument("--hue", action="store_true", help="also read Hue lights and scenes")
-    setup = commands.add_parser(Command.INIT, help="draft the YAML file from Zigbee and Hue")
+    listing.add_argument(
+        "--hue", action="store_true", help="also read Hue lights and scenes"
+    )
+    setup = commands.add_parser(
+        Command.INIT, help="draft the YAML file from Zigbee and Hue"
+    )
     _setup_options(setup)
-    update = commands.add_parser(Command.SYNC, help="compare the rooms with Zigbee and Hue")
+    update = commands.add_parser(
+        Command.SYNC, help="compare the rooms with Zigbee and Hue"
+    )
     _sync_options(update)
     for action, help_text in _ACTIONS.items():
         _device_options(commands.add_parser(action, help=help_text), action)
@@ -60,22 +68,31 @@ def build_parser() -> argparse.ArgumentParser:
         Command.CALIBRATE, help="measure daylight at the switch-on point"
     )
     _calibration_options(calibration)
-    preview = commands.add_parser(Command.SHOW, help="show everything that applies to a room")
-    why = commands.add_parser(Command.EXPLAIN, help="read the current decision from MQTT")
+    preview = commands.add_parser(
+        Command.SHOW, help="show everything that applies to a room"
+    )
+    why = commands.add_parser(
+        Command.EXPLAIN, help="read the current decision from MQTT"
+    )
     visit = commands.add_parser(Command.SIMULATE, help="simulate an arrival offline")
     for command in (listing, check, preview, why, visit, setup, update, calibration):
         command.add_argument("--json", action="store_true", help="emit structured JSON")
     for command in (preview, why, visit):
         command.add_argument("room")
     for command in (preview, visit):
-        command.add_argument("--date", type=date.fromisoformat, help="local date YYYY-MM-DD")
+        command.add_argument(
+            "--date", type=date.fromisoformat, help="local date YYYY-MM-DD"
+        )
     _visit_options(visit)
     _replay_options(
         commands.add_parser(
-            Command.REPLAY, help="play a trace offline with a virtual clock and simulated lights"
+            Command.REPLAY,
+            help="play a trace offline with a virtual clock and simulated lights",
         )
     )
-    live = commands.add_parser(Command.RUN, help="run the service against a real MQTT broker")
+    live = commands.add_parser(
+        Command.RUN, help="run the service against a real MQTT broker"
+    )
     live.add_argument(
         "--simulate-lights",
         action="store_true",
@@ -86,17 +103,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _device_options(parser: argparse.ArgumentParser, action: Command) -> None:
     parser.add_argument("--json", action="store_true", help="emit structured JSON")
-    parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
+    parser.add_argument(
+        "--inventory", type=Path, help="read saved discover --hue --json offline"
+    )
     if action != Command.DOCTOR:
         parser.add_argument("sensor", help="Zigbee2MQTT name or IEEE address")
-        parser.add_argument("--dry-run", action="store_true", help="validate without saving")
+        parser.add_argument(
+            "--dry-run", action="store_true", help="validate without saving"
+        )
         if action != Command.IGNORE:
             parser.add_argument("room", help="room key in the YAML file")
 
 
 def _setup_options(parser: argparse.ArgumentParser) -> None:
     _hardware_options(parser)
-    parser.add_argument("--timezone", default="Europe/Berlin", help="IANA zone (Europe/Berlin)")
+    parser.add_argument(
+        "--timezone", default="Europe/Berlin", help="IANA zone (Europe/Berlin)"
+    )
     parser.add_argument(
         "--location",
         nargs=2,
@@ -105,22 +128,35 @@ def _setup_options(parser: argparse.ArgumentParser) -> None:
         help="start evening at local sunset instead of 18:30",
     )
     parser.add_argument(
-        "--output", type=Path, metavar="FILE", help="write a new file instead of printing"
+        "--output",
+        type=Path,
+        metavar="FILE",
+        help="write a new file instead of printing",
     )
 
 
 def _sync_options(parser: argparse.ArgumentParser) -> None:
     _hardware_options(parser)
     parser.add_argument(
-        "--accept", nargs="+", default=[], metavar="KEY", help="save these proposals (or: all)"
+        "--accept",
+        nargs="+",
+        default=[],
+        metavar="KEY",
+        help="save these proposals (or: all)",
     )
     parser.add_argument(
-        "--ignore", nargs="+", default=[], metavar="KEY", help="never propose this hardware again"
+        "--ignore",
+        nargs="+",
+        default=[],
+        metavar="KEY",
+        help="never propose this hardware again",
     )
 
 
 def _hardware_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--inventory", type=Path, help="read saved discover --hue --json offline")
+    parser.add_argument(
+        "--inventory", type=Path, help="read saved discover --hue --json offline"
+    )
     parser.add_argument(
         "--assign",
         action="append",
@@ -129,20 +165,30 @@ def _hardware_options(parser: argparse.ArgumentParser) -> None:
         help="put a new sensor into this room (repeatable)",
     )
     parser.add_argument("--dry-run", action="store_true", help="preview without saving")
-    parser.add_argument("--interactive", action="store_true", help="ask about every device")
+    parser.add_argument(
+        "--interactive", action="store_true", help="ask about every device"
+    )
 
 
 def _calibration_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("room")
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--lux", nargs="+", type=float, help="use measured values offline")
-    source.add_argument("--samples", type=int, default=1, help="distinct live readings (default 1)")
-    parser.add_argument("--timeout", type=float, default=60, help="overall wait in seconds")
+    source.add_argument(
+        "--lux", nargs="+", type=float, help="use measured values offline"
+    )
+    source.add_argument(
+        "--samples", type=int, default=1, help="distinct live readings (default 1)"
+    )
+    parser.add_argument(
+        "--timeout", type=float, default=60, help="overall wait in seconds"
+    )
     parser.add_argument("--apply", action="store_true", help="save the light level")
 
 
 def _visit_options(visit: argparse.ArgumentParser) -> None:
-    visit.add_argument("--at", type=time.fromisoformat, required=True, help="local time HH:MM")
+    visit.add_argument(
+        "--at", type=time.fromisoformat, required=True, help="local time HH:MM"
+    )
     visit.add_argument("--lux", type=float)
     visit.add_argument("--mode")
     trigger = visit.add_mutually_exclusive_group(required=True)
@@ -151,7 +197,9 @@ def _visit_options(visit: argparse.ArgumentParser) -> None:
 
 
 def _replay_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("trace", type=Path, help="JSON lines file with the messages to play")
+    parser.add_argument(
+        "trace", type=Path, help="JSON lines file with the messages to play"
+    )
     parser.add_argument(
         "--start",
         type=datetime.fromisoformat,

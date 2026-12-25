@@ -95,12 +95,15 @@ class ZigbeeSensors:
             case ConnectionRestored():
                 self._journal.record("zigbee_reconnected", "")
             case Resynced():
-                self.resyncing = False
-                if self._zigbee.bridge_online:
-                    self._set_bridge(online=True)
-                    for report in self._held_reports:
-                        self._report(report)
-                self._held_reports.clear()
+                self._finish_resync()
+
+    def _finish_resync(self) -> None:
+        self.resyncing = False
+        if self._zigbee.bridge_online:
+            self._set_bridge(online=True)
+            for report in self._held_reports:
+                self._report(report)
+        self._held_reports.clear()
 
     def _report(self, report: StateReported) -> None:
         found = self._sensors.get(report.device.ieee)
@@ -121,7 +124,11 @@ class ZigbeeSensors:
                 )
                 return None
 
-        active = None if sensor.detects == "daylight" else read(lambda: _activity(report, sensor))
+        active = (
+            None
+            if sensor.detects == "daylight"
+            else read(lambda: _activity(report, sensor))
+        )
         if active is not None and not self._accept_activity(report, sensor):
             active = None
         lux = read(lambda: _number(report, Illuminance, sensor.lux_field))
@@ -135,10 +142,21 @@ class ZigbeeSensors:
             availability_unknown = report.device.available is None
             if availability_unknown and self._zigbee.bridge_online:
                 self._set_availability(report.device, online=True)
-            self._deliver(room, SensorReportEvent(report.device.ieee, active, lux, battery, age))
+            self._deliver(
+                room,
+                SensorReportEvent(
+                    report.device.ieee,
+                    active=active,
+                    lux=lux,
+                    battery=battery,
+                    lux_age_seconds=age,
+                ),
+            )
 
     def _accept_activity(self, report: StateReported, sensor: Sensor) -> bool:
-        stamp = _value_updated_at(report, _activity_kind(sensor, report.device), sensor.field)
+        stamp = _value_updated_at(
+            report, _activity_kind(sensor, report.device), sensor.field
+        )
         if stamp is None:
             return True
         address = report.device.ieee
@@ -157,15 +175,20 @@ class ZigbeeSensors:
         if sensor.detects == "daylight":
             missing = sensor.lux_field is None and not device.has(Illuminance)
         else:
-            missing = sensor.field is None and not device.has(_activity_kind(sensor, device))
+            missing = sensor.field is None and not device.has(
+                _activity_kind(sensor, device)
+            )
         if missing:
             self._journal.record(
-                "sensor_without_capability", room, sensor=device.ieee, detects=sensor.detects
+                "sensor_without_capability",
+                room,
+                sensor=device.ieee,
+                detects=sensor.detects,
             )
 
     def _set_bridge(self, *, online: bool) -> None:
         for room in self._rooms:
-            self._deliver(room, ZigbeeBridgeAvailabilityEvent(online))
+            self._deliver(room, ZigbeeBridgeAvailabilityEvent(online=online))
         if not online:
             return
         for device in self._zigbee.devices:
@@ -175,7 +198,7 @@ class ZigbeeSensors:
     def _set_availability(self, device: Device, *, online: bool) -> None:
         found = self._sensors.get(device.ieee)
         if found is not None:
-            self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online))
+            self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online=online))
 
 
 def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Transport:
@@ -190,7 +213,12 @@ def mqtt_transport(settings: MqttSettings, *, client_id: str = _CLIENT_ID) -> Tr
 
 class ZigbeeLink:
     def __init__(
-        self, config: Config, deliver: Deliver, journal: Journal, *, client_id: str = _CLIENT_ID
+        self,
+        config: Config,
+        deliver: Deliver,
+        journal: Journal,
+        *,
+        client_id: str = _CLIENT_ID,
     ) -> None:
         self._config = config
         self._deliver = deliver
@@ -300,12 +328,8 @@ def _number(
         value = report.payload[key]
     else:
         return None
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or value < 0
-        or not isfinite(value)
-    ):
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    if not is_number or value < 0 or not isfinite(value):
         raise ValueError(f"Invalid numeric field {key}")
     if kind is Battery:
         unrounded = report.payload[key]

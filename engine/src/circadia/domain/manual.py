@@ -8,9 +8,13 @@ from circadia.domain.state import Decision, LampHold, SceneRequest, State
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 
 
-def request_scene(policy: Policy, state: State, scene: str, now: float, scheduled: str) -> Decision:
+def request_scene(
+    policy: Policy, state: State, scene: str, now: float, scheduled: str
+) -> Decision:
     state = replace(
-        state.with_context(manual_until=_manual_until(policy, now), recovery=None, holds=()),
+        state.with_context(
+            manual_until=_manual_until(policy, now), recovery=None, holds=()
+        ),
         schedule_scene_at_last_write=scheduled,
         scene_override=pending_scene(scene, now),
         vacancy_deadline=_deadline_after_choice(state),
@@ -29,7 +33,7 @@ def adjust_light(
     light = event.light
     whole_room = event.on is False or len(policy.lights) < 2 or state.manual_override
     if light is None or whole_room:
-        return manual_change(policy, state, event.on, now)
+        return manual_change(policy, state, now, on=event.on)
     if light not in policy.lights:
         return state
     holds = {hold.light: hold for hold in state.context.holds}
@@ -38,7 +42,9 @@ def adjust_light(
         properties |= holds[light].properties
     holds[light] = LampHold(light, properties, _manual_until(policy, now))
     last = state.schedule_scene_at_last_write
-    unlit_visit = state.occupied and state.light_on is not True and state.applied_scene is None
+    unlit_visit = (
+        state.occupied and state.light_on is not True and state.applied_scene is None
+    )
     if unlit_visit:
         last = scene
     return replace(
@@ -50,7 +56,9 @@ def adjust_light(
     )
 
 
-def manual_change(policy: Policy, state: State, on: bool | None, now: float) -> State:
+def manual_change(
+    policy: Policy, state: State, now: float, *, on: bool | None
+) -> State:
     report_after_off = on is None and state.scene_override == "manual_off"
     if report_after_off:
         return state
@@ -76,15 +84,18 @@ def manual_change(policy: Policy, state: State, on: bool | None, now: float) -> 
 
 
 def resume(state: State) -> State:
-    manual = state.manual_override or bool(state.context.holds)
-    return replace(
-        state.with_context(manual_until=None, holds=()),
-        scene_override=None,
-        applied_scene=None if manual else state.applied_scene,
-        schedule_scene_at_last_write=None if manual else state.schedule_scene_at_last_write,
-        turn_off_retry_at=None if state.scene_override == "manual_off" else state.turn_off_retry_at,
-        automatic_scene_retry_at=None if state.manual_override else state.automatic_scene_retry_at,
+    resumed = replace(
+        state.with_context(manual_until=None, holds=()), scene_override=None
     )
+    if state.adjusted_by_hand:
+        resumed = replace(
+            resumed, applied_scene=None, schedule_scene_at_last_write=None
+        )
+    if state.manual_override:
+        resumed = replace(resumed, automatic_scene_retry_at=None)
+    if state.scene_override == "manual_off":
+        resumed = replace(resumed, turn_off_retry_at=None)
+    return resumed
 
 
 def _manual_until(policy: Policy, now: float) -> float | None:

@@ -23,6 +23,10 @@ class AmbientReading:
     at: float
     dark: bool
 
+    def still_dark(self, sensor: str, at: float, max_age_seconds: float) -> bool:
+        same_place = self.sensor == sensor
+        return self.dark and same_place and at - self.at <= max_age_seconds
+
 
 @dataclass(frozen=True, slots=True)
 class Recovery:
@@ -42,8 +46,8 @@ class Context:  # pylint: disable=too-many-instance-attributes # one flat snapsh
     lux: float | None = None
     ambient: AmbientReading | None = None
     mode: str | None = None
-    inputs: Inputs = Inputs()
-    control: DaylightControl = DaylightControl()
+    inputs: Inputs = field(default_factory=Inputs)
+    control: DaylightControl = field(default_factory=DaylightControl)
     manual_until: float | None = None
     fading_until: float | None = None
     leaving: bool = False
@@ -51,9 +55,9 @@ class Context:  # pylint: disable=too-many-instance-attributes # one flat snapsh
     unreachable_lights: frozenset[str] = frozenset()
     recovery: Recovery | None = None
     holds: tuple[LampHold, ...] = ()
-    zones: ZoneState = ZoneState()
+    zones: ZoneState = field(default_factory=ZoneState)
     hands_off: bool = False
-    waking: Waking = Waking()
+    waking: Waking = field(default_factory=Waking)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,15 +89,39 @@ class State:
 
     @property
     def automatic_scenes_paused_until(self) -> float | None:
-        return self.scene_override if isinstance(self.scene_override, (int, float)) else None
+        return (
+            self.scene_override
+            if isinstance(self.scene_override, (int, float))
+            else None
+        )
 
     @property
     def requested_scene(self) -> SceneRequest | None:
-        return self.scene_override if isinstance(self.scene_override, SceneRequest) else None
+        return (
+            self.scene_override
+            if isinstance(self.scene_override, SceneRequest)
+            else None
+        )
 
     @property
     def manual_override(self) -> bool:
-        return self.scene_override in ("manual", "manual_off") or self.requested_scene is not None
+        return (
+            self.scene_override in ("manual", "manual_off")
+            or self.requested_scene is not None
+        )
+
+    @property
+    def adjusted_by_hand(self) -> bool:
+        return self.manual_override or bool(self.context.holds)
+
+    @property
+    def in_use(self) -> bool:
+        return bool(self.occupied) and not self.context.leaving
+
+    @property
+    def scene_write_pending(self) -> bool:
+        retrying = self.automatic_scene_retry_at is not None
+        return retrying or self.context.recovery is not None
 
     @property
     def automatic_scenes_blocked(self) -> bool:

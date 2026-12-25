@@ -18,9 +18,7 @@ jobs:
           version: "0.9.2"
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked ruff check .
-      - run: uv run --locked smelt check --fail-on warning --format github
+      - run: uv run --locked smelt verify --format github
       - run: uv run --locked ty check
       - run: uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
       - run: uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable duplicate-code src/backend

@@ -14,7 +14,12 @@ from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import ZigbeeSensors, muted_z2mify_logs
 from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
-from circadia.domain import Event, LightAvailabilityEvent, ManualLightChangeEvent, TickEvent
+from circadia.domain import (
+    Event,
+    LightAvailabilityEvent,
+    ManualLightChangeEvent,
+    TickEvent,
+)
 from circadia.traces.frames import TraceFrame, read_trace
 from circadia.wiring import assemble
 
@@ -28,7 +33,11 @@ async def replay(config: Config, path: Path, start: datetime) -> None:
     world = _TraceWorld(config, clock, log)
     with (
         assemble(
-            config=config, clock=clock, lights=lights, publisher=NoPublisher(), journal=log
+            config=config,
+            clock=clock,
+            lights=lights,
+            publisher=NoPublisher(),
+            journal=log,
         ) as container,
         muted_z2mify_logs(),
     ):
@@ -68,21 +77,32 @@ class _TraceWorld:
         if frame.topic is not None:
             data = json.dumps(frame.payload).encode()
             if frame.topic.startswith(MqttTopic.ROOM_PREFIX):
-                return self._requests.decode(frame.topic, data, frame.retained)
+                return self._requests.decode(frame.topic, data, retained=frame.retained)
             at = self._clock.local()
-            for event in self._decoder.feed(frame.topic, data, at=at, retained=frame.retained):
+            for event in self._decoder.feed(
+                frame.topic, data, at=at, retained=frame.retained
+            ):
                 self._sensors.handle(event)
             deliveries, self._zigbee = self._zigbee, []
             return deliveries
         if frame.manual is not None:
             manual = frame.manual
-            light = None if manual.light is None else self._light(manual.room, manual.light)
+            light = (
+                None if manual.light is None else self._light(manual.room, manual.light)
+            )
             if manual.room not in self._config.rooms:
                 raise ValueError(f"Unknown room {manual.room}")
-            return [(manual.room, ManualLightChangeEvent(manual.on, light, manual.properties))]
+            return [
+                (
+                    manual.room,
+                    ManualLightChangeEvent(
+                        on=manual.on, light=light, properties=manual.properties
+                    ),
+                )
+            ]
         if link := frame.connectivity:
             light = self._light(link.room, link.light)
-            return [(link.room, LightAvailabilityEvent(light, link.online))]
+            return [(link.room, LightAvailabilityEvent(light, online=link.online))]
         return []
 
     def _light(self, room: str, name: str) -> str:

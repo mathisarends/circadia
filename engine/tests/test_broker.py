@@ -6,10 +6,11 @@ import shutil
 import socket
 import subprocess
 import time
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import aiomqtt
@@ -73,9 +74,23 @@ MOTION = {**binary("occupancy", value_on="ON", value_off="OFF"), "property": "mo
 PIR_DEFINITION = {"definition": {"exposes": [MOTION, numeric("illuminance")]}}
 
 
-async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqtt.Message]:
+HALLWAY_STATE = "circadia/rooms/hallway/state"
+
+
+async def hallway_state(
+    device: aiomqtt.Client, reached: Callable[[dict[str, Any]], object]
+) -> None:
+    async for message in device.messages:
+        if str(message.topic) == HALLWAY_STATE:
+            state = json.loads(bytes(message.payload))
+            if reached(state):
+                return
+
+
+async def exercise(
+    config: Config, port: int
+) -> tuple[list[bool | None], aiomqtt.Message]:
     address = next(iter(config.sensors_for("hallway")))
-    state_topic = "circadia/rooms/hallway/state"
     async with aiomqtt.Client("127.0.0.1", port) as device:
         await device.subscribe("circadia/#", qos=1)
         for suffix, payload in [
@@ -87,12 +102,14 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
             ("bridge/state", {"state": "online"}),
             ("hall", {"moving": "ON"}),
         ]:
-            await device.publish(f"zigbee2mqtt/{suffix}", json.dumps(payload), qos=1, retain=True)
+            await device.publish(
+                f"zigbee2mqtt/{suffix}", json.dumps(payload), qos=1, retain=True
+            )
         service = asyncio.create_task(serve(config, simulate_lights=True))
         try:
             async with asyncio.timeout(15):
                 async for message in device.messages:
-                    if str(message.topic) == state_topic:
+                    if str(message.topic) == HALLWAY_STATE:
                         state = json.loads(bytes(message.payload))
                         assert state["light_on"] is None
                         assert state["zigbee_ready"] == state["ready"]
@@ -100,10 +117,12 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                             assert state["bridge"] and state["online"] == [address]
                             break
                 await device.publish("zigbee2mqtt/hall", b"broken", qos=1)
-                await device.publish("zigbee2mqtt/hall", b'{"moving":"ON","illuminance":2}', qos=1)
+                await device.publish(
+                    "zigbee2mqtt/hall", b'{"moving":"ON","illuminance":2}', qos=1
+                )
                 observed: list[bool | None] = []
                 async for message in device.messages:
-                    if str(message.topic) == state_topic:
+                    if str(message.topic) == HALLWAY_STATE:
                         state = json.loads(bytes(message.payload))
                         observed.append(state["light_on"])
                         assert state["turn_off_retry_at"] is None
@@ -115,13 +134,12 @@ async def exercise(config: Config, port: int) -> tuple[list[bool | None], aiomqt
                 intent_topic = "circadia/rooms/hallway/intent"
                 await device.publish(intent_topic, b"broken", qos=1)
                 await device.publish(intent_topic, b'{"action":"set_override"}', qos=1)
-                async for message in device.messages:
-                    if str(message.topic) == state_topic:
-                        state = json.loads(bytes(message.payload))
-                        if state["automatic_scenes_paused_until"] is not None:
-                            break
+                await hallway_state(
+                    device,
+                    lambda state: state["automatic_scenes_paused_until"] is not None,
+                )
                 async with aiomqtt.Client("127.0.0.1", port) as observer:
-                    await observer.subscribe(state_topic)
+                    await observer.subscribe(HALLWAY_STATE)
                     retained = await anext(observer.messages)
                     return observed, retained
         finally:
@@ -174,7 +192,7 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
 
     async def probe() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
-            await device.subscribe("circadia/rooms/hallway/state")
+            await device.subscribe(HALLWAY_STATE)
             for line in (
                 await asyncio.to_thread(Path("examples/hallway.jsonl").read_text)
             ).splitlines()[:3]:
@@ -182,30 +200,30 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
                 await device.publish(
                     frame["topic"], json.dumps(frame["payload"]), qos=1, retain=True
                 )
-            await device.publish("zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1, retain=True)
+            await device.publish(
+                "zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1, retain=True
+            )
             service = asyncio.create_task(serve(home))
             try:
-                async for message in device.messages:
-                    if json.loads(bytes(message.payload))["ready"]:
-                        break
+                await hallway_state(device, lambda state: state["ready"])
                 await bridge.settle()
                 for _ in range(2):
-                    await device.publish("zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1)
+                    await device.publish(
+                        "zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1
+                    )
                 await until(lambda: len(bridge.writes) == 1)
                 await device.publish(
                     "circadia/rooms/hallway/intent",
                     '{"action":"off","correlation_id":"screen-42"}',
                     qos=1,
                 )
-                async for message in device.messages:
-                    if json.loads(bytes(message.payload))["reason"] == "manual_off":
-                        break
+                await hallway_state(
+                    device, lambda state: state["reason"] == "manual_off"
+                )
                 bridge.report("light", lamp, on={"on": False})
                 bridge.report("light", lamp, on={"on": True})
                 await bridge.settle()
-                async for message in device.messages:
-                    if json.loads(bytes(message.payload))["reason"] == "manual":
-                        break
+                await hallway_state(device, lambda state: state["reason"] == "manual")
             finally:
                 service.cancel()
                 with suppress(asyncio.CancelledError):
@@ -215,7 +233,9 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
         runner.run(asyncio.wait_for(probe(), 15))
     log = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     states = [record for record in log if record["kind"] == "state"]
-    manual = [state for state in states if state["event_type"] == "ManualLightChangeEvent"]
+    manual = [
+        state for state in states if state["event_type"] == "ManualLightChangeEvent"
+    ]
     assert [state["event"]["light"] for state in manual] == [lamp]
     commands = [record["reason"] for record in log if record["kind"] == "command"]
     assert commands[-1] == "manual_off"
@@ -279,8 +299,12 @@ def test_diagnostics_read_the_broker_without_light_writes(
 
     async def probe() -> Explanation:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
-            data = [{"friendly_name": "door", "ieee_address": address, **PIR_DEFINITION}]
-            await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
+            data = [
+                {"friendly_name": "door", "ieee_address": address, **PIR_DEFINITION}
+            ]
+            await device.publish(
+                "zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True
+            )
             await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
             result = await discover(include_hue=False)
             assert result["devices"] == [
@@ -347,7 +371,10 @@ def test_hue_inventory_to_plan_and_live_calibration(
             "metadata": {"name": "Warm"},
             "group": {"rtype": "room", "rid": room},
             "actions": [
-                {"target": {"rtype": "light", "rid": light}, "action": {"on": {"on": True}}}
+                {
+                    "target": {"rtype": "light", "rid": light},
+                    "action": {"on": {"on": True}},
+                }
             ],
         },
     }
@@ -357,7 +384,9 @@ def test_hue_inventory_to_plan_and_live_calibration(
     ) -> httpx2.Response:
         assert request.method == "GET"
         resource = resources[request.url.path.split("/")[-1]]
-        return httpx2.Response(200, json={"data": [resource], "errors": []}, request=request)
+        return httpx2.Response(
+            200, json={"data": [resource], "errors": []}, request=request
+        )
 
     monkeypatch.setattr(httpx2.AsyncClient, "send", send)
 
@@ -365,8 +394,12 @@ def test_hue_inventory_to_plan_and_live_calibration(
 
     async def exercise_setup() -> None:
         async with aiomqtt.Client("127.0.0.1", broker) as device:
-            data = [{"friendly_name": "Flur/PIR", "ieee_address": address, **PIR_DEFINITION}]
-            await device.publish("zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True)
+            data = [
+                {"friendly_name": "Flur/PIR", "ieee_address": address, **PIR_DEFINITION}
+            ]
+            await device.publish(
+                "zigbee2mqtt/bridge/devices", json.dumps(data), qos=1, retain=True
+            )
             await device.publish("zigbee2mqtt/bridge/groups", "[]", qos=1, retain=True)
             observed = await discover(include_hue=True)
             assert observed["lights"] == [
@@ -391,7 +424,9 @@ def test_hue_inventory_to_plan_and_live_calibration(
                 "ambient_lux": 34,
                 "bridge": True,
             }
-            await device.publish("circadia/rooms/flur/state", json.dumps(state), qos=1, retain=True)
+            await device.publish(
+                "circadia/rooms/flur/state", json.dumps(state), qos=1, retain=True
+            )
             await device.publish("circadia/status", "online", qos=1, retain=True)
             result = await calibrate(
                 path, "flur", readings=None, samples=1, timeout_seconds=5, apply=True

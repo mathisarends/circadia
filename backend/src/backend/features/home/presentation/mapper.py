@@ -50,7 +50,12 @@ def to_home_schema(home: Home) -> HomeSchema:
 
 def _to_snapshot(event: HomeSnapshot) -> SnapshotEvent:
     lamps = [LampStateSchema.model_validate(lamp) for lamp in event.lamps.values()]
-    sensors = [SensorStateSchema.model_validate(sensor) for sensor in event.sensors.values()]
+    sensors = [
+        SensorStateSchema.model_validate(sensor) for sensor in event.sensors.values()
+    ]
     return SnapshotEvent(
-        minute=event.minute, home=to_home_schema(event.home), lamps=lamps, sensors=sensors
+        minute=event.minute,
+        home=to_home_schema(event.home),
+        lamps=lamps,
+        sensors=sensors,
     )

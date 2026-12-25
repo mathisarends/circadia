@@ -40,7 +40,9 @@ class HueTargets:
             )
             if only_recalled:
                 return
-            self._scenes = {key: scene for key, scene in self._scenes.items() if key != event.id}
+            self._scenes = {
+                key: scene for key, scene in self._scenes.items() if key != event.id
+            }
         elif event.type == ResourceType.ROOM:
             self._groups.pop(event.id, None)
             self._scenes = {}
@@ -48,7 +50,9 @@ class HueTargets:
             self._groups.clear()
             self._scenes = {}
 
-    def group(self, config: Config, room: str, targets: Mapping[UUID, LightUpdate]) -> UUID | None:
+    def group(
+        self, config: Config, room: str, targets: Mapping[UUID, LightUpdate]
+    ) -> UUID | None:
         room_id = config.rooms[room].settings.hue_room
         if room_id is None or room_id not in self._groups:
             return None
@@ -109,7 +113,9 @@ def _membership_changed(event: HueEvent) -> bool:
 
 
 def _members(room: Room, lights: list[Light]) -> set[UUID]:
-    members = {service.rid for service in room.services if service.rtype == ResourceType.LIGHT}
+    members = {
+        service.rid for service in room.services if service.rtype == ResourceType.LIGHT
+    }
     if not room.children:
         return set()
     for child in room.children:

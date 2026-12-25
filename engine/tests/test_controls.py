@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from itertools import pairwise
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -44,17 +45,23 @@ async def ready(config: Config = HOME) -> tuple[Engine, VirtualClock, RecordingL
     clock = VirtualClock(START, ZoneInfo(config.timezone))
     lamps = RecordingLights()
     engine = Engine(config.policies(), clock, lamps, NoPublisher(), JsonLog(clock))
-    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(True))
+    await engine.handle(ROOM, ZigbeeBridgeAvailabilityEvent(online=True))
     for sensor in config.sensors_for(ROOM):
-        await engine.handle(ROOM, SensorAvailabilityEvent(sensor, True))
+        await engine.handle(ROOM, SensorAvailabilityEvent(sensor, online=True))
     return engine, clock, lamps
 
 
 @pytest.mark.parametrize(
     ("entries", "message"),
     [
-        ({"sensors/window": None}, "needs a sensor in studio that cannot see the lamps"),
-        ({"daylight_from": "sofa"}, "needs a sensor in studio that cannot see the lamps"),
+        (
+            {"sensors/window": None},
+            "needs a sensor in studio that cannot see the lamps",
+        ),
+        (
+            {"daylight_from": "sofa"},
+            "needs a sensor in studio that cannot see the lamps",
+        ),
         ({"bright_above_lux": None}, "needs bright_above_lux in studio"),
         ({"bright_above_lux": 5}, "above adaptive_step_lux"),
         ({"adaptive/dark/brightness": 20}, "dark must be at least as bright"),
@@ -64,8 +71,12 @@ async def ready(config: Config = HOME) -> tuple[Engine, VirtualClock, RecordingL
         ({"adaptive/phases/dawn": {}}, "adaptive.phases.dawn"),
     ],
 )
-def test_bad_adaptive_light_is_rejected(entries: dict[str, object], message: str) -> None:
-    text = edited("adaptive", {f"rooms/{ROOM}/{path}": value for path, value in entries.items()})
+def test_bad_adaptive_light_is_rejected(
+    entries: dict[str, object], message: str
+) -> None:
+    text = edited(
+        "adaptive", {f"rooms/{ROOM}/{path}": value for path, value in entries.items()}
+    )
     with pytest.raises(ConfigError, match=message):
         parse(text)
 
@@ -74,7 +85,7 @@ def test_only_configured_live_signals_are_accepted() -> None:
     decoder = RequestDecoder(HOME)
     topic = "circadia/rooms/studio/intent"
     data = b'{"action":"context","source":"tv","state":"playing"}'
-    assert decoder.decode(topic, data, True) == []
+    assert decoder.decode(topic, data, retained=True) == []
     assert decoder.decode(topic, data) == [(ROOM, PLAY)]
     for invalid in [
         data.replace(b"playing", b"unknown"),
@@ -92,7 +103,9 @@ async def test_playback_short_pause_disconnect_and_next_visit(
     await replay(HOME, Path("examples/context.jsonl"), START)
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [
-        (r["at"][14:19], r["command"]["scene"]) for r in records if r.get("kind") == "command"
+        (r["at"][14:19], r["command"]["scene"])
+        for r in records
+        if r.get("kind") == "command"
     ] == [
         ("00:01", "cosy"),
         ("00:08", "cinema"),
@@ -112,7 +125,7 @@ async def test_precedence_renewal_expiry_and_manual_off() -> None:
     clock.seconds = 2
     await engine.handle(ROOM, PLAY)
     assert not lamps.commands
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     assert lamps.commands == [(ROOM, ApplyScene("bright", 0.5))]
     clock.seconds = 3
     await engine.handle(ROOM, TickEvent())
@@ -166,7 +179,7 @@ async def test_seated_visitor_clouds_blinds_and_sensor_loss(
     assert values[0]["brightness"] == 46 < values[1]["brightness"]
     assert values[4]["brightness"] < values[5]["brightness"] < values[-1]["brightness"]
     assert values[4]["protected"] == [LAMPS["reading"]]
-    for previous, current in zip(values, values[1:], strict=False):
+    for previous, current in pairwise(values):
         assert abs(current["brightness"] - previous["brightness"]) <= 5
         assert abs(current["kelvin"] - previous["kelvin"]) <= 150
         assert 10 <= current["brightness"] <= 55 and 2200 <= current["kelvin"] <= 3000
@@ -174,12 +187,14 @@ async def test_seated_visitor_clouds_blinds_and_sensor_loss(
 
 async def test_stale_and_out_of_order_samples_do_not_drive_lamps_or_retries() -> None:
     engine, clock, lamps = await ready()
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 20))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=20))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 5
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 200))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=200))
     clock.seconds = 7
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 0, lux_age_seconds=5))
+    await engine.handle(
+        ROOM, SensorReportEvent(WINDOW, active=None, lux=0, lux_age_seconds=5)
+    )
     clock.seconds = 11
     lamps.available = False
     await engine.handle(ROOM, TickEvent())
@@ -189,38 +204,48 @@ async def test_stale_and_out_of_order_samples_do_not_drive_lamps_or_retries() ->
     await engine.handle(ROOM, TickEvent())
     assert engine.states[ROOM].context.control.applied == Levels(45.5, 2428)
     clock.seconds = 56
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 0, lux_age_seconds=50))
+    await engine.handle(
+        ROOM, SensorReportEvent(WINDOW, active=None, lux=0, lux_age_seconds=50)
+    )
     await engine.handle(ROOM, TickEvent())
     assert len(lamps.commands) == 2
-    await engine.handle(ROOM, ManualLightChangeEvent(False))
+    await engine.handle(ROOM, ManualLightChangeEvent(on=False))
     clock.seconds = 70
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 0))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=0))
     assert len(lamps.commands) == 2
 
 
 async def test_silent_sensor_after_opened_blinds_still_reaches_its_target() -> None:
-    engine, clock, lamps = await ready(example("adaptive", {f"rooms/{ROOM}/max_age": "5m"}))
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 40))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    engine, clock, lamps = await ready(
+        example("adaptive", {f"rooms/{ROOM}/max_age": "5m"})
+    )
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=40))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 28
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 40))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=40))
     clock.seconds = 30
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 280))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=280))
     for second in range(31, 300):
         clock.seconds = second
         await engine.handle(ROOM, TickEvent())
-    levels = [command.levels for _, command in lamps.commands if isinstance(command, ApplyScene)]
+    levels = [
+        command.levels
+        for _, command in lamps.commands
+        if isinstance(command, ApplyScene)
+    ]
     assert levels[0] == Levels(46, 2357)
     assert levels[-1] == Levels(10, 2995)
     assert len(levels) == 9
-    for previous, current in zip(levels, levels[1:], strict=False):
-        assert previous and current and 0 < previous.brightness - current.brightness <= 5
+    for previous, current in pairwise(levels):
+        assert (
+            previous and current and 0 < previous.brightness - current.brightness <= 5
+        )
 
 
 async def test_reloaded_adaptive_settings_continue_from_confirmed_levels() -> None:
     engine, clock, lamps = await ready()
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 140))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=140))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     assert engine.states[ROOM].context.control.applied == Levels(23.5, 2756)
     clock.seconds = 20
     adaptive = f"rooms/{ROOM}/adaptive"
@@ -242,26 +267,29 @@ async def test_reloaded_adaptive_settings_continue_from_confirmed_levels() -> No
 async def test_replaced_daylight_sensor_holds_levels_until_its_first_reading() -> None:
     def lit_by(sensor: str) -> Config:
         home = {
-            f"rooms/{ROOM}/sensors/door": {"zigbee": "studio door", "detects": "daylight"},
+            f"rooms/{ROOM}/sensors/door": {
+                "zigbee": "studio door",
+                "detects": "daylight",
+            },
             f"rooms/{ROOM}/daylight_from": sensor,
             "ids/zigbee/studio door": DOOR,
         }
         return example("adaptive", home)
 
     engine, clock, lamps = await ready(lit_by("window"))
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 140))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=140))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     engine.update_policies(lit_by("door").policies(), changed_scenes={})
     clock.seconds = 11
     await engine.handle(ROOM, TickEvent())
     assert len(lamps.commands) == 1
-    await engine.handle(ROOM, SensorReportEvent(DOOR, None, 0))
+    await engine.handle(ROOM, SensorReportEvent(DOOR, active=None, lux=0))
     assert engine.states[ROOM].context.control.applied == Levels(28.5, 2606)
 
 
 async def test_daylight_reload_preserves_tv_and_rebinding_ends_it() -> None:
     engine, clock, lamps = await ready()
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     await engine.handle(ROOM, PLAY)
     clock.seconds = 3
     await engine.handle(ROOM, TickEvent())
@@ -280,11 +308,11 @@ async def test_daylight_reload_preserves_tv_and_rebinding_ends_it() -> None:
 
 async def test_dusk_lights_a_seated_occupant_without_new_activity() -> None:
     engine, clock, lamps = await ready()
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 300))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=300))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     assert not lamps.commands
     clock.seconds = 40
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 90))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=90))
     await engine.handle(ROOM, TickEvent())
     assert engine.states[ROOM].light_on is True
     assert engine.states[ROOM].context.control.applied is not None
@@ -302,16 +330,21 @@ async def test_adaptive_updates_leave_active_zone_and_held_lamp_alone() -> None:
         },
     )
     engine, clock, lamps = await ready(config)
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 20))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=20))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 8
     await engine.handle(ROOM, TickEvent())
     zone = lamps.commands[-1][1]
     reading, desk = LAMPS["reading"], LAMPS["desk"]
     assert isinstance(zone, ApplyScene) and zone.only == {reading}
-    await engine.handle(ROOM, ManualLightChangeEvent(True, desk, frozenset({"brightness"})))
+    await engine.handle(
+        ROOM,
+        ManualLightChangeEvent(
+            on=True, light=desk, properties=frozenset({"brightness"})
+        ),
+    )
     clock.seconds = 10
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 200))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=200))
     clock.seconds = 12
     await engine.handle(ROOM, TickEvent())
     adjusted = lamps.commands[-1][1]
@@ -322,8 +355,8 @@ async def test_adaptive_updates_leave_active_zone_and_held_lamp_alone() -> None:
 
 async def test_stale_data_at_night_respects_new_bounds_and_fade() -> None:
     engine, clock, lamps = await ready()
-    await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 10))
-    await engine.handle(ROOM, SensorReportEvent(SOFA, True))
+    await engine.handle(ROOM, SensorReportEvent(WINDOW, active=None, lux=10))
+    await engine.handle(ROOM, SensorReportEvent(SOFA, active=True))
     clock.seconds = 3 * 3600
     await engine.handle(ROOM, TickEvent())
     assert lamps.commands[-1] == (ROOM, ApplyScene("dim", 10, levels=Levels(10, 2198)))
@@ -370,10 +403,14 @@ async def test_hue_adapts_white_only_when_supported_and_keeps_color_and_power(
         lamp = request.url.path.split("/")[-1]
         writes[lamp] = json.loads(request.content)
         return httpx2.Response(
-            200, json={"data": [{"rid": lamp, "rtype": "light"}], "errors": []}, request=request
+            200,
+            json={"data": [{"rid": lamp, "rtype": "light"}], "errors": []},
+            request=request,
         )
 
-    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(
+        bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture"
+    ) as hue:
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(type(hue.events), "connected", True)
         lights = HueLights(hue, HOME, VirtualClock(START, ZoneInfo(HOME.timezone)))

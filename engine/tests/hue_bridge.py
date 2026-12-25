@@ -52,7 +52,9 @@ class FakeBridge(httpx2.AsyncBaseTransport):
         resource = request.url.path.removeprefix(_RESOURCES)
         if request.method == "GET" and resource in self.inventory:
             await self.inventory_ready.wait()
-            return httpx2.Response(200, json={"data": self.inventory[resource], "errors": []})
+            return httpx2.Response(
+                200, json={"data": self.inventory[resource], "errors": []}
+            )
         return await self._respond(request)
 
     @asynccontextmanager
@@ -67,7 +69,9 @@ class FakeBridge(httpx2.AsyncBaseTransport):
             following.cancel()
 
     def report(self, kind: str, resource: str, **changes: object) -> None:
-        message = [{"type": "update", "data": [{"id": resource, "type": kind, **changes}]}]
+        message = [
+            {"type": "update", "data": [{"id": resource, "type": kind, **changes}]}
+        ]
         self._chunks.put_nowait(f"data: {json.dumps(message)}\n\n".encode())
 
     def disconnect(self) -> None:

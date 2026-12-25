@@ -5,7 +5,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class MqttSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="MQTT_", frozen=True, hide_input_in_errors=True)
+    model_config = SettingsConfigDict(
+        env_prefix="MQTT_", frozen=True, hide_input_in_errors=True
+    )
 
     host: str = "localhost"
     port: int = Field(default=1883, ge=1, le=65535)
@@ -14,7 +16,9 @@ class MqttSettings(BaseSettings):
 
 
 class HueSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HUE_", frozen=True, hide_input_in_errors=True)
+    model_config = SettingsConfigDict(
+        env_prefix="HUE_", frozen=True, hide_input_in_errors=True
+    )
 
     bridge_ip: Annotated[str, Field(min_length=1)]
     app_key: Annotated[SecretStr, Field(min_length=1)]

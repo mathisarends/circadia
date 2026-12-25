@@ -8,7 +8,8 @@ class AmbiguousSensorError(ValueError):
     def __init__(self, name: str, candidates: list[str]) -> None:
         self.candidates = sorted(candidates)
         super().__init__(
-            f"Ambiguous sensor {name}. Choose an IEEE address: {', '.join(self.candidates)}"
+            f"Ambiguous sensor {name}. Choose an IEEE address: "
+            f"{', '.join(self.candidates)}"
         )
 
 
@@ -35,10 +36,7 @@ def assignment(
     changes: dict[tuple[str, ...], object] = {}
     if room is not None and room not in home.rooms:
         raise ValueError(f"Unknown room {room}. Choose from {', '.join(home.rooms)}.")
-    if command == "assign" and binding and previous != room:
-        raise ValueError(f"Already assigned to {previous}. Use move.")
-    if command == "move" and binding is None:
-        raise ValueError("This sensor has no room. Use assign.")
+    _check_command(command, previous, room)
     if room is not None and previous == room:
         return Assignment(address, previous, {})
     if binding:
@@ -58,8 +56,17 @@ def assignment(
     return Assignment(address, previous, changes)
 
 
+def _check_command(command: str, previous: str | None, room: str | None) -> None:
+    if command == "assign" and previous is not None and previous != room:
+        raise ValueError(f"Already assigned to {previous}. Use move.")
+    if command == "move" and previous is None:
+        raise ValueError("This sensor has no room. Use assign.")
+
+
 def _find(home: Home, inventory: SensorInventory, name: str) -> FoundSensor:
-    matches = {item.ieee: item for item in inventory.devices if name in (item.ieee, item.name)}
+    matches = {
+        item.ieee: item for item in inventory.devices if name in (item.ieee, item.name)
+    }
     pinned = home.ids.zigbee.get(name)
     if name in home.ids.zigbee.values():
         pinned = name
@@ -86,11 +93,15 @@ def _binding(home: Home, address: str) -> _Binding | None:
     return None
 
 
-def _attach(home: Home, key: str, device: FoundSensor, binding: _Binding | None) -> Changes:
+def _attach(
+    home: Home, key: str, device: FoundSensor, binding: _Binding | None
+) -> Changes:
     room = home.rooms[key]
     label = home.ids.names().get(device.ieee, device.name)
     if home.ids.zigbee.get(label, device.ieee) != device.ieee:
-        raise ValueError(f"{label} already identifies another device. Resolve the name in sync.")
+        raise ValueError(
+            f"{label} already identifies another device. Resolve the name in sync."
+        )
     alias = device.alias(room.name or key, room.sensors)
     if binding:
         if binding.alias not in room.sensors:
@@ -101,4 +112,7 @@ def _attach(home: Home, key: str, device: FoundSensor, binding: _Binding | None)
         if device.detects is None:
             raise ValueError(f"{label} reports no supported sensor capability.")
         details = {"zigbee": label, "detects": device.detects}
-    return {("rooms", key, "sensors", alias): details, ("ids", "zigbee", label): device.ieee}
+    return {
+        ("rooms", key, "sensors", alias): details,
+        ("ids", "zigbee", label): device.ieee,
+    }

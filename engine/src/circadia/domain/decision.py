@@ -44,13 +44,7 @@ _CANCEL_WARNING_EVENTS = (
 def decide(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
-    if state.context.holds:
-        state = _expire_holds(state, now)
-    if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
-        previous_mode = state.context.mode
-        state = _select_mode(policy, state, event, now)
-        if previous_mode != state.context.mode and policy.rules.adaptive:
-            state = replace(state, schedule_scene_at_last_write=None)
+    state = _follow_mode(policy, _expire_holds(state, now), event, now)
     warned = state.context.warning
     if warned:
         state = _continue_warning(policy, state, event, now)
@@ -68,19 +62,17 @@ def decide(
     if isinstance(event, (SensorReportEvent, TickEvent)):
         if has_zones:
             command = scenes.zone_command(command)
-        if policy.rules.adaptive:
-            command = scenes.adapt_to_daylight(command)
+        command = scenes.adapt_to_daylight(command)
     state, command = scenes.wake_up(command)
     if isinstance(command, ApplyScene) and state.context.holds:
-        command = _protect_lamps(state, command, warned)
+        command = _protect_lamps(state, command, warned=warned)
     return state, command
 
 
 def reason(policy: Policy, state: State, now: float) -> str:
-    if not state.zigbee_bridge_online:
-        return "bridge_offline"
-    if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:
-        return "light_retry"
+    fault = _fault(state)
+    if fault is not None:
+        return fault
     if state.context.warning:
         return "warning"
     if state.manual_override:
@@ -92,6 +84,30 @@ def reason(policy: Policy, state: State, now: float) -> str:
     return _automatic_reason(policy, state, now)
 
 
+def _fault(state: State) -> str | None:
+    if not state.zigbee_bridge_online:
+        return "bridge_offline"
+    if (
+        state.turn_off_retry_at is not None
+        or state.automatic_scene_retry_at is not None
+    ):
+        return "light_retry"
+    return None
+
+
+def _follow_mode(policy: Policy, state: State, event: Event, now: float) -> State:
+    if (
+        not policy.rules.sources
+        and not state.context.inputs.leases
+        and not isinstance(event, ModeEvent)
+    ):
+        return state
+    selected = _select_mode(policy, state, event, now)
+    if selected.context.mode != state.context.mode and policy.rules.adaptive:
+        return replace(selected, schedule_scene_at_last_write=None)
+    return selected
+
+
 def _expire_holds(state: State, now: float) -> State:
     holds = state.context.holds
     active = tuple(hold for hold in holds if hold.until is None or now < hold.until)
@@ -100,7 +116,7 @@ def _expire_holds(state: State, now: float) -> State:
     return replace(state.with_context(holds=active), schedule_scene_at_last_write=None)
 
 
-def _protect_lamps(state: State, command: ApplyScene, warned: bool) -> ApplyScene:
+def _protect_lamps(state: State, command: ApplyScene, *, warned: bool) -> ApplyScene:
     protected = frozenset(hold.light for hold in state.context.holds)
     recovery = state.context.recovery
     if warned:
@@ -115,44 +131,48 @@ def _protect_lamps(state: State, command: ApplyScene, warned: bool) -> ApplyScen
 def _room_decision(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
+    state = _drop_outdated(policy, state, now)
+    scene = active_scene(policy, state, local)
+    state = state.with_context(hands_off=scene == HANDS_OFF)
+    command = None
+    match event:
+        case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
+            state = update_zigbee_availability(policy, state, event)
+        case LightAvailabilityEvent():
+            state = update_light_availability(state, event, now)
+        case ManualLightChangeEvent():
+            state = adjust_light(policy, state, event, now, scene)
+        case OffRequestedEvent():
+            choice = manual_change(policy, state, now, on=False)
+            state, command = replace(choice, light_on=state.light_on), TurnOff()
+        case PauseAutomaticScenesEvent() if not state.manual_override:
+            state = replace(state, scene_override=now + policy.scene_pause_seconds)
+        case ResumeAutomaticScenesEvent():
+            state = resume(state)
+        case SceneRequestedEvent() if event.scene and zigbee_ready(policy, state):
+            return request_scene(policy, state, event.scene, now, scene)
+        case SensorReportEvent():
+            return sensor_report(policy, state, event, now, scene)
+        case TickEvent() if (
+            state.zigbee_bridge_online and state.online_sensors & policy.sensors
+        ):
+            return tick(policy, state, now, scene)
+    return state, command
+
+
+def _drop_outdated(policy: Policy, state: State, now: float) -> State:
     if state.context.fading_until is not None and now >= state.context.fading_until:
         state = state.with_context(fading_until=None)
     if state.context.manual_until is not None and now >= state.context.manual_until:
         state = resume(state)
     if state.context.mode is not None and state.context.mode not in dict(policy.modes):
         state = state.with_context(mode=None)
-    scheduled_scene = active_scene(policy, state, local)
-    hands_off = scheduled_scene == HANDS_OFF
-    if state.context.hands_off != hands_off:
-        state = state.with_context(hands_off=hands_off)
     paused_until = state.automatic_scenes_paused_until
     if paused_until is not None and now >= paused_until:
         state = replace(state, scene_override=None)
     if state.requested_scene is not None and now >= state.requested_scene.expires_at:
         state = replace(state, scene_override="manual")
-    match event:
-        case ZigbeeBridgeAvailabilityEvent() | SensorAvailabilityEvent():
-            return update_zigbee_availability(policy, state, event), None
-        case LightAvailabilityEvent():
-            return update_light_availability(state, event, now), None
-        case ManualLightChangeEvent():
-            return adjust_light(policy, state, event, now, scheduled_scene), None
-        case OffRequestedEvent():
-            choice = manual_change(policy, state, False, now)
-            return replace(choice, light_on=state.light_on), TurnOff()
-        case PauseAutomaticScenesEvent():
-            if not state.manual_override:
-                return replace(state, scene_override=now + policy.scene_pause_seconds), None
-        case ResumeAutomaticScenesEvent():
-            return resume(state), None
-        case SceneRequestedEvent(scene=requested):
-            if requested and zigbee_ready(policy, state):
-                return request_scene(policy, state, requested, now, scheduled_scene)
-        case SensorReportEvent():
-            return sensor_report(policy, state, event, now, scheduled_scene)
-        case TickEvent() if state.zigbee_bridge_online and state.online_sensors & policy.sensors:
-            return tick(policy, state, now, scheduled_scene)
-    return state, None
+    return state
 
 
 def _continue_warning(policy: Policy, state: State, event: Event, now: float) -> State:

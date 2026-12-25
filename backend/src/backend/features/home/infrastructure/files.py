@@ -107,4 +107,8 @@ class HomeFiles(HomeStore):
 
     def _found_devices(self) -> SensorInventory:
         text = self._text(_FOUND_DEVICES)
-        return SensorInventory.model_validate_json(text) if text else SensorInventory(devices=[])
+        return (
+            SensorInventory.model_validate_json(text)
+            if text
+            else SensorInventory(devices=[])
+        )

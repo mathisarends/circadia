@@ -17,11 +17,20 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         yield client
 
 
-def test_serves_the_home_of_the_configured_directory(client: TestClient, tmp_path: Path) -> None:
+def test_serves_the_home_of_the_configured_directory(
+    client: TestClient, tmp_path: Path
+) -> None:
     home = client.get("/api/v1/home").json()
 
-    assert [room["id"] for room in home["rooms"]] == ["arbeitszimmer", "flur", "schlafzimmer"]
-    assert {path.name for path in tmp_path.iterdir()} >= {"circadia.yml", "floorplan.yml"}
+    assert [room["id"] for room in home["rooms"]] == [
+        "arbeitszimmer",
+        "flur",
+        "schlafzimmer",
+    ]
+    assert {path.name for path in tmp_path.iterdir()} >= {
+        "circadia.yml",
+        "floorplan.yml",
+    }
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 from typing import TypedDict
 
-from circadia.config import Config
+from circadia.config import Config, HomeRoom
 from circadia.reconcile import Inventory
 
 
@@ -47,7 +47,10 @@ def diagnose(config: Config, inventory: Inventory) -> Diagnosis:
     ]
     rooms = [room.name for room in inventory.rooms if str(room.id) not in excluded]
     return Diagnosis(
-        rooms=reports, unassigned_sensors=sensors, unassigned_lamps=lamps, unconfigured_rooms=rooms
+        rooms=reports,
+        unassigned_sensors=sensors,
+        unassigned_lamps=lamps,
+        unconfigured_rooms=rooms,
     )
 
 
@@ -63,10 +66,11 @@ def _room_health(
         issues.append("no_lamps")
     if all(sensor.detects == "daylight" for sensor in room.sensors.values()):
         issues.append("no_detector")
-    lux = {device.ieee for device in inventory.devices if device.measures_light}
-    if key in config.rooms and config.rooms[key].settings.turn_on_when == "dark":
-        if not any(sensor.zigbee in lux or sensor.lux_field for sensor in room.sensors.values()):
-            issues.append("no_lux_source")
+    waits_for_dark = (
+        key in config.rooms and config.rooms[key].settings.turn_on_when == "dark"
+    )
+    if waits_for_dark and not _measures_light(room, inventory):
+        issues.append("no_lux_source")
     devices = {item.ieee: item.available for item in inventory.devices}
     lamps = {str(light.id): light.available for light in inventory.lights}
     lights = {}
@@ -92,6 +96,13 @@ def _room_health(
         issues=issues,
         availability=states,
         lights=lights,
+    )
+
+
+def _measures_light(room: HomeRoom, inventory: Inventory) -> bool:
+    lux = {device.ieee for device in inventory.devices if device.measures_light}
+    return any(
+        sensor.zigbee in lux or sensor.lux_field for sensor in room.sensors.values()
     )
 
 

@@ -1,5 +1,4 @@
 architecture:
-  default_third_party: deny
   features:
     root: backend.features
   shared: [backend.env]
@@ -38,15 +37,10 @@ overrides:
     style:
       bases:
         pydantic.BaseModel: backend.presentation.schema.Schema
-    rules:
-      modeling/prefer-project-base-class: error
 
 rules:
-  api/excess-package-import-paths: error
-  api/missing-facade-export: error
-  architecture/composition-root-leak: error
-  architecture/cross-feature-import: error
-  dishka/redundant-provider: {severity: "off", reason: Settings are read in a factory because Dishka cannot autowire them.}
+  architecture/composition-root-leak: on
+  architecture/cross-feature-import: on
 
 ignore:
   - rule: pydantic/forbidden-settings-default
@@ -55,3 +49,6 @@ ignore:
   - rule: pydantic/mutable-field-in-frozen-model
     paths: [src/backend/features/home/infrastructure/floorplan.py]
     reason: The dicts mirror the YAML file. Every change builds a new plan and edits the file.
+  - rule: typing/prefer-type-statement
+    paths: [src/backend/features/home/presentation/schema.py]
+    reason: Pydantic would publish a type statement as a schema of its own, named _Id, in the API contracts and the generated client.

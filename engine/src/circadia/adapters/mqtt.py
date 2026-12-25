@@ -56,7 +56,9 @@ class MqttGateway:
         )
         await self._retain_state(room, encode(payload))
 
-    async def run(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
+    async def run(
+        self, engine: Engine, inbox: RoomInbox, settings: MqttSettings
+    ) -> None:
         self._engine = engine
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
@@ -81,7 +83,9 @@ class MqttGateway:
             if self._client is client:
                 self._publish_error = error
 
-    async def _connect(self, engine: Engine, inbox: RoomInbox, settings: MqttSettings) -> None:
+    async def _connect(
+        self, engine: Engine, inbox: RoomInbox, settings: MqttSettings
+    ) -> None:
         async with _engine_client(settings) as client:
             try:
                 await self._session(client, engine, inbox)
@@ -90,7 +94,9 @@ class MqttGateway:
                     await _retain(client, MqttTopic.STATUS, _OFFLINE)
                 raise
 
-    async def _session(self, client: aiomqtt.Client, engine: Engine, inbox: RoomInbox) -> None:
+    async def _session(
+        self, client: aiomqtt.Client, engine: Engine, inbox: RoomInbox
+    ) -> None:
         self._publish_error = None
         self._client = client
         try:
@@ -105,7 +111,9 @@ class MqttGateway:
             self._client = None
 
     async def _consume(self, client: aiomqtt.Client, inbox: RoomInbox) -> None:
-        messages = _messages_with_idle_checks(client, idle_seconds=_IDLE_CHECK_INTERVAL_SECONDS)
+        messages = _messages_with_idle_checks(
+            client, idle_seconds=_IDLE_CHECK_INTERVAL_SECONDS
+        )
         async with aclosing(messages):
             async for message in messages:
                 if self._publish_error is not None:
@@ -119,7 +127,10 @@ class MqttGateway:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
             events = self._requests.decode(
-                topic, bytes(message.payload), message.retain, received_at=self._clock.elapsed()
+                topic,
+                bytes(message.payload),
+                retained=message.retain,
+                received_at=self._clock.elapsed(),
             )
         except (ValueError, OverflowError, RecursionError) as exc:
             self._log.record("invalid_payload", "", topic=topic, error=str(exc))
@@ -129,7 +140,10 @@ class MqttGateway:
 
 
 def broker_client(
-    settings: MqttSettings, *, identifier: str | None = None, will: aiomqtt.Will | None = None
+    settings: MqttSettings,
+    *,
+    identifier: str | None = None,
+    will: aiomqtt.Will | None = None,
 ) -> aiomqtt.Client:
     return aiomqtt.Client(
         settings.host,
