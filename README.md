@@ -57,6 +57,19 @@ defaults:
 - **Living room** — In [movie mode](config/ambient.yml), only the lamp behind
   the TV stays on, at 10% brightness.
 
+## Air a room when it helps
+
+The [climate example](config/climate.yml) pairs a temperature and humidity
+sensor with the motion sensor. When someone enters a humid room and the
+outdoor air is drier, the lights pulse twice. Try this winter visit offline.
+
+```sh
+uv run --locked circadia --config config/climate.yml replay examples/climate.jsonl
+```
+
+See [room climate](docs/configuration.md#room-climate) for weather access,
+the optional radiator settings and the limits of temperature-based detection.
+
 ## Connect your lights
 
 Circadia runs on your home network. You'll need a Hue Bridge, Zigbee2MQTT

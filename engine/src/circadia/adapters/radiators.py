@@ -1,3 +1,6 @@
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime
 from math import isfinite
 from typing import TypeGuard
 
@@ -13,12 +16,14 @@ from z2mify import (
     DeviceRemoved,
     Resynced,
     StateReported,
+    Temperature,
     Z2MError,
 )
 from z2mify.exposes import Expose
 
-from circadia.application import Journal
+from circadia.application import Clock, Journal
 from circadia.config import Config
+from circadia.domain import INDOOR_MAX_AGE
 from circadia.heating import (
     BridgeAvailabilityEvent,
     HeatingCommand,
@@ -27,6 +32,14 @@ from circadia.heating import (
     ThermostatReportEvent,
 )
 from circadia.thermostats import HeatingUnavailable, Inbox
+
+_SYNC_SECONDS = 30
+
+
+@dataclass(frozen=True, slots=True)
+class _Reading:
+    value: float
+    at: datetime
 
 
 class Radiators:
@@ -40,6 +53,9 @@ class Radiators:
         self._resyncing = False
         self._reported: dict[str, float] = {}
         self._rooms: dict[str, str] = {}
+        self._sources: dict[str, str] = {}
+        self._readings: dict[str, _Reading] = {}
+        self._sent_at: dict[str, float] = {}
         self.rebind(config)
 
     def rebind(self, config: Config) -> None:
@@ -55,6 +71,17 @@ class Radiators:
             if key in rooms and rooms[key] == self._rooms.get(key)
         }
         self._rooms = rooms
+        self._sources = {
+            name: plan.room_sensor
+            for name, plan in config.heating.items()
+            if plan.room_sensor is not None
+        }
+        self._sent_at.clear()
+        self._readings = {
+            key: value
+            for key, value in self._readings.items()
+            if key in self._sources.values()
+        }
         if self._z2m is not None and not self._resyncing:
             self._bridge(online=self._z2m.bridge_online is True)
 
@@ -94,6 +121,25 @@ class Radiators:
         if errors:
             raise HeatingUnavailable("; ".join(errors))
 
+    async def follow_temperatures(self, clock: Clock) -> None:
+        while True:
+            await self.sync_temperatures(clock)
+            await asyncio.sleep(_SYNC_SECONDS)
+
+    async def sync_temperatures(self, clock: Clock) -> None:
+        client = self._z2m
+        if not self._control or self._resyncing or client is None:
+            return
+        for address, room in self._rooms.items():
+            sensor = self._sources.get(room)
+            if sensor is None or client is not self._z2m or not client.bridge_online:
+                continue
+            try:
+                device = client.device(ieee=address)
+                await self._supply(device, sensor, clock)
+            except (Z2MError, ValueError) as exc:
+                self._journal.record("temperature_source_error", room, error=str(exc))
+
     async def _set(self, room: str, device: Device, temperature: float) -> None:
         climate = device.climate
         target = climate.heating_setpoint
@@ -105,6 +151,38 @@ class Radiators:
             await climate.set_mode("heat")
         if self._rooms.get(device.ieee) == room and climate.system_mode != "off":
             await climate.set_temperature(temperature)
+
+    async def _supply(self, device: Device, sensor: str, clock: Clock) -> None:
+        if (
+            device.available is False
+            or not device.has(Climate)
+            or device.climate.system_mode == "off"
+        ):
+            return
+        selector = device.feature("temperature_sensor_select")
+        external = device.feature("external_temperature_input")
+        reading = self._readings.get(sensor)
+        if (
+            reading is None
+            or not 0
+            <= clock.local().timestamp() - reading.at.timestamp()
+            < INDOOR_MAX_AGE
+        ):
+            if selector.value in ("remote_temperature", "remote_source_offline"):
+                await selector.set("local_temperature")
+            return
+        value = round(reading.value, 1)
+        current = selector.value == "remote_temperature" and external.value == value
+        last = self._sent_at.get(device.ieee)
+        if current and last is not None and clock.elapsed() - last < 600:
+            return
+        await external.set(value)
+        room = self._rooms.get(device.ieee)
+        if room is None or self._sources.get(room) != sensor or self._resyncing:
+            return
+        if selector.value != "remote_temperature":
+            await selector.set("remote_temperature")
+        self._sent_at[device.ieee] = clock.elapsed()
 
     def _handle(self, event: AnyEvent) -> None:
         match event:
@@ -126,18 +204,26 @@ class Radiators:
                 self._report(event)
 
     def _bridge(self, *, online: bool) -> None:
+        if not online:
+            self._readings.clear()
+            self._sent_at.clear()
         if online and self._z2m is not None:
             for device in self._z2m.devices:
                 self._availability(device, online=device.available is not False)
         self._inbox.put(None, BridgeAvailabilityEvent(online))
 
     def _availability(self, device: Device, *, online: bool) -> None:
+        if not online:
+            self._readings.pop(device.ieee, None)
         room = self._rooms.get(device.ieee)
         if room is not None:
             self._inbox.put(room, ThermostatAvailabilityEvent(device.ieee, online))
 
     def _report(self, report: StateReported) -> None:
         address = report.device.ieee
+        if address in self._sources.values():
+            self._read_temperature(report)
+            return
         room = self._rooms.get(address)
         if room is None or not report.device.has(Climate):
             return
@@ -149,9 +235,36 @@ class Radiators:
             temperature = value
             self._reported[address] = value
         mode = _reported(report, climate.mode_expose)
-        if temperature is not None or mode is not None:
+        reading = _local_temperature(report, climate)
+        if temperature is not None or mode is not None or reading is not None:
             off = None if mode is None else mode == "off"
-            self._inbox.put(room, ThermostatReportEvent(address, temperature, off))
+            self._inbox.put(
+                room, ThermostatReportEvent(address, temperature, off, reading)
+            )
+
+    def _read_temperature(self, report: StateReported) -> None:
+        if not report.contains(Temperature) or report.device.available is False:
+            return
+        address = report.device.ieee
+        value = report.reading(Temperature)
+        if value is None or not 0 <= value <= 50:
+            self._readings.pop(address, None)
+            return
+        at = report.value_updated_at(Temperature) or report.at
+        previous = self._readings.get(address)
+        if previous is None or at >= previous.at:
+            self._readings[address] = _Reading(value, at)
+
+
+def _local_temperature(report: StateReported, climate: Climate) -> float | None:
+    local = _reported(report, climate.local_sensor)
+    if report.device.available is False or not _valid_temperature(local):
+        return None
+    if climate.local_sensor and climate.local_sensor.key:
+        at = report.device_state.updated_at.get(climate.local_sensor.key)
+        if at and abs((report.at - at).total_seconds()) > _SYNC_SECONDS:
+            return None
+    return local if -20 <= local <= 60 else None
 
 
 def _valid_temperature(value: object) -> TypeGuard[float]:

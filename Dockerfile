@@ -15,6 +15,6 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
 USER 10001:10001
 COPY --from=build /app/.venv /app/.venv
-COPY config/circadia.schema.json config/circadia.yml config/ambient.yml config/
+COPY config/circadia.schema.json config/circadia.yml config/ambient.yml config/climate.yml config/
 ENTRYPOINT ["/app/.venv/bin/circadia"]
 CMD ["run", "--simulate-lights"]

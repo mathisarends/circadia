@@ -6,6 +6,7 @@ class ThermostatReportEvent:
     thermostat: str
     temperature: float | None = None
     switched_off: bool | None = None
+    local_temperature: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -289,6 +289,17 @@
       "HomeSchema": {
         "additionalProperties": false,
         "properties": {
+          "climate": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoomClimateSchema"
+            },
+            "description": "Live room measurements and airing advice, independent of playback",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Climate",
+            "type": "object"
+          },
           "doors": {
             "items": {
               "$ref": "#/components/schemas/DoorSchema"
@@ -685,6 +696,46 @@
           "params"
         ],
         "title": "PreviewShowRequest",
+        "type": "object"
+      },
+      "RoomClimateSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "advice": {
+            "title": "Advice",
+            "type": "string"
+          },
+          "humidity": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity",
+          "advice"
+        ],
+        "title": "RoomClimateSchema",
         "type": "object"
       },
       "RoomLightSchema": {

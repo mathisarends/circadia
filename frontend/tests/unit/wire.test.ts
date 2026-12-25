@@ -24,6 +24,16 @@ beforeEach(() => {
 const roomNamed = (name: string) => home.rooms.find((room) => room.name === name)!;
 
 describe("sending changes", () => {
+  it("keeps live climate separate from edits and clears missing readings", () => {
+    const before = planOf(home);
+    const flur = { temperature: 20.5, humidity: 65, advice: "ventilate" };
+    home.adopt(savedHomeFrom({ ...fromBackend, climate: { flur } }));
+    expect(home.climate.get("flur")).toEqual(flur);
+    expect(changeBetween(before, planOf(home))).toBeNull();
+    home.adopt(savedHomeFrom(fromBackend));
+    expect(home.climate.size).toBe(0);
+  });
+
   it("uses the saved heating schedule without sending simulated temperatures back", () => {
     const before = planOf(home);
     const flur = roomNamed("Flur");

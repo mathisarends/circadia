@@ -10,6 +10,7 @@ class EnvSettings(BaseSettings):
 
     frontend_base_url: str = "http://localhost:5173"
     home_directory: Path = Path("local/simulated-home")
+    live_climate: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     @field_validator("frontend_base_url")

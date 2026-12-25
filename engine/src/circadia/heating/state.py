@@ -5,6 +5,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from types import MappingProxyType
 
+from circadia.heating.window import Window
+
 
 @dataclass(frozen=True, slots=True)
 class Thermostat:
@@ -14,6 +16,7 @@ class Thermostat:
     retry_at: float = 0
     online: bool = True
     switched_off: bool = False
+    window: Window = field(default_factory=Window)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,10 @@ class State:
         object.__setattr__(
             self, "thermostats", MappingProxyType(dict(self.thermostats))
         )
+
+    @property
+    def airing(self) -> bool:
+        return any(t.window.until is not None for t in self.thermostats.values())
 
     def thermostat(self, address: str) -> Thermostat:
         return self.thermostats.get(address, Thermostat())

@@ -31,6 +31,7 @@ class ApplyScene:
 @dataclass(frozen=True, slots=True)
 class TurnOff:
     transition_seconds: float = 0
+    temporary: bool = False
 
 
 @dataclass(frozen=True, slots=True)

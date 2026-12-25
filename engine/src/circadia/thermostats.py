@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Protocol
 
@@ -35,6 +35,8 @@ class HeatingEngine:
         clock: Clock,
         heating: Heating,
         journal: Journal,
+        *,
+        airing: Callable[[str, bool], None] | None = None,
     ) -> None:
         self._policies = dict(policies)
         self.states = {room: State() for room in policies}
@@ -42,6 +44,7 @@ class HeatingEngine:
         self._clock = clock
         self._heating = heating
         self._journal = journal
+        self._airing = airing
 
     def update_policies(self, policies: Mapping[str, Policy]) -> None:
         states = {}
@@ -56,6 +59,11 @@ class HeatingEngine:
                 state = replace(state, thermostats=known, early=None)
             states[room] = state
         self._policies = dict(policies)
+        if self._airing:
+            for room, previous in self.states.items():
+                active = states.get(room, State()).airing
+                if previous.airing and not active:
+                    self._airing(room, active)
         self.states = states
         self.targets = {
             room: self.targets[room] for room in states if room in self.targets
@@ -78,6 +86,8 @@ class HeatingEngine:
         state, command = decide(
             policy, self.states[room], event, self._clock.elapsed(), local
         )
+        if self._airing and self.states[room].airing != state.airing:
+            self._airing(room, state.airing)
         self.states[room] = state
         target = target_at(policy, state, local)
         if self.targets.get(room) != target:

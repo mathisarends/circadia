@@ -31,6 +31,8 @@ class FoundSensor(BaseModel):
             return "presence"
         if "occupancy" in self.capabilities:
             return "motion"
+        if {"temperature", "humidity"}.issubset(self.capabilities):
+            return "climate"
         return "daylight" if self.measures_light else None
 
     @property

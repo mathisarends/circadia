@@ -291,6 +291,37 @@ Light levels describe a sensor in its place. You rarely write them by hand, see
 | `bright_above_lux` | | Where [adaptive lamps](#follow-the-daylight) reach their bright end. |
 | `adaptive_step_lux` | 5 | Smaller changes leave adaptive lamps alone. |
 
+## Room climate
+
+Assign one [SNZB-02P](https://www.zigbee2mqtt.io/devices/SNZB-02P.html) or
+[SNZB-02D](https://www.zigbee2mqtt.io/devices/SNZB-02D.html) per room.
+`detects: climate` reads temperature and humidity without counting movement.
+Place it away from radiators and windows. See the [complete example](../config/climate.yml).
+
+Add `ventilation: {outdoor: open_meteo}` to opt in. During `run`, Circadia sends
+the home's latitude and longitude rounded to two decimals to
+[Open-Meteo](https://open-meteo.com/en/docs) every 15 minutes. Its free
+[terms](https://open-meteo.com/en/terms) cover non-commercial use.
+Replay uses recorded `outdoor` values instead.
+
+The defaults require over 60% humidity for ten minutes and at least 1 g/m³
+less moisture outside. Indoor readings expire after 75 minutes and outdoor
+estimates after 45. Missing data suppresses the signal. The next visit
+triggers two pulses, also in daylight. Manual control, modes, faint scenes
+and 23:00–07:00 stay quiet. Reminders wait an hour between visits.
+At 55% the alert clears.
+
+### Radiators under windows
+
+With `heating.window_detection: true`, rapid cooling at a
+[TRVZB](https://www.zigbee2mqtt.io/devices/TRVZB.html) caps the room at 12 °C
+until warming or 30 minutes pass. The current target then resumes.
+Leave the valve's `open_window` off. Slow reports can miss airing.
+Check for `airing` in logs before enabling `run --control-heating`.
+
+`heating.use_room_temperature` supplies room readings to compatible valves.
+Check the selected sensor on shutdown. See [settings and limits](../config/climate.yml).
+
 ## Light and schedule
 
 ### Scenes

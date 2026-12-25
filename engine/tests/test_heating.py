@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -86,6 +86,34 @@ def test_the_last_entry_of_the_day_carries_on_across_midnight() -> None:
     assert POLICY.temperature_at(datetime(2026, 12, 12, 3, tzinfo=BERLIN)) == 18
     assert POLICY.temperature_at(datetime(2026, 12, 12, 6, 30, tzinfo=BERLIN)) == 20
     assert POLICY.temperature_at(datetime(2026, 12, 12, 23, tzinfo=BERLIN)) == 18
+
+
+def test_draught_and_recovery_follow_current_schedule_without_contact() -> None:
+    room = heated("22:28")
+    room.policy = replace(POLICY, window_detection=True)
+    room.send(ThermostatReportEvent(WINDOW, local_temperature=22))
+    room.after(60)
+    room.confirm(room.send(ThermostatReportEvent(WINDOW, local_temperature=19)))
+    assert room.target == Target(12, Reason.AIRING)
+    assert room.after(120) is None
+    assert room.send(ThermostatReportEvent(SOFA, local_temperature=23)) is None
+    assert room.send(
+        ThermostatReportEvent(WINDOW, local_temperature=21)
+    ) == SetTemperature(18, BOTH)
+    assert room.target == Target(18, Reason.SCHEDULE)
+
+
+def test_draught_times_out_without_turning_on_a_disabled_valve() -> None:
+    room = heated("15:00")
+    room.policy = replace(POLICY, window_detection=True)
+    room.send(ThermostatReportEvent(SOFA, switched_off=True))
+    room.send(ThermostatReportEvent(WINDOW, local_temperature=23))
+    room.after(271)
+    assert room.send(ThermostatReportEvent(WINDOW, local_temperature=20)) is None
+    room.after(30)
+    room.confirm(room.send(ThermostatReportEvent(WINDOW, local_temperature=18)))
+    assert room.after(1799) is None
+    assert room.after(1) == SetTemperature(20, frozenset({WINDOW}))
 
 
 def test_the_schedule_moves_every_thermostat_of_the_room() -> None:

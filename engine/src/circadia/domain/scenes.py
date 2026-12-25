@@ -130,6 +130,8 @@ def with_transition(
         case Dim() | Undim():
             return command
         case TurnOff():
+            if command.temporary:
+                return command
             if (
                 state.context.recovery
                 or state.scene_override == "manual_off"

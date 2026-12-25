@@ -77,6 +77,8 @@ export type HomeRejectedProblem = {
 };
 export type HomeRejectedProblemEmbedded = globalThis.Pick<HomeRejectedProblem, "code" | "detail" | "instance" | "reason" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type HomeSchema = {
+  /** Live room measurements and airing advice, independent of playback */
+  climate?: { [key: string]: RoomClimateSchema };
   doors: DoorSchema[];
   /** Today's scheduled room targets in Celsius at home and while away */
   heating?: { [key: string]: HeatingStepSchema[] };
@@ -180,6 +182,11 @@ export type RequestValidationProblem = {
   title: string;
   type: "https://github.com/mathisarends/circadia/problems/request_validation_error";
   [key: string]: unknown;
+};
+export type RoomClimateSchema = {
+  advice: string;
+  humidity: number | null;
+  temperature: number | null;
 };
 export type RoomLightSchema = {
   brightness: number;

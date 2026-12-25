@@ -57,6 +57,27 @@ def _floorplan(directory: Path) -> str:
     return (directory / "floorplan.yml").read_text(encoding="utf-8")
 
 
+async def test_climate_sensor_is_never_an_occupancy_device(
+    files: HomeFiles, tmp_path: Path
+) -> None:
+    await files.load()
+    config = _config(tmp_path).replace(
+        "sensors: [Präsenzsensor]", "sensors: [Präsenzsensor, Klima]"
+    )
+    config = config.replace(
+        "  sensors:\n    Präsenzsensor:",
+        "  sensors:\n    Klima: {alias: klima, detects: climate}\n    Präsenzsensor:",
+    )
+    config = config.replace(
+        "  zigbee:\n", '  zigbee:\n    Klima: "0x0000000000000011"\n'
+    )
+    (tmp_path / "circadia.yml").write_text(config, encoding="utf-8")
+    home = await files.load()
+    assert files.climate_rooms == ("arbeitszimmer",)
+    assert all(device.name != "Klima" for device in home.spare)
+    assert len(_room(home, "arbeitszimmer").sensors) == 1
+
+
 async def test_starts_with_the_sample_home(files: HomeFiles) -> None:
     home = await files.load()
 

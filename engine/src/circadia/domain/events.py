@@ -6,6 +6,8 @@ from circadia.domain.controls import Signal
 
 
 class EventKind(StrEnum):
+    AIR = "air"
+    AIRING = "airing"
     SENSOR_REPORT = "sensor_report"
     ZIGBEE_BRIDGE_AVAILABILITY = "zigbee_bridge_availability"
     SENSOR_AVAILABILITY = "sensor_availability"
@@ -18,6 +20,24 @@ class EventKind(StrEnum):
     MODE = "mode"
     CONTEXT = "context"
     TICK = "tick"
+
+
+@dataclass(frozen=True, slots=True)
+class AirReportEvent:
+    sensor: str | None
+    _: KW_ONLY
+    temperature: float | None = None
+    humidity: float | None = None
+    temperature_age: float = 0
+    humidity_age: float = 0
+    battery: float | None = None
+    kind: Literal[EventKind.AIR] = field(default=EventKind.AIR, init=False)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AiringEvent:
+    active: bool
+    kind: Literal[EventKind.AIRING] = field(default=EventKind.AIRING, init=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +137,9 @@ class TickEvent:
 
 
 type Event = (
-    SensorReportEvent
+    AirReportEvent
+    | AiringEvent
+    | SensorReportEvent
     | ZigbeeBridgeAvailabilityEvent
     | SensorAvailabilityEvent
     | ManualLightChangeEvent

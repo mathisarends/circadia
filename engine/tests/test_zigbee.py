@@ -12,6 +12,7 @@ from z2mify.testing import FakeZ2M, binary, numeric
 from circadia.adapters.zigbee import ZigbeeLink, ZigbeeSensors
 from circadia.config import Config, load
 from circadia.domain import (
+    AirReportEvent,
     Event,
     SensorAvailabilityEvent,
     SensorReportEvent,
@@ -27,6 +28,33 @@ KITCHEN_PRESENCE = "0x0000000000000004"
 ONLINE = b'{"state":"online"}'
 SYNC = "z2mify/sync/circadia-zigbee"
 TICK = ("", TickEvent())
+
+
+async def test_temperature_never_reports_motion_or_lux() -> None:
+    config = load(Path("config/climate.yml"))
+    rooms = Rooms()
+    fake = FakeZ2M(cache_state=False)
+    fake.add_device(
+        "air",
+        ieee=STUDY_PRESENCE,
+        exposes=[
+            numeric("temperature", unit="°C"),
+            numeric("humidity", unit="%"),
+            numeric("battery", unit="%"),
+        ],
+    )
+    await fake.report("air", {"temperature": 28, "humidity": 75})
+    async with connected(fake, rooms, config=config):
+        await fake.report("air", {"temperature": -2, "humidity": 102, "battery": 80})
+        await fake.report("air", {"humidity": 65})
+    observed = [
+        event for _, event in rooms.deliveries if isinstance(event, AirReportEvent)
+    ]
+    assert observed == [
+        AirReportEvent(STUDY_PRESENCE, temperature=-2, battery=80),
+        AirReportEvent(STUDY_PRESENCE, humidity=65),
+    ]
+    assert not rooms.reports()
 
 
 class Rooms:

@@ -130,6 +130,14 @@ class Heating(Model):
         description="A turn lasts until the next schedule or presence change.",
     )
     lower_early: Duration = 0
+    window_detection: bool = Field(
+        default=False,
+        strict=True,
+        description="Infer airing from radiator temperature changes.",
+    )
+    use_room_temperature: bool = Field(
+        default=False, strict=True, description="Supply fresh room readings to a TRVZB."
+    )
 
 
 class Behavior(Model):

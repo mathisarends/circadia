@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,7 +35,16 @@ class _LampRule(TypedDict):
     scene: str | None
 
 
+class ClimateReport(TypedDict):
+    temperature: float | None
+    humidity: float | None
+    indoor_g_m3: float | None
+    outdoor_g_m3: float | None
+    advice: str
+
+
 class _StateFields(TypedDict):
+    climate: NotRequired[ClimateReport]
     observed_at: str
     occupied: bool | None
     light_on: bool | None
@@ -172,7 +181,7 @@ def state_payload(
     source = winner.source if winner else None
     if state.context.mode and not winner:
         source = "intent"
-    return {
+    payload: StatePayload = {
         "reason": reason(policy, state, elapsed),
         "lamp_rules": _lamp_rules(policy, state, elapsed),
         "mode": state.context.mode,
@@ -220,6 +229,17 @@ def state_payload(
         "off_at": combined_off_at,
         "override_until": paused_until,
     }
+    if policy.climate:
+        climate = state.climate.refresh(policy.climate, elapsed, None)
+        inside = climate.inside
+        payload["climate"] = {
+            "temperature": inside.temperature.value if inside.temperature else None,
+            "humidity": inside.humidity.value if inside.humidity else None,
+            "indoor_g_m3": inside.absolute,
+            "outdoor_g_m3": climate.outside.absolute,
+            "advice": climate.advice(policy.climate).value,
+        }
+    return payload
 
 
 def _addressed_room(topic: str) -> str | None:

@@ -9,6 +9,8 @@ from circadia.domain.availability import (
 from circadia.domain.commands import ApplyScene, TurnOff, Undim
 from circadia.domain.controls import Inputs
 from circadia.domain.events import (
+    AiringEvent,
+    AirReportEvent,
     ContextEvent,
     Event,
     LightAvailabilityEvent,
@@ -28,6 +30,7 @@ from circadia.domain.manual import adjust_light, manual_change, request_scene, r
 from circadia.domain.policy import HANDS_OFF, Policy
 from circadia.domain.scenes import SceneContext, active_scene, observe_zones
 from circadia.domain.sensors import needs_light, sensor_report
+from circadia.domain.signals import EntrySignal, observe_air, stop_signal
 from circadia.domain.state import Decision, State
 from circadia.domain.timers import tick
 
@@ -42,6 +45,24 @@ _CANCEL_WARNING_EVENTS = (
 
 
 def decide(
+    policy: Policy, state: State, event: Event, now: float, local: time | datetime
+) -> Decision:
+    plan = policy.climate
+    if plan:
+        state = observe_air(plan, state, event, now)
+        if isinstance(event, SensorAvailabilityEvent) and event.sensor == plan.sensor:
+            return state, None
+    if isinstance(event, (AirReportEvent, AiringEvent)):
+        return state, None
+    result = _lighting(policy, state, event, now, local)
+    if plan is None:
+        pulse = state.climate.pulse
+        return stop_signal(result, pulse) if pulse else result
+    signal = EntrySignal(policy, plan, now, local)
+    return signal.apply(state, event, result)
+
+
+def _lighting(
     policy: Policy, state: State, event: Event, now: float, local: time | datetime
 ) -> Decision:
     state = _follow_mode(policy, _expire_holds(state, now), event, now)

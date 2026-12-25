@@ -66,7 +66,7 @@ def _room_health(
     if key not in config.heating or room.lamps or room.sensors:
         if not room.lamps:
             issues.append("no_lamps")
-        if all(sensor.detects == "daylight" for sensor in room.sensors.values()):
+        if not any(sensor.activity for sensor in room.sensors.values()):
             issues.append("no_detector")
     waits_for_dark = (
         key in config.rooms and config.rooms[key].settings.turn_on_when == "dark"

@@ -170,7 +170,7 @@ class HomeWriter:
             sensor = home.rooms[name].sensors[alias]
             entry = sensor.model_dump(mode="json", exclude_unset=True, exclude={"spot"})
             self.changes["rooms", name, "sensors", alias] = None
-        elif found is not None and found.detects is not None:
+        elif found is not None and found.detects not in (None, "climate"):
             entry = {"detects": found.detects}
         else:
             raise HomeRejectedError("This sensor is not known to Zigbee2MQTT")
