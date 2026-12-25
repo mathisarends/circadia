@@ -51,6 +51,7 @@ const deviceFrom = (device: LampSchema | SensorSchema): Device =>
   isLampSchema(device) ? device : sensorFrom(device);
 
 export const savedHomeFrom = (home: HomeSchema): SavedHome => ({
+  heating: home.heating,
   phases: home.phases.map(({ sun, ...phase }) => ({ ...phase, ...(sun && { sun }) })),
   rooms: home.rooms.map((room) => ({
     ...room,

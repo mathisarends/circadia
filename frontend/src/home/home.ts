@@ -1,4 +1,5 @@
 import { highestBy, isSame, pick, removeFrom } from "../core/collections";
+import { wrapMinutes } from "../core/clock";
 import { hallOf } from "./doors";
 import { floorOf } from "./room-geometry";
 import {
@@ -7,6 +8,7 @@ import {
   type Device,
   type Door,
   type FloorPlan,
+  type HeatingStep,
   type Phase,
   type Room,
   type Sensor,
@@ -39,6 +41,7 @@ const SENSOR_STATE_KEYS = ["roomId", ...SENSOR_PLACE_KEYS] as const;
 export type SavedRoom = Pick<Room, (typeof SAVED_ROOM_KEYS)[number]>;
 
 export interface SavedHome {
+  heating?: Record<string, HeatingStep[]>;
   phases: Phase[];
   rooms: SavedRoom[];
   occupiedRoomId: string | null;
@@ -71,6 +74,7 @@ function rememberEach<T extends object>(things: readonly T[], stateOf: (thing: T
 }
 
 export class Home implements FloorPlan {
+  heating: Map<string, HeatingStep[]>;
   rooms: Room[];
   doors: Door[];
   spare: Device[];
@@ -80,7 +84,8 @@ export class Home implements FloorPlan {
   occupiedRoom: Room;
 
   constructor(saved: SavedHome) {
-    const { phases, rooms, occupiedRoomId, doors, spare, waitingRooms } = structuredClone(saved);
+    const { phases, rooms, occupiedRoomId, doors, spare, waitingRooms, heating } = structuredClone(saved);
+    this.heating = new Map(Object.entries(heating ?? {}));
     this.rooms = rooms.map(createRoom);
     this.doors = doors;
     this.spare = spare;
@@ -117,7 +122,14 @@ export class Home implements FloorPlan {
     return this.phases.findIndex(({ id }) => id === phaseId);
   }
 
-  adopt({ phases, rooms, doors, spare, waitingRooms }: SavedHome) {
+  temperatureAt(room: Room, minute: number, away: boolean) {
+    const time = wrapMinutes(minute);
+    const step = this.heating.get(room.id)?.findLast((entry) => entry.minute <= time);
+    return step ? (away ? step.away : step.home) : null;
+  }
+
+  adopt({ phases, rooms, doors, spare, waitingRooms, heating }: SavedHome) {
+    this.heating = new Map(Object.entries(heating ?? {}));
     const devices = byId([...this.rooms.flatMap(devicesOf), ...this.spare]);
     const roomsBefore = byId(this.rooms);
     const doorsBefore = byId(this.doors);
@@ -216,6 +228,7 @@ export class Home implements FloorPlan {
 
   toSaved(): SavedHome {
     return {
+      ...(this.heating.size && { heating: Object.fromEntries(this.heating) }),
       phases: this.appliedPhases,
       rooms: this.rooms.map((room) => pick(room, SAVED_ROOM_KEYS)),
       occupiedRoomId: this.occupiedRoom.id,

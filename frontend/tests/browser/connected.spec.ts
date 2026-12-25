@@ -14,6 +14,25 @@ const NEW_SENSOR = "0x0000000000000004";
 
 const readConfig = () => readFile(CONFIG, "utf8");
 
+test("the heating preview follows the clock and leaves the saved home alone", async ({ home }) => {
+  const saved = await readConfig();
+  const presence = home.page.getByRole("switch", { name: /Heizvorschau/ });
+  const office = home.label("Arbeitszimmer").locator(".temperature");
+  await home.showTime(600);
+  await expect(office).toHaveText("21 °C");
+  await expect(home.label("Flur").locator(".temperature")).toHaveCount(0);
+  await home.showTime(1200);
+  await expect(office).toHaveText("22 °C");
+  await home.press(presence);
+  await expect(presence).toHaveAttribute("aria-checked", "false");
+  await expect(office).toHaveText("17 °C");
+  await home.showTime(1380);
+  await expect(home.label("Schlafzimmer").locator(".temperature")).toHaveText("16 °C");
+  await home.press(presence);
+  await expect(office).toHaveText("18 °C");
+  expect(await readConfig()).toBe(saved);
+});
+
 test("a lamp that is switched off elsewhere goes out in the picture", async ({ home }) => {
   await expect.poll(() => home.lampLight(READING_LAMP)).toMatchObject({ isOn: true });
 

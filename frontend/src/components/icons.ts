@@ -11,6 +11,9 @@ export const LAMP_ICONS: Record<LampKind, ReturnType<typeof icon>> = {
 };
 
 export const ICONS = {
+  heating: icon(
+    svg`<path d="M9 13.5V5a3 3 0 0 1 6 0v8.5a5 5 0 1 1-6 0ZM12 9v8"/><circle cx="12" cy="17" r="1" />`,
+  ),
   sensor: icon(svg`<circle cx="12" cy="12" r="2.5" /><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10" />`),
   room: icon(svg`<path d="M4 4h16v16H4ZM12 8.5v7M8.5 12h7" />`),
   door: icon(svg`<path d="M3 21h18M6 21V3h12v18M14.5 12v1" />`),
