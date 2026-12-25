@@ -106,7 +106,7 @@ class Adaptive(AdaptiveRange):
 
 
 class WakeUp(Model):
-    """Begin the first visit of a phase with the light of the night and brighten it slowly."""
+    """Start the first visit of a phase with the light of the night and brighten it."""
 
     after: Name = Field(description="The phase that begins the day.")
     over: Wait = Field(
@@ -120,8 +120,8 @@ class Behavior(Model):
     schedule: dict[ScheduleKey, Name] = Field(
         default_factory=dict,
         description=(
-            "A scene for each phase or local time. off keeps the lamps off, manual leaves "
-            "them alone and skip drops an inherited entry."
+            "A scene for each phase or local time. off keeps the lamps off, manual "
+            "leaves them alone and skip drops an inherited entry."
         ),
     )
     turn_on_when: Literal["dark", "always"] = Field(
@@ -129,7 +129,10 @@ class Behavior(Model):
     )
     turn_off_after: Wait = Field(
         default=120,
-        description="Lights-out after the last motion, or after all presence sensors report clear.",
+        description=(
+            "Lights-out after the last motion, or after all presence sensors report "
+            "clear."
+        ),
     )
     transitions: Fades = Fades()
     manual_override: Release = Field(

@@ -98,7 +98,9 @@ class SunTimesSchema(Schema):
 
 class HomeSchema(Schema):
     sun: SunTimesSchema | None = Field(
-        description="Minutes after midnight today, or null when the home has no location"
+        description=(
+            "Minutes after midnight today, or null when the home has no location"
+        )
     )
     phases: list[PhaseSchema]
     rooms: list[RoomSchema]

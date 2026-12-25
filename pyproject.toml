@@ -43,7 +43,7 @@ error-on-warning = true
 [tool.pylint.main]
 py-version = "3.13"
 [tool.pylint.format]
-max-line-length = 100
+max-line-length = 88
 max-module-lines = 1100
 [tool.pylint.messages_control]
 disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods", "wrong-import-order"]

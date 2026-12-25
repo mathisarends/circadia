@@ -92,7 +92,8 @@ async def _measure(
                     )
                 if source is not None and sensor != source:
                     raise ValueError(
-                        "Several sensors report daylight. Choose one with daylight_from."
+                        "Several sensors report daylight. Choose one with "
+                        "daylight_from."
                     )
                 at, reading = _sample(state, policy.ambient.max_age_seconds)
                 if previous is not None and at - previous <= _REPUBLISH_JITTER:
@@ -104,8 +105,8 @@ async def _measure(
                     return values
     except TimeoutError as exc:
         raise ValueError(
-            f"Collected {len(values)}/{count} daylight readings. Check the running service, "
-            "sensor and MQTT access or increase --timeout."
+            f"Collected {len(values)}/{count} daylight readings. Check the running "
+            "service, sensor and MQTT access or increase --timeout."
         ) from exc
     raise ValueError("Room stream ended during calibration")
 

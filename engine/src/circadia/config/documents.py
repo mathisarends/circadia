@@ -195,7 +195,8 @@ def _set(text: str, place: Place, value: object, key_order: Sequence[str] = ()) 
         if len(place) > 1:
             return _set(text, place[:-1], {key: value}, key_order)
         separator = newline if text and not text.endswith(newline) else ""
-        return f"{text}{separator}{_entry(key, value, _block_levels(key), 0, newline)}{newline}"
+        entry = _entry(key, value, _block_levels(key), 0, newline)
+        return f"{text}{separator}{entry}{newline}"
     key_column = parent.value[0][0].start_mark.column
     entry = f"{_scalar(key)}: {_inline(value)}"
     if not parent.flow_style:

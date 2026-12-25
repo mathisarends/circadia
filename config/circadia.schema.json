@@ -936,7 +936,7 @@
     },
     "WakeUp": {
       "additionalProperties": false,
-      "description": "Begin the first visit of a phase with the light of the night and brighten it slowly.",
+      "description": "Start the first visit of a phase with the light of the night and brighten it.",
       "properties": {
         "after": {
           "$ref": "#/$defs/Name",

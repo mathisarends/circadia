@@ -8,7 +8,8 @@ class AmbiguousSensorError(ValueError):
     def __init__(self, name: str, candidates: list[str]) -> None:
         self.candidates = sorted(candidates)
         super().__init__(
-            f"Ambiguous sensor {name}. Choose an IEEE address: {', '.join(self.candidates)}"
+            f"Ambiguous sensor {name}. Choose an IEEE address: "
+            f"{', '.join(self.candidates)}"
         )
 
 

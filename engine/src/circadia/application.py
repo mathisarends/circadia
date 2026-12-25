@@ -42,7 +42,7 @@ class Clock(Protocol):
 
 class Lights(Protocol):
     async def apply(self, room: str, command: LightCommand) -> bool | None:
-        """Apply the command and return observed power if known, or raise LightUnavailable."""
+        """Return the observed power if known, or raise LightUnavailable."""
 
 
 class Publisher(Protocol):

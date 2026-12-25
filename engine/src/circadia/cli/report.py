@@ -37,7 +37,8 @@ def print_calibration(result: Calibration, as_json: bool) -> None:
     below = result["below_lux"]
     bright = below + result["hysteresis_lux"]
     print(
-        f"{result['room']}  /  {result['samples']} sample(s), median {result['median_lux']:g} lx"
+        f"{result['room']}  /  {result['samples']} sample(s), median "
+        f"{result['median_lux']:g} lx"
     )
     print(f"Previous threshold      {result['previous_below_lux']:g} lx")
     print(f"Light on entry below    {below} lx")
@@ -74,7 +75,9 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         "mode": "The active mode chooses the scene.",
         "manual": "Keep the manual choice.",
         "manual_lights": "Keep the adjusted lamps. Other lamps follow the room plan.",
-        "manual_off": "Keep the lights off until vacancy, override expiry or explicit resume.",
+        "manual_off": (
+            "Keep the lights off until vacancy, override expiry or explicit resume."
+        ),
         "paused": "Automatic scene changes are paused.",
         "hands_off": "The schedule leaves the lamps to you.",
         "bridge_offline": "The Zigbee bridge is unavailable. Leave the lamps alone.",
@@ -142,5 +145,6 @@ def _describe_lamps(report: Mapping[str, object]) -> None:
             expiry = f" ({hold['until']})" if hold.get("until") else ""
             changes = ", ".join(hold["properties"]) or "adjusted"
             print(
-                f"Manual lamp             {lamp} ({changes}) until {hold['release']}{expiry}"
+                f"Manual lamp             {lamp} ({changes}) until "
+                f"{hold['release']}{expiry}"
             )

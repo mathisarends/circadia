@@ -221,7 +221,8 @@ class _Resolver:
                 names = ", ".join(dedicated)
                 self._mistakes.add(
                     (*place, "sensors"),
-                    f"Several sensors detect daylight. Name one of them in daylight_from: {names}.",
+                    "Several sensors detect daylight. Name one of them in "
+                    f"daylight_from: {names}.",
                 )
 
     def _claim(self, owners: dict[object, str], device: object, place: Place) -> None:
@@ -353,7 +354,8 @@ class _Resolver:
         if name in _RESERVED:
             self._mistakes.add(
                 place,
-                f"{name} is reserved. In a schedule it {_RESERVED[name]}. Choose another name.",
+                f"{name} is reserved. In a schedule it {_RESERVED[name]}. Choose "
+                "another name.",
             )
 
     def _check_light(self, place: Place, light: Light, *, fixed: bool = False) -> None:
@@ -476,14 +478,14 @@ class _Resolver:
             if clear and ("defaults", "schedule", phase) not in written:
                 self._mistakes.add(
                     (*place, "schedule", phase),
-                    f"There is no scene for the phase {phase}. Add it to defaults.schedule or to "
-                    "this room. skip makes the room ignore it.",
+                    f"There is no scene for the phase {phase}. Add it to "
+                    "defaults.schedule or to this room. skip makes the room ignore it.",
                 )
         if clear and not any(isinstance(start, time) for start in starts):
             self._mistakes.add(
                 (*place, "schedule"),
-                "The schedule needs an entry with a fixed time. Not every day has a sunrise or "
-                "sunset everywhere."
+                "The schedule needs an entry with a fixed time. Not every day has a "
+                "sunrise or sunset everywhere."
                 if starts
                 else "The schedule is empty. Add entries such as 22:00: reading.",
             )
@@ -542,7 +544,8 @@ class _Resolver:
             if isinstance(scenes.get(rule.scene), HueScene):
                 self._mistakes.add(
                     (*where, "scene"),
-                    "A rule cannot use a Hue scene. Name the lamps in a scene of this room.",
+                    "A rule cannot use a Hue scene. Name the lamps in a scene of this "
+                    "room.",
                 )
                 continue
             self._check_scene((*where, "scene"), rule.scene, scenes, set())
@@ -583,14 +586,15 @@ class _Resolver:
         if source is None or source.detects != "daylight":
             self._mistakes.add(
                 where,
-                f"Adaptive light needs a sensor in {place[-1]} that cannot see the lamps, with "
-                "detects: daylight.",
+                f"Adaptive light needs a sensor in {place[-1]} that cannot see the "
+                "lamps, with detects: daylight.",
             )
         target = room.bright_above_lux
         if target is None or target <= room.adaptive_step_lux:
             self._mistakes.add(
                 where,
-                f"Adaptive light needs bright_above_lux in {place[-1]}, above adaptive_step_lux.",
+                f"Adaptive light needs bright_above_lux in {place[-1]}, above "
+                "adaptive_step_lux.",
             )
             return None
         for phase in plan.phases.keys() - self._home.phases.keys():
@@ -629,15 +633,16 @@ class _Resolver:
         if room.adaptive is not None:
             self._mistakes.add(
                 self._origin(place, "wake_up"),
-                "Adaptive light already sets the brightness. Use either wake_up or adaptive.",
+                "Adaptive light already sets the brightness. Use either wake_up or "
+                "adaptive.",
             )
         levels = {name: _shared_white_light(recipe) for name, recipe in scenes.items()}
         scene = room.schedule.get(plan.after)
         if scene in levels and levels[scene] is None:
             self._hints.add(
                 self._origin(place, "wake_up"),
-                f"{scene} keeps its light. Only scenes with one white light for all lamps "
-                "brighten slowly.",
+                f"{scene} keeps its light. Only scenes with one white light for all "
+                "lamps brighten slowly.",
             )
         return WakeUp(
             plan.after,
@@ -663,8 +668,8 @@ class _Resolver:
         if not lamps_at_spot:
             self._mistakes.add(
                 (*where, "scene"),
-                f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or name the "
-                "lamps in a scene of this room.",
+                f"No lamp stands at {rule.at}. Add spot: {rule.at} to one of them, or "
+                "name the lamps in a scene of this room.",
             )
         return lamps_at_spot
 

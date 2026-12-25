@@ -204,7 +204,8 @@ class _Comparison:
         for room in sorted(free.values(), key=lambda item: (item.name, item.id)):
             if room.name in twins:
                 self._notes.append(
-                    f'Several Hue rooms are called "{room.name}". Rename them in the Hue app.'
+                    f'Several Hue rooms are called "{room.name}". Rename them in the '
+                    "Hue app."
                 )
                 continue
             name = _unique(_slug(room.name, "room"), self._targets)
@@ -261,13 +262,14 @@ class _Comparison:
                 continue
             if scene.name in twins:
                 self._notes.append(
-                    f'{name}: Several Hue scenes are called "{scene.name}", so they stay out.'
+                    f'{name}: Several Hue scenes are called "{scene.name}", so they '
+                    "stay out."
                 )
                 continue
             if not scene.lights or not usable.issuperset(scene.lights):
                 self._notes.append(
-                    f'{name}: The Hue scene "{scene.name}" also controls other devices, so it '
-                    "stays out."
+                    f'{name}: The Hue scene "{scene.name}" also controls other '
+                    "devices, so it stays out."
                 )
                 continue
             alias = _unique(
@@ -332,7 +334,8 @@ class _Comparison:
         if len(measuring) > 1 and not sources:
             self._propose(name, "", {("rooms", name, "daylight_from"): measuring[0]})
             self._notes.append(
-                f"{name}: Several sensors measure light. daylight_from picks {measuring[0]}."
+                f"{name}: Several sensors measure light. daylight_from picks "
+                f"{measuring[0]}."
             )
 
     def _rename_hue_room(self, name: str, found: FoundRoom) -> None:

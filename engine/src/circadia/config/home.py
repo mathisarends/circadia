@@ -32,7 +32,9 @@ class Phase(Model):
     )
     fade: Duration | None = Field(
         default=None,
-        description="How long the light takes to change. Overrides phase_change of the rooms.",
+        description=(
+            "How long the light takes to change. Overrides phase_change of the rooms."
+        ),
     )
 
 
@@ -77,7 +79,7 @@ class Sensor(SensorSettings):
 
 
 class Equipment(Model):
-    """What is in a room. These facts belong to one room, so defaults cannot set them."""
+    """What is in a room. Defaults cannot set it because it belongs to one room."""
 
     name: str | None = Field(
         default=None, min_length=1, description="The name people read."
@@ -115,7 +117,9 @@ class Equipment(Model):
     sensors: dict[Name, Sensor] = Field(default_factory=dict)
     hue_scenes: dict[Name, HueId] = Field(
         default_factory=dict,
-        description="Scenes of the Hue room by their name in Hue, for schedules and modes.",
+        description=(
+            "Scenes of the Hue room by their name in Hue, for schedules and modes."
+        ),
     )
 
 
@@ -130,7 +134,9 @@ class HomeRoom(Behavior, Equipment):
     )
     light: dict[Name, PhaseLight] = Field(
         default_factory=dict,
-        description="The light of each phase. Takes the place of its entry in the schedule.",
+        description=(
+            "The light of each phase. Takes the place of its entry in the schedule."
+        ),
     )
     rules: tuple[Rule, ...] = Field(
         default=(), description="For each lamp the topmost matching rule wins."
@@ -138,8 +144,8 @@ class HomeRoom(Behavior, Equipment):
     scenes: dict[Name, dict[Name, Light]] = Field(
         default_factory=dict,
         description=(
-            "Lights for the lamps of this room. Lamps that a scene leaves out are off. In a "
-            "rule they stay as they are."
+            "Lights for the lamps of this room. Lamps that a scene leaves out are off. "
+            "In a rule they stay as they are."
         ),
     )
 
@@ -190,7 +196,9 @@ class Home(Model):
     )
     phases: dict[Name, Annotated[Phase, Shorthand("at")]] = Field(
         default_factory=dict,
-        description="When each part of the day begins, as evening: sunset or with a fade.",
+        description=(
+            "When each part of the day begins, as evening: sunset or with a fade."
+        ),
     )
     scenes: dict[Name, Light] = Field(
         default_factory=dict, description="One light for every lamp of a room."
