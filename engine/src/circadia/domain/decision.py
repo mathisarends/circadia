@@ -46,7 +46,11 @@ def decide(
 ) -> Decision:
     if state.context.holds:
         state = _expire_holds(state, now)
-    if policy.rules.sources or state.context.inputs.leases or isinstance(event, ModeEvent):
+    if (
+        policy.rules.sources
+        or state.context.inputs.leases
+        or isinstance(event, ModeEvent)
+    ):
         previous_mode = state.context.mode
         state = _select_mode(policy, state, event, now)
         if previous_mode != state.context.mode and policy.rules.adaptive:
@@ -79,7 +83,10 @@ def decide(
 def reason(policy: Policy, state: State, now: float) -> str:
     if not state.zigbee_bridge_online:
         return "bridge_offline"
-    if state.turn_off_retry_at is not None or state.automatic_scene_retry_at is not None:
+    if (
+        state.turn_off_retry_at is not None
+        or state.automatic_scene_retry_at is not None
+    ):
         return "light_retry"
     if state.context.warning:
         return "warning"
@@ -142,7 +149,9 @@ def _room_decision(
             return replace(choice, light_on=state.light_on), TurnOff()
         case PauseAutomaticScenesEvent():
             if not state.manual_override:
-                return replace(state, scene_override=now + policy.scene_pause_seconds), None
+                return replace(
+                    state, scene_override=now + policy.scene_pause_seconds
+                ), None
         case ResumeAutomaticScenesEvent():
             return resume(state), None
         case SceneRequestedEvent(scene=requested):
@@ -150,7 +159,9 @@ def _room_decision(
                 return request_scene(policy, state, requested, now, scheduled_scene)
         case SensorReportEvent():
             return sensor_report(policy, state, event, now, scheduled_scene)
-        case TickEvent() if state.zigbee_bridge_online and state.online_sensors & policy.sensors:
+        case TickEvent() if (
+            state.zigbee_bridge_online and state.online_sensors & policy.sensors
+        ):
             return tick(policy, state, now, scheduled_scene)
     return state, None
 

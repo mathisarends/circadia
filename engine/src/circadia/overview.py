@@ -3,7 +3,14 @@ from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
 
-from circadia.config import AdaptiveRange, Config, Context, Light, duration, light_scenes
+from circadia.config import (
+    AdaptiveRange,
+    Config,
+    Context,
+    Light,
+    duration,
+    light_scenes,
+)
 
 
 class _ContextReport(TypedDict):
@@ -61,9 +68,15 @@ class _Overview(TypedDict):
 def overview(config: Config, name: str, day: date) -> _Overview:
     room = config.rooms[name]
     settings, policy = room.settings, room.policy
-    schedule = {start.isoformat("minutes"): scene for start, scene in policy.schedule_on(day)}
+    schedule = {
+        start.isoformat("minutes"): scene for start, scene in policy.schedule_on(day)
+    }
     lamps = config.lamp_names(name)
-    used = {*schedule.values(), *settings.modes.values(), *(rule.scene for rule in settings.rules)}
+    used = {
+        *schedule.values(),
+        *settings.modes.values(),
+        *(rule.scene for rule in settings.rules),
+    }
     report: _Overview = {
         "room": name,
         "name": room.label,
@@ -84,7 +97,9 @@ def overview(config: Config, name: str, day: date) -> _Overview:
         else duration(settings.manual_override),
         "pause_for": duration(settings.pause_for),
         "modes": dict(settings.modes),
-        "contexts": {key: _context(context) for key, context in settings.contexts.items()},
+        "contexts": {
+            key: _context(context) for key, context in settings.contexts.items()
+        },
         "rules": [
             {
                 "at": rule.at,
@@ -96,13 +111,16 @@ def overview(config: Config, name: str, day: date) -> _Overview:
             for rule, zone in zip(settings.rules, policy.rules.zones, strict=True)
         ],
         "lamps": {
-            key: _entry_with_name(config, lamp, "hue") for key, lamp in settings.lamps.items()
+            key: _entry_with_name(config, lamp, "hue")
+            for key, lamp in settings.lamps.items()
         },
         "sensors": {
             key: _entry_with_name(config, sensor, "zigbee")
             for key, sensor in settings.sensors.items()
         },
-        "scenes": {scene: _scene(config, name, scene) for scene in room.scenes if scene in used},
+        "scenes": {
+            scene: _scene(config, name, scene) for scene in room.scenes if scene in used
+        },
     }
     if settings.profile:
         report["profile"] = settings.profile
@@ -111,7 +129,10 @@ def overview(config: Config, name: str, day: date) -> _Overview:
         report["adaptive"] = {
             **_range(settings.adaptive),
             "interval": duration(settings.adaptive.interval),
-            "phases": {phase: _range(limits) for phase, limits in settings.adaptive.phases.items()},
+            "phases": {
+                phase: _range(limits)
+                for phase, limits in settings.adaptive.phases.items()
+            },
         }
     if settings.wake_up is not None:
         report["wake_up"] = {

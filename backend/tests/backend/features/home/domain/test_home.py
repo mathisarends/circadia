@@ -28,5 +28,7 @@ def test_a_change_takes_a_room_off_the_plan() -> None:
 def test_a_lamp_stays_in_the_room_it_has_in_hue() -> None:
     foreign = replace(HALLWAY.lamps[0], room_id="bad")
 
-    with pytest.raises(HomeRejectedError, match="Hue keeps Hinten in another room than Flur"):
+    with pytest.raises(
+        HomeRejectedError, match="Hue keeps Hinten in another room than Flur"
+    ):
         replace(SAMPLE_HOME, rooms=(replace(HALLWAY, lamps=(foreign,)),))

@@ -1,7 +1,16 @@
 from .devices import Device, Lamp, LampId, LampKind, Sensor, SensorId
 from .errors import DeviceNotFoundError, HomeRejectedError, PreviewNotHeldError
 from .home import Home, HomeChange
-from .light import MINUTES_PER_DAY, Light, Phase, PhaseId, RoomLight, SunEvent, SunTimes, light_at
+from .light import (
+    MINUTES_PER_DAY,
+    Light,
+    Phase,
+    PhaseId,
+    RoomLight,
+    SunEvent,
+    SunTimes,
+    light_at,
+)
 from .live import HomeEvent, HomeSnapshot, LampState, SensorState
 from .rooms import Door, Point, Room, RoomId, RoomType, ViewAngle, WaitingRoom
 

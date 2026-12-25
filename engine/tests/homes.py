@@ -14,7 +14,11 @@ def edited(name: str, entries: Entries | None = None) -> str:
     )
     for path, value in (entries or {}).items():
         place = tuple(path.split("/"))
-        document = document.without(place) if value is None else document.with_value(place, value)
+        document = (
+            document.without(place)
+            if value is None
+            else document.with_value(place, value)
+        )
     return document.text
 
 

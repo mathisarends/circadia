@@ -86,7 +86,9 @@ def test_motion_on_while_presence_unknown_cannot_time_out() -> None:
 
 
 def test_any_presence_holds_and_new_motion_extends_timeout() -> None:
-    state = replace(READY, light_on=True, applied_scene="day", schedule_scene_at_last_write="day")
+    state = replace(
+        READY, light_on=True, applied_scene="day", schedule_scene_at_last_write="day"
+    )
     reports = [
         SensorReportEvent("a", True),
         SensorReportEvent("b", True),
@@ -105,9 +107,15 @@ def test_any_presence_holds_and_new_motion_extends_timeout() -> None:
 
 
 @pytest.mark.parametrize("failed", [None, "pir", "a", "b"])
-def test_failure_invalidates_deadline_and_requires_fresh_evidence(failed: str | None) -> None:
+def test_failure_invalidates_deadline_and_requires_fresh_evidence(
+    failed: str | None,
+) -> None:
     state = replace(
-        READY, light_on=True, occupied=True, vacancy_deadline=20, readings={"a": False, "b": False}
+        READY,
+        light_on=True,
+        occupied=True,
+        vacancy_deadline=20,
+        readings={"a": False, "b": False},
     )
     outage = (
         ZigbeeBridgeAvailabilityEvent(online=False)
@@ -136,8 +144,12 @@ def test_daylight_and_scene_wrap_across_midnight() -> None:
     assert step(state, TickEvent(), hour=7)[1] == ApplyScene("day")
 
 
-def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy() -> None:
-    state = replace(READY, occupied=True, light_on=True, schedule_scene_at_last_write="day")
+def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy() -> (
+    None
+):
+    state = replace(
+        READY, occupied=True, light_on=True, schedule_scene_at_last_write="day"
+    )
     state, _ = step(state, ManualLightChangeEvent(on=False), 10)
     assert state.manual_override
     state, cmd = step(state, SensorReportEvent("a", True), 12)
@@ -148,14 +160,18 @@ def test_manual_override_survives_time_and_scene_changes_until_confirmed_vacancy
     state, _ = step(state, SensorReportEvent("b", False), 1002)
     state, cmd = step(state, TickEvent(), 1032, hour=20)
     assert not state.manual_override and cmd is None
-    assert step(state, SensorReportEvent("a", True), 1033, hour=20)[1] == ApplyScene("night")
+    assert step(state, SensorReportEvent("a", True), 1033, hour=20)[1] == ApplyScene(
+        "night"
+    )
 
 
 def test_motion_only_room_keeps_manual_light_until_explicit_resume() -> None:
     policy = replace(POLICY, presence=frozenset())
     state, _ = decide(policy, READY, ManualLightChangeEvent(on=True), 0, time(12))
     for now in (1, 21, 41):
-        state, cmd = decide(policy, state, SensorReportEvent("pir", True), now, time(12))
+        state, cmd = decide(
+            policy, state, SensorReportEvent("pir", True), now, time(12)
+        )
         assert state.manual_override and cmd is None
     state, _ = decide(policy, state, ResumeAutomaticScenesEvent(), 42, time(12))
     assert decide(policy, state, TickEvent(), 43, time(20))[1] == ApplyScene("night")
@@ -170,9 +186,9 @@ def test_motion_only_manual_choice_ends_with_the_visit(on: bool) -> None:
     state, cmd = decide(policy, state, TickEvent(), 31, time(12))
     assert not state.manual_override and cmd == (TurnOff() if on else None)
     state = replace(state, light_on=False)
-    assert decide(policy, state, SensorReportEvent("pir", True), 3601, time(20))[1] == ApplyScene(
-        "night"
-    )
+    assert decide(policy, state, SensorReportEvent("pir", True), 3601, time(20))[
+        1
+    ] == ApplyScene("night")
 
 
 def test_motion_only_room_counts_down_after_an_outage_without_new_reports() -> None:
@@ -183,7 +199,9 @@ def test_motion_only_room_counts_down_after_an_outage_without_new_reports() -> N
     assert cmd is None and state.vacancy_deadline is None
     state, _ = decide(policy, state, ZigbeeBridgeAvailabilityEvent(True), 101, time(12))
     for sensor in POLICY.sensors:
-        state, _ = decide(policy, state, SensorAvailabilityEvent(sensor, True), 101, time(12))
+        state, _ = decide(
+            policy, state, SensorAvailabilityEvent(sensor, True), 101, time(12)
+        )
     state, cmd = decide(policy, state, TickEvent(), 101, time(12))
     assert state.vacancy_deadline == 131 and cmd is None
     assert decide(policy, state, TickEvent(), 131, time(12))[1] == TurnOff()
@@ -211,10 +229,14 @@ def test_vacant_reports_on_startup_do_not_write_unknown_lamps() -> None:
 
 
 @pytest.mark.parametrize(
-    "event", [ManualLightChangeEvent(on=True), SceneRequestedEvent("night")], ids=["app", "request"]
+    "event",
+    [ManualLightChangeEvent(on=True), SceneRequestedEvent("night")],
+    ids=["app", "request"],
 )
 def test_light_chosen_for_a_vacant_room_outlasts_the_pause(event: Event) -> None:
-    state = replace(READY, occupied=False, light_on=False, readings={"a": False, "b": False})
+    state = replace(
+        READY, occupied=False, light_on=False, readings={"a": False, "b": False}
+    )
     state, _ = step(state, event, 0)
     state = replace(state, light_on=True)
     state, _ = step(state, TickEvent(), 0)
@@ -252,7 +274,9 @@ def test_requested_scene_is_retried_instead_of_the_schedule() -> None:
     assert step(failed, TickEvent(), 60)[1] is None
 
 
-@pytest.mark.parametrize("event", [ManualLightChangeEvent(on=False), ResumeAutomaticScenesEvent()])
+@pytest.mark.parametrize(
+    "event", [ManualLightChangeEvent(on=False), ResumeAutomaticScenesEvent()]
+)
 def test_newer_choice_replaces_a_failed_scene_request(event: Event) -> None:
     state, _ = step(READY, SceneRequestedEvent("night"), 0)
     state, _ = step(replace(state, automatic_scene_retry_at=5), event, 1)
@@ -270,7 +294,11 @@ def test_explicit_scene_and_override_intents() -> None:
 
 def test_daylight_changes_do_not_switch_off_occupied_room() -> None:
     state = replace(
-        READY, occupied=True, light_on=True, applied_scene="day", schedule_scene_at_last_write="day"
+        READY,
+        occupied=True,
+        light_on=True,
+        applied_scene="day",
+        schedule_scene_at_last_write="day",
     )
     state, _ = step(state, SensorReportEvent("a", None, 500))
     assert step(state, TickEvent())[1] is None
@@ -317,12 +345,18 @@ def test_a_renamed_zone_rule_keeps_its_dwell_but_new_sensors_restart_it() -> Non
     sofa = ZoneRule("sofa", frozenset({"a"}), ("lamp",), "read", 10, frozenset())
     original = replace(POLICY, rules=RoomRules(zones=(sofa,)))
     renamed = replace(POLICY, rules=RoomRules(zones=(replace(sofa, name="couch"),)))
-    rebound = replace(POLICY, rules=RoomRules(zones=(replace(sofa, sensors=frozenset({"b"})),)))
-    state = replace(READY, light_on=True, applied_scene="day", schedule_scene_at_last_write="day")
+    rebound = replace(
+        POLICY, rules=RoomRules(zones=(replace(sofa, sensors=frozenset({"b"})),))
+    )
+    state = replace(
+        READY, light_on=True, applied_scene="day", schedule_scene_at_last_write="day"
+    )
     for sensor in ("a", "b"):
         state, _ = decide(original, state, SensorReportEvent(sensor, True), 0, time(12))
     _, command = decide(renamed, state, TickEvent(), 10, time(12))
-    assert isinstance(command, ApplyScene) and [zone.rule for zone in command.zones] == ["couch"]
+    assert isinstance(command, ApplyScene) and [
+        zone.rule for zone in command.zones
+    ] == ["couch"]
     assert decide(rebound, state, TickEvent(), 10, time(12))[1] is None
 
 

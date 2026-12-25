@@ -8,9 +8,13 @@ from circadia.domain.state import Decision, LampHold, SceneRequest, State
 _SCENE_REQUEST_LIFETIME_SECONDS = 60
 
 
-def request_scene(policy: Policy, state: State, scene: str, now: float, scheduled: str) -> Decision:
+def request_scene(
+    policy: Policy, state: State, scene: str, now: float, scheduled: str
+) -> Decision:
     state = replace(
-        state.with_context(manual_until=_manual_until(policy, now), recovery=None, holds=()),
+        state.with_context(
+            manual_until=_manual_until(policy, now), recovery=None, holds=()
+        ),
         schedule_scene_at_last_write=scheduled,
         scene_override=pending_scene(scene, now),
         vacancy_deadline=_deadline_after_choice(state),
@@ -38,7 +42,9 @@ def adjust_light(
         properties |= holds[light].properties
     holds[light] = LampHold(light, properties, _manual_until(policy, now))
     last = state.schedule_scene_at_last_write
-    unlit_visit = state.occupied and state.light_on is not True and state.applied_scene is None
+    unlit_visit = (
+        state.occupied and state.light_on is not True and state.applied_scene is None
+    )
     if unlit_visit:
         last = scene
     return replace(
@@ -81,9 +87,15 @@ def resume(state: State) -> State:
         state.with_context(manual_until=None, holds=()),
         scene_override=None,
         applied_scene=None if manual else state.applied_scene,
-        schedule_scene_at_last_write=None if manual else state.schedule_scene_at_last_write,
-        turn_off_retry_at=None if state.scene_override == "manual_off" else state.turn_off_retry_at,
-        automatic_scene_retry_at=None if state.manual_override else state.automatic_scene_retry_at,
+        schedule_scene_at_last_write=None
+        if manual
+        else state.schedule_scene_at_last_write,
+        turn_off_retry_at=None
+        if state.scene_override == "manual_off"
+        else state.turn_off_retry_at,
+        automatic_scene_retry_at=None
+        if state.manual_override
+        else state.automatic_scene_retry_at,
     )
 
 

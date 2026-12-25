@@ -53,14 +53,22 @@ class Inputs:
     def winner(self) -> Lease | None:
         return next((item for item in self.leases if item.mode), None)
 
-    def update(self, rules: tuple[Source, ...], signal: Signal | None, now: float) -> Inputs:
+    def update(
+        self, rules: tuple[Source, ...], signal: Signal | None, now: float
+    ) -> Inputs:
         previous = {item.source: item for item in self.leases}
         leases = []
         for rule in rules:
             item = previous.get(rule.name)
-            if signal and rule.name == signal.source and signal.state in dict(rule.states):
+            if (
+                signal
+                and rule.name == signal.source
+                and signal.state in dict(rule.states)
+            ):
                 at = now if signal.received_at is None else signal.received_at
-                item = _receive(rule, item.advance(at) if item else None, signal.state, at)
+                item = _receive(
+                    rule, item.advance(at) if item else None, signal.state, at
+                )
             if item and (current := item.advance(now)):
                 leases.append(current)
         return Inputs(tuple(leases))
@@ -86,10 +94,14 @@ class Bounds:
         )
 
     def limit(self, desired: Levels, previous: Levels) -> Levels:
-        brightness = _step(previous.brightness, desired.brightness, _MAX_BRIGHTNESS_STEP)
+        brightness = _step(
+            previous.brightness, desired.brightness, _MAX_BRIGHTNESS_STEP
+        )
         kelvin = _step(previous.kelvin, desired.kelvin, _MAX_KELVIN_STEP)
         return Levels(
-            max(self.bright.brightness, min(self.dark.brightness, round(brightness, 1))),
+            max(
+                self.bright.brightness, min(self.dark.brightness, round(brightness, 1))
+            ),
             round(max(self.dark.kelvin, min(self.bright.kelvin, kelvin))),
         )
 
@@ -168,7 +180,11 @@ def _receive(rule: Source, old: Lease | None, state: str, at: float) -> Lease | 
     if old and old.requested == requested:
         return replace(old, expires_at=expiry)
     return Lease(
-        rule.name, old.mode if old else None, requested, at + rule.debounce_seconds, expiry
+        rule.name,
+        old.mode if old else None,
+        requested,
+        at + rule.debounce_seconds,
+        expiry,
     )
 
 

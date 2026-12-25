@@ -53,8 +53,14 @@ async def ready(config: Config = HOME) -> tuple[Engine, VirtualClock, RecordingL
 @pytest.mark.parametrize(
     ("entries", "message"),
     [
-        ({"sensors/window": None}, "needs a sensor in studio that cannot see the lamps"),
-        ({"daylight_from": "sofa"}, "needs a sensor in studio that cannot see the lamps"),
+        (
+            {"sensors/window": None},
+            "needs a sensor in studio that cannot see the lamps",
+        ),
+        (
+            {"daylight_from": "sofa"},
+            "needs a sensor in studio that cannot see the lamps",
+        ),
         ({"bright_above_lux": None}, "needs bright_above_lux in studio"),
         ({"bright_above_lux": 5}, "above adaptive_step_lux"),
         ({"adaptive/dark/brightness": 20}, "dark must be at least as bright"),
@@ -64,8 +70,12 @@ async def ready(config: Config = HOME) -> tuple[Engine, VirtualClock, RecordingL
         ({"adaptive/phases/dawn": {}}, "adaptive.phases.dawn"),
     ],
 )
-def test_bad_adaptive_light_is_rejected(entries: dict[str, object], message: str) -> None:
-    text = edited("adaptive", {f"rooms/{ROOM}/{path}": value for path, value in entries.items()})
+def test_bad_adaptive_light_is_rejected(
+    entries: dict[str, object], message: str
+) -> None:
+    text = edited(
+        "adaptive", {f"rooms/{ROOM}/{path}": value for path, value in entries.items()}
+    )
     with pytest.raises(ConfigError, match=message):
         parse(text)
 
@@ -92,7 +102,9 @@ async def test_playback_short_pause_disconnect_and_next_visit(
     await replay(HOME, Path("examples/context.jsonl"), START)
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [
-        (r["at"][14:19], r["command"]["scene"]) for r in records if r.get("kind") == "command"
+        (r["at"][14:19], r["command"]["scene"])
+        for r in records
+        if r.get("kind") == "command"
     ] == [
         ("00:01", "cosy"),
         ("00:08", "cinema"),
@@ -199,7 +211,9 @@ async def test_stale_and_out_of_order_samples_do_not_drive_lamps_or_retries() ->
 
 
 async def test_silent_sensor_after_opened_blinds_still_reaches_its_target() -> None:
-    engine, clock, lamps = await ready(example("adaptive", {f"rooms/{ROOM}/max_age": "5m"}))
+    engine, clock, lamps = await ready(
+        example("adaptive", {f"rooms/{ROOM}/max_age": "5m"})
+    )
     await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 40))
     await engine.handle(ROOM, SensorReportEvent(SOFA, True))
     clock.seconds = 28
@@ -209,12 +223,18 @@ async def test_silent_sensor_after_opened_blinds_still_reaches_its_target() -> N
     for second in range(31, 300):
         clock.seconds = second
         await engine.handle(ROOM, TickEvent())
-    levels = [command.levels for _, command in lamps.commands if isinstance(command, ApplyScene)]
+    levels = [
+        command.levels
+        for _, command in lamps.commands
+        if isinstance(command, ApplyScene)
+    ]
     assert levels[0] == Levels(46, 2357)
     assert levels[-1] == Levels(10, 2995)
     assert len(levels) == 9
     for previous, current in zip(levels, levels[1:], strict=False):
-        assert previous and current and 0 < previous.brightness - current.brightness <= 5
+        assert (
+            previous and current and 0 < previous.brightness - current.brightness <= 5
+        )
 
 
 async def test_reloaded_adaptive_settings_continue_from_confirmed_levels() -> None:
@@ -242,7 +262,10 @@ async def test_reloaded_adaptive_settings_continue_from_confirmed_levels() -> No
 async def test_replaced_daylight_sensor_holds_levels_until_its_first_reading() -> None:
     def lit_by(sensor: str) -> Config:
         home = {
-            f"rooms/{ROOM}/sensors/door": {"zigbee": "studio door", "detects": "daylight"},
+            f"rooms/{ROOM}/sensors/door": {
+                "zigbee": "studio door",
+                "detects": "daylight",
+            },
             f"rooms/{ROOM}/daylight_from": sensor,
             "ids/zigbee/studio door": DOOR,
         }
@@ -309,7 +332,9 @@ async def test_adaptive_updates_leave_active_zone_and_held_lamp_alone() -> None:
     zone = lamps.commands[-1][1]
     reading, desk = LAMPS["reading"], LAMPS["desk"]
     assert isinstance(zone, ApplyScene) and zone.only == {reading}
-    await engine.handle(ROOM, ManualLightChangeEvent(True, desk, frozenset({"brightness"})))
+    await engine.handle(
+        ROOM, ManualLightChangeEvent(True, desk, frozenset({"brightness"}))
+    )
     clock.seconds = 10
     await engine.handle(ROOM, SensorReportEvent(WINDOW, None, 200))
     clock.seconds = 12
@@ -370,10 +395,14 @@ async def test_hue_adapts_white_only_when_supported_and_keeps_color_and_power(
         lamp = request.url.path.split("/")[-1]
         writes[lamp] = json.loads(request.content)
         return httpx2.Response(
-            200, json={"data": [{"rid": lamp, "rtype": "light"}], "errors": []}, request=request
+            200,
+            json={"data": [{"rid": lamp, "rtype": "light"}], "errors": []},
+            request=request,
         )
 
-    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(
+        bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture"
+    ) as hue:
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
         monkeypatch.setattr(type(hue.events), "connected", True)
         lights = HueLights(hue, HOME, VirtualClock(START, ZoneInfo(HOME.timezone)))

@@ -38,7 +38,10 @@ async def explain(config: Config, room: str) -> Explanation:
     state = await read_room(room, MqttSettings())
     policy = config.rooms[room].policy
     local = datetime.now(ZoneInfo(config.timezone))
-    names = {sensor.zigbee: key for key, sensor in config.rooms[room].settings.sensors.items()}
+    names = {
+        sensor.zigbee: key
+        for key, sensor in config.rooms[room].settings.sensors.items()
+    }
     active = [names.get(key, key) for key in state.get("active_sensors", [])]
     upcoming = policy.next_change(local)
     source = state.get("ambient_sensor")
@@ -57,12 +60,16 @@ async def explain(config: Config, room: str) -> Explanation:
         "threshold_lux": policy.daylight,
         **state,
         "manual_lights": {
-            lights.get(key, key): detail for key, detail in state.get("manual_lights", {}).items()
+            lights.get(key, key): detail
+            for key, detail in state.get("manual_lights", {}).items()
         },
         "lamp_rules": {
-            lights.get(key, key): detail for key, detail in state.get("lamp_rules", {}).items()
+            lights.get(key, key): detail
+            for key, detail in state.get("lamp_rules", {}).items()
         },
-        "unreachable_lights": [lights.get(key, key) for key in state.get("unreachable_lights", [])],
+        "unreachable_lights": [
+            lights.get(key, key) for key in state.get("unreachable_lights", [])
+        ],
     }
 
 
@@ -89,7 +96,8 @@ async def serve(
 
             async def adopt(active: Config, candidate: Config) -> None:
                 engine.update_policies(
-                    candidate.policies(), changed_scenes=_changed_scenes(active, candidate)
+                    candidate.policies(),
+                    changed_scenes=_changed_scenes(active, candidate),
                 )
                 inbox.follow_rooms()
                 lights.rebind(candidate)
@@ -140,7 +148,9 @@ async def _follow_file(
                 last_text = None
             if str(exc) != last_error:
                 last_error = str(exc)
-                log.record("config_reload_rejected", "", path=str(path), error=last_error)
+                log.record(
+                    "config_reload_rejected", "", path=str(path), error=last_error
+                )
             continue
         last_error = None
         if candidate.same_as(active):
@@ -155,6 +165,8 @@ def _changed_scenes(active: Config, candidate: Config) -> dict[str, set[str]]:
     for room in active.rooms.keys() & candidate.rooms.keys():
         before, after = active.rooms[room].scenes, candidate.rooms[room].scenes
         changed[room] = {
-            name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
+            name
+            for name in before.keys() | after.keys()
+            if before.get(name) != after.get(name)
         }
     return changed

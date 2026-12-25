@@ -61,7 +61,9 @@ class Broker:
     async def subscribe(self, _topic: str, *, qos: int) -> None:
         assert qos == 1
 
-    async def publish(self, topic: str, payload: str, *, qos: int, retain: bool) -> None:
+    async def publish(
+        self, topic: str, payload: str, *, qos: int, retain: bool
+    ) -> None:
         assert qos == 1 and retain
         if self.reject_room_states and topic.startswith("circadia/rooms/"):
             self.rejected.set()
@@ -94,7 +96,9 @@ async def running(
 
 
 def service() -> tuple[MqttGateway, Engine, RoomInbox]:
-    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo(CONFIG.timezone))
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo(CONFIG.timezone)
+    )
     log = JsonLog(clock)
     gateway = MqttGateway(CONFIG, clock, log)
     engine = Engine(
@@ -127,7 +131,9 @@ async def test_reconnects_with_growing_delays(
     assert [record["kind"] for record in records] == ["mqtt_disconnected"] * 7
 
 
-async def test_stays_offline_until_every_room_state_is_published(broker: Broker) -> None:
+async def test_stays_offline_until_every_room_state_is_published(
+    broker: Broker,
+) -> None:
     gateway, engine, inbox = service()
     broker.reject_room_states = True
     async with running(gateway.run(engine, inbox, SETTINGS)):
@@ -142,7 +148,9 @@ async def test_stays_offline_until_every_room_state_is_published(broker: Broker)
         ]
 
 
-async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(broker: Broker) -> None:
+async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(
+    broker: Broker,
+) -> None:
     gateway, engine, inbox = service()
     broker.reject_offline = True
     async with running(gateway.run(engine, inbox, SETTINGS)) as [task]:
@@ -159,7 +167,10 @@ async def test_failed_publish_reconnects_and_republishes_without_stopping_the_ro
     broker: Broker,
 ) -> None:
     gateway, engine, inbox = service()
-    async with running(inbox.run(), gateway.run(engine, inbox, SETTINGS)) as [room_worker, _]:
+    async with running(inbox.run(), gateway.run(engine, inbox, SETTINGS)) as [
+        room_worker,
+        _,
+    ]:
         async with asyncio.timeout(8):
             assert await broker.statuses.get() == "online"
             broker.reject_room_states = True

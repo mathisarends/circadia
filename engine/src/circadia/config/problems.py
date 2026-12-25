@@ -32,7 +32,11 @@ class Problem:
 
     def __str__(self) -> str:
         where = f"{self.file}:{self.line}"
-        return f"{where}  {self.path}: {self.message}" if self.place else f"{where}  {self.message}"
+        return (
+            f"{where}  {self.path}: {self.message}"
+            if self.place
+            else f"{where}  {self.message}"
+        )
 
     @property
     def path(self) -> str:
@@ -76,7 +80,9 @@ def suggest(message: str, name: object, choices: Iterable[str]) -> str:
     return message
 
 
-def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[Problem]]:
+def validate[T: Model](
+    model: type[T], source: Source
+) -> tuple[T | None, list[Problem]]:
     schema = model.model_json_schema()
     repaired = deepcopy(dict(source.data))
     problems: list[Problem] = []
@@ -95,7 +101,9 @@ def validate[T: Model](model: type[T], source: Source) -> tuple[T | None, list[P
     for error in errors:
         if error["type"] == "extra_forbidden":
             *parent, name = error["loc"]
-            misspelled.update((*parent, key) for key in _closest(name, _allowed(schema, parent)))
+            misspelled.update(
+                (*parent, key) for key in _closest(name, _allowed(schema, parent))
+            )
     for error in errors:
         place = tuple(part for part in error["loc"] if part != "[key]")
         if error["type"] != "missing" or place not in misspelled:
@@ -114,7 +122,9 @@ def _explain(error: ErrorDetails, schema: JsonSchemaValue) -> str:
     context = error.get("ctx", {})
     value = error["input"]
     misfit = (
-        f'"{value}" does not fit here.' if isinstance(value, str) else "This does not fit here."
+        f'"{value}" does not fit here.'
+        if isinstance(value, str)
+        else "This does not fit here."
     )
     match error["type"]:
         case "advice":
@@ -133,7 +143,9 @@ def _explain(error: ErrorDetails, schema: JsonSchemaValue) -> str:
             choices = [option.strip("'") for option in options]
             return suggest(message, value, choices)
         case "model_type":
-            example = _EXAMPLES.get(context["class_name"], "Write entries such as key: value.")
+            example = _EXAMPLES.get(
+                context["class_name"], "Write entries such as key: value."
+            )
             return f"{misfit} {example}"
         case "dict_type":
             return f"{misfit} Write entries such as key: value."
@@ -217,10 +229,14 @@ def _descend(
         _, node = levels[-1]
         inner = node.get("properties", {}).get(part)
         if inner is None:
-            inner = node.get("items" if isinstance(part, int) else "additionalProperties")
+            inner = node.get(
+                "items" if isinstance(part, int) else "additionalProperties"
+            )
         if not isinstance(inner, dict):
             inner = {}
-        inner = next((item for item in inner.get("anyOf", ()) if item.get("$ref")), inner)
+        inner = next(
+            (item for item in inner.get("anyOf", ()) if item.get("$ref")), inner
+        )
         name = inner.get("$ref", "").removeprefix("#/$defs/")
         levels.append((name, schema["$defs"][name] if name else inner))
     return levels

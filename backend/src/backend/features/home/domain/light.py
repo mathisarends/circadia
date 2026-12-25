@@ -50,9 +50,12 @@ class RoomLight(Light):
         return self.lamps.get(lamp_id, Light(self.brightness, self.warmth))
 
 
-def light_at(minute: float, phases: Sequence[Phase], light_of: Callable[[PhaseId], Light]) -> Light:
+def light_at(
+    minute: float, phases: Sequence[Phase], light_of: Callable[[PhaseId], Light]
+) -> Light:
     index = min(
-        range(len(phases)), key=lambda each: (minute - phases[each].start) % MINUTES_PER_DAY
+        range(len(phases)),
+        key=lambda each: (minute - phases[each].start) % MINUTES_PER_DAY,
     )
     current, previous = phases[index], phases[index - 1]
     following = phases[(index + 1) % len(phases)]

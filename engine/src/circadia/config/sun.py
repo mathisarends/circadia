@@ -50,7 +50,9 @@ def entry_clock(starts: Mapping[Start, str], home: Home) -> EntryClock:
 def schedules(
     starts: Mapping[Start, str], home: Home
 ) -> tuple[Schedule, Callable[[date], Schedule] | None]:
-    ordered = sorted((at, value) for at, value in starts.items() if isinstance(at, time))
+    ordered = sorted(
+        (at, value) for at, value in starts.items() if isinstance(at, time)
+    )
     fixed = tuple(ordered)
     location = home.location
     follows_sun = len(fixed) < len(starts)

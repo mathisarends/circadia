@@ -26,8 +26,12 @@ HALLWAY = Room(
     view_angle=ViewAngle(azimuth=1.12, elevation=0.78),
     hold_seconds=90,
     lamps=(
-        Lamp(id="f1", name="Hinten", room_id="flur", kind=LampKind.CEILING, x=1.32, z=4.3),
-        Lamp(id="f2", name="Vorn", room_id="flur", kind=LampKind.CEILING, x=3.98, z=4.3),
+        Lamp(
+            id="f1", name="Hinten", room_id="flur", kind=LampKind.CEILING, x=1.32, z=4.3
+        ),
+        Lamp(
+            id="f2", name="Vorn", room_id="flur", kind=LampKind.CEILING, x=3.98, z=4.3
+        ),
     ),
     sensors=(
         Sensor(
@@ -44,7 +48,9 @@ HALLWAY = Room(
     ),
     applied={
         "tag": RoomLight(brightness=80, warmth=20),
-        "abend": RoomLight(brightness=34, warmth=72, lamps={"f1": Light(brightness=20, warmth=80)}),
+        "abend": RoomLight(
+            brightness=34, warmth=72, lamps={"f1": Light(brightness=20, warmth=80)}
+        ),
     },
     wants_door=False,
 )

@@ -1,7 +1,14 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
-from circadia.domain.commands import ApplyScene, Dim, LightCommand, RestoreManual, TurnOff, Undim
+from circadia.domain.commands import (
+    ApplyScene,
+    Dim,
+    LightCommand,
+    RestoreManual,
+    TurnOff,
+    Undim,
+)
 from circadia.domain.events import (
     ContextEvent,
     Event,
@@ -23,11 +30,17 @@ class SceneContext:
 
     def zone_command(self, command: LightCommand | None) -> LightCommand | None:
         state = self.state
-        if not state.occupied or state.context.leaving or state.automatic_scenes_blocked:
+        if (
+            not state.occupied
+            or state.context.leaving
+            or state.automatic_scenes_blocked
+        ):
             return command
         zones = state.context.zones
         choices = (
-            () if state.context.mode else zones.select(self.policy.rules, self.now, self.local)
+            ()
+            if state.context.mode
+            else zones.select(self.policy.rules, self.now, self.local)
         )
         if isinstance(command, ApplyScene):
             return replace(command, zones=choices)
@@ -57,7 +70,9 @@ class SceneContext:
             return command
         control = state.context.control
         phase = rules.phase_at(self.local) if rules.phase_at else None
-        levels = control.levels(plan, phase, self.now, self.policy.ambient.max_age_seconds)
+        levels = control.levels(
+            plan, phase, self.now, self.policy.ambient.max_age_seconds
+        )
         if isinstance(command, ApplyScene):
             partial = bool(command.only)
             return replace(command, levels=control.applied if partial else levels)
@@ -88,13 +103,22 @@ class SceneContext:
             or state.context.holds
         ):
             return state, command
-        if isinstance(command, ApplyScene) and command.scene == scene and not command.only:
+        if (
+            isinstance(command, ApplyScene)
+            and command.scene == scene
+            and not command.only
+        ):
             return state.with_context(waking=replace(waking, fading=False)), replace(
                 command, levels=levels
             )
         zones = state.context.zones.applied
         unzoned = frozenset(self.policy.lights).difference(item.light for item in zones)
-        if command is not None or waking.fading or not unzoned or not _settled(state, scene):
+        if (
+            command is not None
+            or waking.fading
+            or not unzoned
+            or not _settled(state, scene)
+        ):
             return state, command
         fade = ApplyScene(
             scene, waking.remaining_seconds(plan, self.now), zones=zones, only=unzoned
@@ -160,7 +184,11 @@ def observe_zones(policy: Policy, state: State, event: Event, now: float) -> Sta
 
 
 def _scene_transition(
-    command: ApplyScene, policy: Policy, state: State, event: Event, local: time | datetime
+    command: ApplyScene,
+    policy: Policy,
+    state: State,
+    event: Event,
+    local: time | datetime,
 ) -> ApplyScene:
     fades = policy.transitions
     if command.transition_seconds:
@@ -171,8 +199,14 @@ def _scene_transition(
         and command.levels != state.context.control.applied
         and policy.rules.adaptive
     ):
-        return replace(command, transition_seconds=min(5, policy.rules.adaptive.interval_seconds))
-    if state.context.recovery is not None or state.applied_scene is None or command.only:
+        return replace(
+            command, transition_seconds=min(5, policy.rules.adaptive.interval_seconds)
+        )
+    if (
+        state.context.recovery is not None
+        or state.applied_scene is None
+        or command.only
+    ):
         return replace(command, transition_seconds=fades.enter_seconds)
     if (
         state.light_on

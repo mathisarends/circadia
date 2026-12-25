@@ -34,9 +34,15 @@ def planned(plan: FloorPlan, change: HomeChange, config: Config) -> FloorPlan:
 
 def _room_plan(room: Room, config: Config) -> RoomPlan:
     settings = config.home.rooms.get(room.id)
-    lamps = {} if settings is None else {str(e.hue): a for a, e in settings.lamps.items()}
-    sensors = {} if settings is None else {e.zigbee: a for a, e in settings.sensors.items()}
-    lamp_places = {lamps[lamp.id]: _lamp_place(lamp) for lamp in room.lamps if lamp.id in lamps}
+    lamps = (
+        {} if settings is None else {str(e.hue): a for a, e in settings.lamps.items()}
+    )
+    sensors = (
+        {} if settings is None else {e.zigbee: a for a, e in settings.sensors.items()}
+    )
+    lamp_places = {
+        lamps[lamp.id]: _lamp_place(lamp) for lamp in room.lamps if lamp.id in lamps
+    }
     sensor_places = {sensors[each.id]: _sensor_place(each) for each in room.sensors}
     return RoomPlan(
         name=room.name if settings is None else None,
@@ -44,7 +50,9 @@ def _room_plan(room: Room, config: Config) -> RoomPlan:
         at=_point(room),
         size=Size(_metres(room.width), _metres(room.depth)),
         shape=None if room.shape is None else tuple(map(_point, room.shape)),
-        view=ViewAngle(_metres(room.view_angle.azimuth), _metres(room.view_angle.elevation)),
+        view=ViewAngle(
+            _metres(room.view_angle.azimuth), _metres(room.view_angle.elevation)
+        ),
         wants_door=room.wants_door,
         lamps=lamp_places,
         sensors=sensor_places,
@@ -64,7 +72,9 @@ def _sensor_place(sensor: Sensor) -> SensorPlace:
 
 
 def _door_plan(door: Door) -> tuple[str, DoorPlan]:
-    return door.id, DoorPlan(at=_point(door), horizontal=door.horizontal, width=_metres(door.width))
+    return door.id, DoorPlan(
+        at=_point(door), horizontal=door.horizontal, width=_metres(door.width)
+    )
 
 
 def _point(place: Point | Room | Lamp | Door) -> Point:

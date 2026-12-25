@@ -1,7 +1,12 @@
 from collections import Counter
 from collections.abc import Mapping
 
-from backend.features.home.application import HomeClock, LiveHome, OutsideWorld, RoomPreview
+from backend.features.home.application import (
+    HomeClock,
+    LiveHome,
+    OutsideWorld,
+    RoomPreview,
+)
 from backend.features.home.domain import (
     DeviceNotFoundError,
     LampId,
@@ -39,7 +44,9 @@ class SimulatedHouse(RoomPreview, OutsideWorld):
     def report_motion(self, sensor_id: SensorId) -> None:
         self._require_device(sensor_id)
         ends_at = self._clock.elapsed_seconds() + _MOTION_LASTS_SECONDS
-        self._active_until[sensor_id] = max(ends_at, self._active_until.get(sensor_id, 0))
+        self._active_until[sensor_id] = max(
+            ends_at, self._active_until.get(sensor_id, 0)
+        )
         self.advance()
 
     def leave(self, room_id: RoomId) -> None:
@@ -85,7 +92,9 @@ class SimulatedHouse(RoomPreview, OutsideWorld):
         for lamp in room.lamps:
             if lamp.id not in self._switched_by_hand:
                 light = light_at(
-                    minute, phases, lambda phase, lamp=lamp: room.applied[phase].of(lamp.id)
+                    minute,
+                    phases,
+                    lambda phase, lamp=lamp: room.applied[phase].of(lamp.id),
                 )
                 self._set(lamp.id, light, is_on=is_occupied)
 
@@ -105,7 +114,9 @@ class SimulatedHouse(RoomPreview, OutsideWorld):
         raise DeviceNotFoundError
 
     def _room(self, room_id: RoomId) -> Room:
-        room = next((room for room in self._live.home.rooms if room.id == room_id), None)
+        room = next(
+            (room for room in self._live.home.rooms if room.id == room_id), None
+        )
         if room is None:
             raise DeviceNotFoundError
         return room

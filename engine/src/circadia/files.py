@@ -76,7 +76,10 @@ def _project(
 
 
 def _diff(
-    place: tuple[str, ...], before: object, after: object, result: dict[tuple[str, ...], object]
+    place: tuple[str, ...],
+    before: object,
+    after: object,
+    result: dict[tuple[str, ...], object],
 ) -> None:
     if before == after:
         return

@@ -16,7 +16,9 @@ def test_check_lists_the_rooms(
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["circadia", "check"])
     main()
-    assert capsys.readouterr().out == "Valid configuration for hallway, study, kitchen\n"
+    assert (
+        capsys.readouterr().out == "Valid configuration for hallway, study, kitchen\n"
+    )
 
 
 def test_version_names_the_release(
@@ -27,7 +29,10 @@ def test_version_names_the_release(
     with pytest.raises(SystemExit) as stopped:
         main()
     assert stopped.value.code == 0
-    assert capsys.readouterr().out == f"circadia {tomllib.loads(text)['project']['version']}\n"
+    assert (
+        capsys.readouterr().out
+        == f"circadia {tomllib.loads(text)['project']['version']}\n"
+    )
 
 
 def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
@@ -82,15 +87,32 @@ def test_replay_prints_a_summary(
     ("args", "key", "expected"),
     [
         (["check", "--json"], "rooms", ["wohnzimmer", "flur"]),
-        (["show", "wohnzimmer", "--date", "2026-12-12", "--json"], "modes", {"movie": "kino"}),
-        (["simulate", "flur", "--at", "23:30", "--motion", "--json"], "target", "orientierung"),
+        (
+            ["show", "wohnzimmer", "--date", "2026-12-12", "--json"],
+            "modes",
+            {"movie": "kino"},
+        ),
+        (
+            ["simulate", "flur", "--at", "23:30", "--motion", "--json"],
+            "target",
+            "orientierung",
+        ),
         (
             ["simulate", "flur", "--at", "12:00", "--motion", "--lux", "200", "--json"],
             "commands",
             [],
         ),
         (
-            ["simulate", "wohnzimmer", "--at", "12:00", "--presence", "--mode", "movie", "--json"],
+            [
+                "simulate",
+                "wohnzimmer",
+                "--at",
+                "12:00",
+                "--presence",
+                "--mode",
+                "movie",
+                "--json",
+            ],
             "target",
             "kino",
         ),
@@ -104,7 +126,9 @@ def test_offline_tools(
     key: str,
     expected: object,
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["circadia", "--config", "config/ambient.yml", *args])
+    monkeypatch.setattr(
+        sys, "argv", ["circadia", "--config", "config/ambient.yml", *args]
+    )
     main()
     assert json.loads(capsys.readouterr().out)[key] == expected
 
@@ -112,7 +136,15 @@ def test_offline_tools(
 def test_show_prints_the_room_as_it_would_stand_in_the_file(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    args = ["circadia", "--config", "config/ambient.yml", "show", "flur", "--date", "2026-12-12"]
+    args = [
+        "circadia",
+        "--config",
+        "config/ambient.yml",
+        "show",
+        "flur",
+        "--date",
+        "2026-12-12",
+    ]
     monkeypatch.setattr(sys, "argv", args)
     main()
     shown = read_document("show", capsys.readouterr().out).data
@@ -139,7 +171,9 @@ def test_show_prints_the_room_as_it_would_stand_in_the_file(
     with pytest.raises(SystemExit):
         monkeypatch.setattr(sys, "argv", [*args[:-3], "bad"])
         main()
-    assert "Unknown room bad. Automated rooms: wohnzimmer, flur" in capsys.readouterr().err
+    assert (
+        "Unknown room bad. Automated rooms: wohnzimmer, flur" in capsys.readouterr().err
+    )
 
 
 def test_show_names_the_lamps_that_a_rule_sets(
@@ -211,7 +245,9 @@ def test_check_reports_every_mistake_with_its_line(
         main()
     report = json.loads(capsys.readouterr().out)
     assert not report["valid"]
-    assert [(item["file"], item["line"], item["path"]) for item in report["problems"]] == [
+    assert [
+        (item["file"], item["line"], item["path"]) for item in report["problems"]
+    ] == [
         ("circadia.yml", 14, "defaults.schedule.06:30"),
         ("circadia.yml", 37, "rooms.study.turn_off_after"),
     ]

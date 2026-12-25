@@ -51,7 +51,11 @@ class Hallway:
         self.lamps = RecordingLights()
         config = example("ambient", {**WAKE_UP, **(entries or {})})
         self.engine = Engine(
-            config.policies(), self.clock, self.lamps, NoPublisher(), JsonLog(self.clock)
+            config.policies(),
+            self.clock,
+            self.lamps,
+            NoPublisher(),
+            JsonLog(self.clock),
         )
 
     async def begin(self) -> None:
@@ -134,7 +138,9 @@ async def test_without_a_night_the_day_keeps_its_light() -> None:
         (ModeEvent("movie"), ApplyScene("orientierung", 0.2)),
     ],
 )
-async def test_a_choice_during_the_ramp_ends_it(event: Event, expected: ApplyScene) -> None:
+async def test_a_choice_during_the_ramp_ends_it(
+    event: Event, expected: ApplyScene
+) -> None:
     hallway = await morning({f"rooms/{ROOM}/modes": {"movie": "orientierung"}})
     await hallway.handle(SensorReportEvent(DOOR, True), DAY)
     assert await hallway.handle(event, DAY + 1) == [expected]
@@ -159,9 +165,16 @@ async def test_a_scene_that_does_not_blend_comes_at_once() -> None:
 
 def test_the_phase_must_exist() -> None:
     with pytest.raises(ConfigError) as error:
-        parse(edited("ambient", {f"rooms/{ROOM}/wake_up": {"after": "dya", "over": "10m"}}))
+        parse(
+            edited(
+                "ambient", {f"rooms/{ROOM}/wake_up": {"after": "dya", "over": "10m"}}
+            )
+        )
     [problem] = error.value.problems
-    assert 'rooms.flur.wake_up.after: There is no phase "dya". Did you mean "day"?' in str(problem)
+    assert (
+        'rooms.flur.wake_up.after: There is no phase "dya". Did you mean "day"?'
+        in str(problem)
+    )
 
 
 def test_adaptive_light_sets_the_brightness_on_its_own() -> None:
@@ -174,7 +187,9 @@ def test_adaptive_light_sets_the_brightness_on_its_own() -> None:
 
 
 def test_a_scene_with_several_lights_is_named() -> None:
-    config = example("ambient", {"rooms/wohnzimmer/wake_up": {"after": "evening", "over": "5m"}})
+    config = example(
+        "ambient", {"rooms/wohnzimmer/wake_up": {"after": "evening", "over": "5m"}}
+    )
     hints = {hint.path: hint.message for hint in config.hints}
     assert hints["rooms.wohnzimmer.wake_up"] == (
         "abendrot keeps its light. Only scenes with one white light for all lamps brighten slowly."
@@ -185,6 +200,11 @@ def test_show_includes_the_ramp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = write_example(tmp_path, "ambient", WAKE_UP)
-    monkeypatch.setattr(sys, "argv", ["circadia", "--config", str(path), "show", ROOM, "--json"])
+    monkeypatch.setattr(
+        sys, "argv", ["circadia", "--config", str(path), "show", ROOM, "--json"]
+    )
     main()
-    assert json.loads(capsys.readouterr().out)["wake_up"] == {"after": "day", "over": "10m"}
+    assert json.loads(capsys.readouterr().out)["wake_up"] == {
+        "after": "day",
+        "over": "10m",
+    }

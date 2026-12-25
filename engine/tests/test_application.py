@@ -46,7 +46,9 @@ async def test_failed_scene_request_is_retried_once_the_lights_are_back() -> Non
     config = load(Path("config/circadia.yml"))
     room = "hallway"
     policy = config.policies()[room]
-    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin")
+    )
     lights = FaultyLights()
     engine = Engine(
         policies={room: policy},
@@ -71,7 +73,9 @@ async def test_reload_drops_the_retry_of_a_changed_scene() -> None:
     config = load(Path("config/circadia.yml"))
     room = "hallway"
     policy = config.policies()[room]
-    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin")
+    )
     lights = FaultyLights()
     engine = Engine(
         policies={room: policy},
@@ -106,7 +110,9 @@ async def test_failed_writes_retry_while_sensor_is_online(
     room = "hallway"
     policy = config.policies()[room]
     sensor = next(iter(policy.sensors))
-    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin")
+    )
     publisher = Publisher()
     lights = FaultyLights()
     engine = Engine(
@@ -148,7 +154,9 @@ async def test_failed_writes_retry_while_sensor_is_online(
 
 
 def hallway_engine() -> tuple[Engine, VirtualClock, FaultyLights]:
-    clock = VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin")
+    )
     lights = FaultyLights()
     config = load(Path("config/circadia.yml"))
     engine = Engine(config.policies(), clock, lights, Publisher(), JsonLog(clock))
@@ -203,7 +211,9 @@ async def test_a_light_still_goes_off_when_its_only_sensor_moves_away() -> None:
     assert lights.commands[-1] == ("hallway", TurnOff())
 
 
-@pytest.mark.parametrize(("dark_below", "expected"), [(150, []), (250, [ApplyScene("bright")])])
+@pytest.mark.parametrize(
+    ("dark_below", "expected"), [(150, []), (250, [ApplyScene("bright")])]
+)
 async def test_a_new_light_level_applies_to_the_last_reading(
     dark_below: int, expected: list[LightCommand]
 ) -> None:
@@ -227,7 +237,9 @@ async def test_rooms_come_and_go_without_disturbing_the_others() -> None:
     await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.broadcast(TickEvent())
     assert engine.states == {"hallway": before}
-    engine.update_policies(load(Path("config/circadia.yml")).policies(), changed_scenes={})
+    engine.update_policies(
+        load(Path("config/circadia.yml")).policies(), changed_scenes={}
+    )
     assert engine.states["study"] == State()
     await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
     await engine.handle("study", SensorAvailabilityEvent(STUDY_PRESENCE, online=True))

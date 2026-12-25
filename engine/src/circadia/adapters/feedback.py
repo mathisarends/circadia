@@ -42,7 +42,10 @@ class ExpectedUpdate:
             return False
 
         def follows(
-            value: float | None, start: float | None, end: float | None, tolerance: float
+            value: float | None,
+            start: float | None,
+            end: float | None,
+            tolerance: float,
         ) -> bool:
             if value is None:
                 return True
@@ -50,14 +53,21 @@ class ExpectedUpdate:
                 return False
             if abs(value - end) <= tolerance:
                 return True
-            if start is None or not self.duration_seconds or elapsed > self.duration_seconds:
+            if (
+                start is None
+                or not self.duration_seconds
+                or elapsed > self.duration_seconds
+            ):
                 return False
             fraction = elapsed / self.duration_seconds
             delivery_margin = min(0.25, _ECHO_SECONDS / self.duration_seconds)
             expected_by_now = start + (end - start) * fraction
-            between_endpoints = min(start, end) - tolerance <= value <= max(start, end) + tolerance
+            between_endpoints = (
+                min(start, end) - tolerance <= value <= max(start, end) + tolerance
+            )
             on_schedule = (
-                abs(value - expected_by_now) <= tolerance + abs(end - start) * delivery_margin
+                abs(value - expected_by_now)
+                <= tolerance + abs(end - start) * delivery_margin
             )
             return between_endpoints and on_schedule
 
@@ -68,7 +78,9 @@ class ExpectedUpdate:
         target = 0 if self.desired.is_on is False else self.desired.brightness
         if not follows(event.brightness, initial, target, 0.6):
             return False
-        if not follows(event.mirek, before.mirek if before else None, self.desired.mirek, 1):
+        if not follows(
+            event.mirek, before.mirek if before else None, self.desired.mirek, 1
+        ):
             return False
         if event.xy is None:
             return True
@@ -76,7 +88,9 @@ class ExpectedUpdate:
         color = self.desired.xy
         return color is not None and (
             follows(event.xy.x, origin.x if origin else None, color.x, _COLOR_TOLERANCE)
-            and follows(event.xy.y, origin.y if origin else None, color.y, _COLOR_TOLERANCE)
+            and follows(
+                event.xy.y, origin.y if origin else None, color.y, _COLOR_TOLERANCE
+            )
         )
 
 

@@ -30,19 +30,26 @@ _LABEL_SCHEMA = {"type": "string", "minLength": 1}
 
 type Name = Annotated[
     str,
-    BeforeValidator(_text(_NAME, "Names start with a lower-case letter, then a-z, 0-9, _ or -.")),
+    BeforeValidator(
+        _text(_NAME, "Names start with a lower-case letter, then a-z, 0-9, _ or -.")
+    ),
     WithJsonSchema({"type": "string", "pattern": _NAME}),
 ]
 type Address = Annotated[
     str,
     BeforeValidator(
-        _text(_ADDRESS, 'Write the IEEE address in quotes, for example "0x00158d0001a2b3c4".')
+        _text(
+            _ADDRESS,
+            'Write the IEEE address in quotes, for example "0x00158d0001a2b3c4".',
+        )
     ),
     WithJsonSchema({"type": "string", "pattern": _ADDRESS}),
 ]
 type Label = Annotated[
     str,
-    BeforeValidator(_text(r"\S(.*\S)?", "Write the name as Hue or Zigbee2MQTT shows it.")),
+    BeforeValidator(
+        _text(r"\S(.*\S)?", "Write the name as Hue or Zigbee2MQTT shows it.")
+    ),
     WithJsonSchema(_LABEL_SCHEMA),
 ]
 type HueId = Annotated[UUID, WithJsonSchema(_LABEL_SCHEMA)]
@@ -75,16 +82,22 @@ type Wait = Annotated[
 type Release = Annotated[
     float | Literal["until_empty"],
     BeforeValidator(_release),
-    WithJsonSchema({"anyOf": [{"const": "until_empty"}, {"type": "string", "pattern": _DURATION}]}),
+    WithJsonSchema(
+        {"anyOf": [{"const": "until_empty"}, {"type": "string", "pattern": _DURATION}]}
+    ),
 ]
 type ScheduleKey = Annotated[
     str,
-    BeforeValidator(_text(_SCHEDULE_KEY, "Use a phase name or a local time such as 22:00.")),
+    BeforeValidator(
+        _text(_SCHEDULE_KEY, "Use a phase name or a local time such as 22:00.")
+    ),
     WithJsonSchema({"type": "string", "pattern": _SCHEDULE_KEY}),
 ]
 type PhaseStart = Annotated[
     str,
-    BeforeValidator(_text(_PHASE_START, "Use a local time such as 22:00, sunrise or sunset.")),
+    BeforeValidator(
+        _text(_PHASE_START, "Use a local time such as 22:00, sunrise or sunset.")
+    ),
     WithJsonSchema({"type": "string", "pattern": _PHASE_START}),
 ]
 
@@ -111,7 +124,9 @@ class Shorthand:
     def __get_pydantic_core_schema__(
         self, source: object, handler: GetCoreSchemaHandler
     ) -> CoreSchema:
-        return core_schema.no_info_before_validator_function(self._expand, handler(source))
+        return core_schema.no_info_before_validator_function(
+            self._expand, handler(source)
+        )
 
     def __get_pydantic_json_schema__(
         self, schema: CoreSchema, handler: GetJsonSchemaHandler
@@ -133,7 +148,9 @@ def advise(text: str) -> PydanticCustomError:
 
 
 def duration(seconds: float) -> str:
-    unit = next((unit for unit in ("h", "m") if seconds % _UNIT_SECONDS[unit] == 0), "s")
+    unit = next(
+        (unit for unit in ("h", "m") if seconds % _UNIT_SECONDS[unit] == 0), "s"
+    )
     if seconds == 0:
         unit = "s"
     elif seconds < 1:

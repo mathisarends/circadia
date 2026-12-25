@@ -26,7 +26,9 @@ def main() -> None:
     except ConfigError as exc:
         if as_json:
             problems = records(exc.problems)
-            print_report({"valid": False, "problems": problems, "error": str(exc)}, True)
+            print_report(
+                {"valid": False, "problems": problems, "error": str(exc)}, True
+            )
             parser.exit(2)
         count = len(exc.problems)
         parser.exit(2, f"{exc}\n{count} problem{'s' if count > 1 else ''} to fix.\n")
@@ -77,7 +79,9 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
         case Command.CHECK:
             if args.json:
                 hints = records(config.hints)
-                print_report({"valid": True, "rooms": list(config.rooms), "hints": hints}, True)
+                print_report(
+                    {"valid": True, "rooms": list(config.rooms), "hints": hints}, True
+                )
             else:
                 for hint in config.hints:
                     print(hint)
@@ -113,4 +117,6 @@ def _room_report(config: Config, args: argparse.Namespace) -> Explanation | Arri
 
 def _check_room(config: Config, room: str) -> None:
     if room not in config.rooms:
-        raise ValueError(f"Unknown room {room}. Automated rooms: {', '.join(config.rooms)}")
+        raise ValueError(
+            f"Unknown room {room}. Automated rooms: {', '.join(config.rooms)}"
+        )

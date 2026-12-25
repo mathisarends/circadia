@@ -119,7 +119,9 @@ class _ProposedRoom:
 
 
 class _Comparison:
-    def __init__(self, home: Home, inventory: Inventory, taken_scenes: Collection[str]) -> None:
+    def __init__(
+        self, home: Home, inventory: Inventory, taken_scenes: Collection[str]
+    ) -> None:
         self._home = home
         self._inventory = inventory
         self._taken_scenes = {*taken_scenes, "off", "manual", "skip"}
@@ -152,25 +154,37 @@ class _Comparison:
 
     def _link_hue_rooms(self) -> None:
         free = {
-            room.id: room for room in self._inventory.rooms if str(room.id) not in self._ignored
+            room.id: room
+            for room in self._inventory.rooms
+            if str(room.id) not in self._ignored
         }
         unlinked = []
         for name, room in self._home.rooms.items():
             found = free.pop(room.hue_room, None) if room.hue_room else None
             self._targets[name] = _ProposedRoom(
-                found, room, False, set(room.lamps), set(room.sensors), set(room.hue_scenes)
+                found,
+                room,
+                False,
+                set(room.lamps),
+                set(room.sensors),
+                set(room.hue_scenes),
             )
             if found is None:
                 unlinked.append(name)
                 continue
             if found.name != room.name:
                 message = f'Hue calls this room "{found.name}".'
-                self._propose(f"{name}.name", message, {("rooms", name, "name"): found.name})
+                self._propose(
+                    f"{name}.name", message, {("rooms", name, "name"): found.name}
+                )
             self._rename_hue_room(name, found)
         for name in unlinked:
             target = self._targets[name]
             lamps = {lamp.hue for lamp in target.home.lamps.values()}
-            match = next((room for room in free.values() if lamps.intersection(room.lights)), None)
+            match = next(
+                (room for room in free.values() if lamps.intersection(room.lights)),
+                None,
+            )
             if match is not None:
                 del free[match.id]
                 target.found = match
@@ -182,7 +196,9 @@ class _Comparison:
                     ),
                 )
             elif target.home.hue_room is not None:
-                message = "Hue no longer has this room. Accepting removes all its settings."
+                message = (
+                    "Hue no longer has this room. Accepting removes all its settings."
+                )
                 self._propose(name, message, {("rooms", name): None})
         twins = _twins(room.name for room in self._inventory.rooms)
         for room in sorted(free.values(), key=lambda item: (item.name, item.id)):
@@ -197,7 +213,9 @@ class _Comparison:
     def _propose_room(self, name: str, target: _ProposedRoom, found: FoundRoom) -> None:
         changes: dict[tuple[str, ...], object] = {
             ("rooms", name, "name"): found.name,
-            **self._name_with_id(("rooms", name, "hue_room"), "hue_rooms", found.name, found.id),
+            **self._name_with_id(
+                ("rooms", name, "hue_room"), "hue_rooms", found.name, found.id
+            ),
         }
         for light in self._by_name(found.lights):
             changes.update(self._lamp_changes(name, target, light))
@@ -208,7 +226,9 @@ class _Comparison:
             {"hue": str(found.id)},
         )
 
-    def _compare_lamps(self, name: str, target: _ProposedRoom, found: FoundRoom) -> None:
+    def _compare_lamps(
+        self, name: str, target: _ProposedRoom, found: FoundRoom
+    ) -> None:
         known = {lamp.hue for lamp in target.home.lamps.values()}
         for light in self._by_name(found.lights):
             if light in known:
@@ -217,7 +237,9 @@ class _Comparison:
             if not changes:
                 continue
             owner = self._owner(light)
-            alias = next(place[3] for place, value in changes.items() if value is not None)
+            alias = next(
+                place[3] for place, value in changes.items() if value is not None
+            )
             label = self._lights[light].name
             message = f'New lamp "{label}".'
             if owner is not None:
@@ -225,7 +247,9 @@ class _Comparison:
             device = None if owner else {"hue": str(light)}
             self._propose(f"{name}.lamps.{alias}", message, changes, device)
 
-    def _compare_scenes(self, name: str, target: _ProposedRoom, found: FoundRoom) -> None:
+    def _compare_scenes(
+        self, name: str, target: _ProposedRoom, found: FoundRoom
+    ) -> None:
         known = set(target.home.hue_scenes.values())
         usable = {light for light in found.lights if self._is_usable(light)}
         scenes = [scene for scene in self._inventory.scenes if scene.room == found.id]
@@ -246,7 +270,9 @@ class _Comparison:
                     "stays out."
                 )
                 continue
-            alias = _unique(_slug(scene.name, "scene"), target.scenes | self._taken_scenes)
+            alias = _unique(
+                _slug(scene.name, "scene"), target.scenes | self._taken_scenes
+            )
             target.scenes.add(alias)
             self._propose(
                 f"{name}.hue_scenes.{alias}",
@@ -261,9 +287,13 @@ class _Comparison:
                 {"hue": str(identifier)},
             )
 
-    def _add_sensors(self, name: str, target: _ProposedRoom, sensors: list[FoundSensor]) -> None:
+    def _add_sensors(
+        self, name: str, target: _ProposedRoom, sensors: list[FoundSensor]
+    ) -> None:
         home = target.home
-        sources = [key for key, sensor in home.sensors.items() if sensor.detects == "daylight"]
+        sources = [
+            key for key, sensor in home.sensors.items() if sensor.detects == "daylight"
+        ]
         label = target.found.name if target.found is not None else home.name or name
         added: dict[str, FoundSensor] = {}
         for sensor in sensors:
@@ -291,7 +321,9 @@ class _Comparison:
             return
         measuring = [alias for alias, sensor in added.items() if sensor.measures_light]
         if measuring:
-            self._propose(name, "", {("rooms", name, "dark_below_lux"): _DARK_BELOW_LUX})
+            self._propose(
+                name, "", {("rooms", name, "dark_below_lux"): _DARK_BELOW_LUX}
+            )
         elif added:
             self._propose(name, "", {("rooms", name, "turn_on_when"): "always"})
             self._notes.append(
@@ -307,7 +339,9 @@ class _Comparison:
         old = self._names.get(str(found.id))
         if old is None or old == found.name:
             return
-        changes = self._name_with_id(("rooms", name, "hue_room"), "hue_rooms", found.name, found.id)
+        changes = self._name_with_id(
+            ("rooms", name, "hue_room"), "hue_rooms", found.name, found.id
+        )
         scenes = {scene.hue_scene_id: scene.name for scene in self._inventory.scenes}
         for alias, scene in self._home.rooms[name].hue_scenes.items():
             pinned = self._names[str(scene)]
@@ -354,7 +388,9 @@ class _Comparison:
             return
         app = "Zigbee2MQTT" if kind == "zigbee" else "Hue"
         changes = self._name_with_id(place, kind, new, identifier, *within)
-        self._propose(".".join(place[1:4]), f'{app} now calls "{old}" "{new}".', changes)
+        self._propose(
+            ".".join(place[1:4]), f'{app} now calls "{old}" "{new}".', changes
+        )
 
     def _find_missing(self) -> None:
         sensors = {device.ieee for device in self._inventory.devices}
@@ -363,25 +399,39 @@ class _Comparison:
             for alias, lamp in room.lamps.items():
                 if lamp.hue not in self._lights:
                     message = "Hue no longer has this lamp."
-                    self._propose(f"{name}.lamps.{alias}", message, self._without_lamp(name, alias))
+                    self._propose(
+                        f"{name}.lamps.{alias}",
+                        message,
+                        self._without_lamp(name, alias),
+                    )
             for alias, scene in room.hue_scenes.items():
                 if scene not in scenes:
-                    self._remove("Hue no longer has this scene.", name, "hue_scenes", alias)
+                    self._remove(
+                        "Hue no longer has this scene.", name, "hue_scenes", alias
+                    )
             for alias, sensor in room.sensors.items():
                 if sensor.zigbee not in sensors:
-                    self._remove("Zigbee2MQTT no longer has this sensor.", name, "sensors", alias)
+                    self._remove(
+                        "Zigbee2MQTT no longer has this sensor.", name, "sensors", alias
+                    )
 
     def _remove(self, message: str, *place: str) -> None:
         self._propose(".".join(place), message, {("rooms", *place): None})
 
     def _propose(
-        self, key: str, message: str, changes: Changes, device: Mapping[str, str] | None = None
+        self,
+        key: str,
+        message: str,
+        changes: Changes,
+        device: Mapping[str, str] | None = None,
     ) -> None:
         self._proposals.append(Proposal(key, message, changes, device))
 
     def _by_name(self, lights: Iterable[UUID]) -> list[UUID]:
         known = [self._lights[light] for light in lights if light in self._lights]
-        return [light.id for light in sorted(known, key=lambda item: (item.name, item.id))]
+        return [
+            light.id for light in sorted(known, key=lambda item: (item.name, item.id))
+        ]
 
     def _lamp_changes(
         self, name: str, target: _ProposedRoom, light: UUID
@@ -390,7 +440,9 @@ class _Comparison:
         if found is None or str(light) in self._ignored:
             return {}
         if not found.dimmable:
-            self._notes.append(f'{name}: "{found.name}" cannot be dimmed, so it stays out.')
+            self._notes.append(
+                f'{name}: "{found.name}" cannot be dimmed, so it stays out.'
+            )
             return {}
         changes: dict[tuple[str, ...], object] = {}
         owner = self._owner(light)
@@ -400,7 +452,9 @@ class _Comparison:
         alias = _unique(_slug_without_room(found.name, label, "lamp"), target.lamps)
         target.lamps.add(alias)
         place = ("rooms", name, "lamps", alias)
-        changes.update(self._name_with_id(place, "hue_lamps", self._lamp_name(found, label), light))
+        changes.update(
+            self._name_with_id(place, "hue_lamps", self._lamp_name(found, label), light)
+        )
         entry = {"hue": changes[place]}
         if not found.temperature:
             entry["tone"] = "fixed"
@@ -452,7 +506,9 @@ class _Comparison:
                 if address in (device.ieee, device.name)
             ]
             if len(matches) > 1:
-                raise ValueError(f"Ambiguous {address}. Choose from {', '.join(matches)}.")
+                raise ValueError(
+                    f"Ambiguous {address}. Choose from {', '.join(matches)}."
+                )
             if matches:
                 address = matches[0]
             if room not in self._targets or address in wanted:
@@ -463,8 +519,14 @@ class _Comparison:
         for home in self._home.rooms.values():
             known.update(sensor.zigbee for sensor in home.sensors.values())
         grouped: dict[str, list[FoundSensor]] = {}
-        for sensor in sorted(self._inventory.devices, key=lambda item: (item.name, item.ieee)):
-            if sensor.detects is None or sensor.ieee in known or sensor.ieee in self._ignored:
+        for sensor in sorted(
+            self._inventory.devices, key=lambda item: (item.name, item.ieee)
+        ):
+            if (
+                sensor.detects is None
+                or sensor.ieee in known
+                or sensor.ieee in self._ignored
+            ):
                 continue
             room = wanted.pop(sensor.ieee, None) or self._room_in_name(sensor)
             label = f'"{sensor.name}" ({sensor.ieee}, {sensor.detects})'
@@ -485,7 +547,9 @@ class _Comparison:
         key = _slug(head, "")
         matches = []
         for name, target in self._targets.items():
-            label = _slug(target.found.name if target.found else target.home.name or name, "")
+            label = _slug(
+                target.found.name if target.found else target.home.name or name, ""
+            )
             if not label:
                 continue
             if key == label or (not separator and key.startswith(label + "_")):
@@ -493,7 +557,12 @@ class _Comparison:
         return matches[0] if len(matches) == 1 else None
 
     def _name_with_id(
-        self, place: tuple[str, ...], kind: str, name: str, identifier: object, *within: str
+        self,
+        place: tuple[str, ...],
+        kind: str,
+        name: str,
+        identifier: object,
+        *within: str,
     ) -> dict[tuple[str, ...], object]:
         changes: dict[tuple[str, ...], object] = {place: name}
         if str(self._home.ids.table(kind, *within).get(name)) != str(identifier):

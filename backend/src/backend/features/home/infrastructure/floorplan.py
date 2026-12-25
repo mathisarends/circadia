@@ -2,7 +2,13 @@ from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from backend.features.home.domain import HomeRejectedError, LampKind, Point, RoomType, ViewAngle
+from backend.features.home.domain import (
+    HomeRejectedError,
+    LampKind,
+    Point,
+    RoomType,
+    ViewAngle,
+)
 from circadia.config import Document, read_document
 
 
@@ -75,7 +81,9 @@ def edited_floorplan(document: Document, plan: FloorPlan) -> Document:
     return document
 
 
-def _edited(document: Document, section: str, target: dict[str, dict[str, object]]) -> Document:
+def _edited(
+    document: Document, section: str, target: dict[str, dict[str, object]]
+) -> Document:
     current = document.data.get(section, {})
     if not isinstance(current, dict):
         return document.with_value((section,), target)

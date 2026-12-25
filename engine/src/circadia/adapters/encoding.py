@@ -28,7 +28,9 @@ def command_payload(command: LightCommand) -> CommandPayload:
     if isinstance(command, ApplyScene):
         payload.update(action="apply_scene", scene=command.scene)
         if command.levels:
-            payload.update(brightness=command.levels.brightness, kelvin=command.levels.kelvin)
+            payload.update(
+                brightness=command.levels.brightness, kelvin=command.levels.kelvin
+            )
         if command.protected:
             payload["protected"] = sorted(command.protected)
         if command.restore:

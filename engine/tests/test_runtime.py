@@ -35,7 +35,9 @@ class OfflineService:
         self.reloads: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
         self.commands: list[object] = []
         config = load(path)
-        self.clock = VirtualClock(datetime(2026, 11, 29, 12, tzinfo=UTC), ZoneInfo(config.timezone))
+        self.clock = VirtualClock(
+            datetime(2026, 11, 29, 12, tzinfo=UTC), ZoneInfo(config.timezone)
+        )
 
         def record(_log: JsonLog, kind: str, _room: str, **fields: object) -> None:
             if kind.startswith("config_reload"):
@@ -53,9 +55,14 @@ class OfflineService:
         monkeypatch.setattr(ZigbeeLink, "run", idle)
         self._monkeypatch = monkeypatch
 
-    async def run(self, drive: Callable[[Engine], Coroutine[object, object, None]]) -> None:
+    async def run(
+        self, drive: Callable[[Engine], Coroutine[object, object, None]]
+    ) -> None:
         async def run_gateway(
-            _gateway: MqttGateway, engine: Engine, _inbox: RoomInbox, _settings: MqttSettings
+            _gateway: MqttGateway,
+            engine: Engine,
+            _inbox: RoomInbox,
+            _settings: MqttSettings,
         ) -> None:
             await drive(engine)
 
@@ -102,7 +109,9 @@ async def test_live_plan_reload_waits_for_automation_and_keeps_manual_control(
         first = {**named, "ids/hue_scenes/Study/Abendrot": scene.format(0)}
         assert await service.reload(first) == ("config_reloaded", None)
         await engine.handle(ROOM, TickEvent())
-        assert engine.states[ROOM].manual_override and commands == [ApplyScene("bright")]
+        assert engine.states[ROOM].manual_override and commands == [
+            ApplyScene("bright")
+        ]
 
         await engine.handle(ROOM, SensorReportEvent(CHAIR, False))
         service.clock.seconds = 30

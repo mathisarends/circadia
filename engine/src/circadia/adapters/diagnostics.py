@@ -63,7 +63,9 @@ async def read_room(room: str, settings: MqttSettings) -> RoomReport:
         ):
             return await anext(stream)
     except TimeoutError as exc:
-        raise ValueError(f"No live status and state for {room}. Check MQTT access.") from exc
+        raise ValueError(
+            f"No live status and state for {room}. Check MQTT access."
+        ) from exc
 
 
 async def room_reports(room: str, settings: MqttSettings) -> AsyncGenerator[RoomReport]:
@@ -91,7 +93,9 @@ async def room_reports(room: str, settings: MqttSettings) -> AsyncGenerator[Room
                     yield state
                     state = None
     except aiomqtt.MqttError as exc:
-        raise ValueError(f"No live status and state for {room}. Check MQTT access.") from exc
+        raise ValueError(
+            f"No live status and state for {room}. Check MQTT access."
+        ) from exc
     raise ValueError("Broker disconnected before the room state arrived")
 
 
@@ -111,7 +115,9 @@ async def inventory(settings: MqttSettings, hue: HueSettings | None) -> Discover
             ]
         if hue is None:
             return {"devices": devices}
-        async with Hue(bridge_ip=hue.bridge_ip, app_key=hue.app_key.get_secret_value()) as bridge:
+        async with Hue(
+            bridge_ip=hue.bridge_ip, app_key=hue.app_key.get_secret_value()
+        ) as bridge:
             hue_inventory = await _hue_inventory(bridge)
         return {"devices": devices, **hue_inventory}
     except (Z2MError, HueifyError, httpx2.HTTPError) as exc:
@@ -129,7 +135,9 @@ async def _hue_inventory(bridge: Hue) -> _HueInventory:
     scenes = await bridge.clip.scenes.list()
     rooms = await bridge.clip.rooms.list()
     if lights.errors or scenes.errors or rooms.errors:
-        raise ValueError("Incomplete Hue inventory. Check the bridge and application key.")
+        raise ValueError(
+            "Incomplete Hue inventory. Check the bridge and application key."
+        )
     availability = await _availability(bridge)
     members: list[_Room] = []
     for room in rooms.data:
@@ -158,7 +166,9 @@ async def _hue_inventory(bridge: Hue) -> _HueInventory:
                 "hue_scene_id": str(scene.id),
                 "room": str(scene.group.rid),
                 "lights": [str(entry.target.rid) for entry in scene.actions]
-                if all(entry.target.rtype == ResourceType.LIGHT for entry in scene.actions)
+                if all(
+                    entry.target.rtype == ResourceType.LIGHT for entry in scene.actions
+                )
                 else [],
             }
             for scene in scenes.data

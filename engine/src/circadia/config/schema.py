@@ -29,7 +29,11 @@ def home_schema() -> JsonSchemaValue:
     schema["then"] = _room_constraints(
         {
             "required": ["hue_room"],
-            "properties": {"sensors": {"type": "array"}, "lamps": False, "hue_scenes": False},
+            "properties": {
+                "sensors": {"type": "array"},
+                "lamps": False,
+                "hue_scenes": False,
+            },
         }
     )
     schema["else"] = _room_constraints({"properties": {"sensors": {"type": "object"}}})

@@ -29,11 +29,23 @@ ROOM = "wohnzimmer"
 
 def test_a_room_extends_the_shared_schedule_and_can_skip_entries() -> None:
     schedule = {"21:00": "dim"}
-    extended = example("circadia", {"rooms/study/schedule": schedule}).policies()["study"]
-    assert [extended.scene_at(time(hour)) for hour in (12, 20, 21)] == ["bright", "warm", "dim"]
+    extended = example("circadia", {"rooms/study/schedule": schedule}).policies()[
+        "study"
+    ]
+    assert [extended.scene_at(time(hour)) for hour in (12, 20, 21)] == [
+        "bright",
+        "warm",
+        "dim",
+    ]
     schedule = {"18:30": "skip", "21:00": "dim"}
-    skipped = example("circadia", {"rooms/study/schedule": schedule}).policies()["study"]
-    assert [skipped.scene_at(time(hour)) for hour in (12, 20, 21)] == ["bright", "bright", "dim"]
+    skipped = example("circadia", {"rooms/study/schedule": schedule}).policies()[
+        "study"
+    ]
+    assert [skipped.scene_at(time(hour)) for hour in (12, 20, 21)] == [
+        "bright",
+        "bright",
+        "dim",
+    ]
 
 
 async def prepared(room: str, clock: VirtualClock, lamps: RecordingLights) -> Engine:
@@ -48,7 +60,9 @@ async def prepared(room: str, clock: VirtualClock, lamps: RecordingLights) -> En
 @pytest.mark.parametrize("return_at", [31, 40])
 async def test_lamp_lux_never_blocks_a_return_even_mid_fade(return_at: int) -> None:
     room = "flur"
-    clock = VirtualClock(datetime(2026, 12, 12, 17, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    clock = VirtualClock(
+        datetime(2026, 12, 12, 17, tzinfo=UTC), ZoneInfo("Europe/Berlin")
+    )
     lamps = RecordingLights()
     engine = await prepared(room, clock, lamps)
     pir = "0x0000000000000005"
@@ -69,7 +83,9 @@ async def test_lamp_lux_never_blocks_a_return_even_mid_fade(return_at: int) -> N
 
 
 async def test_mode_manual_and_solar_phase_have_distinct_priorities() -> None:
-    clock = VirtualClock(datetime(2026, 12, 12, 13, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
+    clock = VirtualClock(
+        datetime(2026, 12, 12, 13, tzinfo=UTC), ZoneInfo("Europe/Berlin")
+    )
     lamps = RecordingLights()
     engine = await prepared(ROOM, clock, lamps)
     await engine.handle(ROOM, SensorReportEvent("0x0000000000000002", True))
@@ -93,25 +109,35 @@ def test_room_mode_intents_are_scoped_and_reversible() -> None:
     start = b'{"action":"mode","mode":"movie"}'
     assert requests.decode(topic, start) == [(ROOM, ModeEvent("movie"))]
     assert requests.decode(topic, start, True) == []
-    assert requests.decode(topic, b'{"action":"mode","mode":null}') == [(ROOM, ModeEvent(None))]
+    assert requests.decode(topic, b'{"action":"mode","mode":null}') == [
+        (ROOM, ModeEvent(None))
+    ]
     with pytest.raises(ValueError, match="Unknown mode"):
         requests.decode("circadia/rooms/flur/intent", start)
     with pytest.raises(ValueError, match="Unknown scene"):
-        requests.decode("circadia/rooms/flur/intent", b'{"action":"scene","scene":"kino"}')
+        requests.decode(
+            "circadia/rooms/flur/intent", b'{"action":"scene","scene":"kino"}'
+        )
 
 
 @pytest.mark.parametrize(
     ("lux", "age", "expected"), [(105, 0, True), (115, 0, False), (300, 301, True)]
 )
-def test_daylight_source_hysteresis_and_age(lux: float, age: float, expected: bool) -> None:
+def test_daylight_source_hysteresis_and_age(
+    lux: float, age: float, expected: bool
+) -> None:
     config = load(EXAMPLE)
     policy = config.policies()[ROOM]
-    state = State(zigbee_bridge_online=True, online_sensors=frozenset(config.sensors_for(ROOM)))
+    state = State(
+        zigbee_bridge_online=True, online_sensors=frozenset(config.sensors_for(ROOM))
+    )
     window = "0x0000000000000004"
     door = "0x0000000000000001"
     state, _ = decide(policy, state, SensorReportEvent(window, None, 90), 0, time(12))
     state, _ = decide(policy, state, SensorReportEvent(window, None, lux), 1, time(12))
-    state, cmd = decide(policy, state, SensorReportEvent(door, True, 800), 1 + age, time(12))
+    state, cmd = decide(
+        policy, state, SensorReportEvent(door, True, 800), 1 + age, time(12)
+    )
     assert state.lux == lux
     assert cmd == (ApplyScene("hell") if expected else None)
 
@@ -119,7 +145,9 @@ def test_daylight_source_hysteresis_and_age(lux: float, age: float, expected: bo
 def test_missing_or_stale_light_reading_allows_entry() -> None:
     config = load(EXAMPLE)
     policy = config.policies()[ROOM]
-    state = State(zigbee_bridge_online=True, online_sensors=frozenset(config.sensors_for(ROOM)))
+    state = State(
+        zigbee_bridge_online=True, online_sensors=frozenset(config.sensors_for(ROOM))
+    )
     old = SensorReportEvent("0x0000000000000004", None, 600, lux_age_seconds=400)
     state, _ = decide(policy, state, old, 0, time(12))
     event = SensorReportEvent("0x0000000000000001", True)

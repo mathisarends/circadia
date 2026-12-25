@@ -20,9 +20,12 @@ class Light(Model):
 
     brightness: Percent = Field(description="0 is off, 100 is full brightness.")
     warmth: Percent | None = Field(
-        default=None, description="White light, from 0 (cold daylight) to 100 (candlelight)."
+        default=None,
+        description="White light, from 0 (cold daylight) to 100 (candlelight).",
     )
-    color: Color | None = Field(default=None, description="Colored light instead of warmth.")
+    color: Color | None = Field(
+        default=None, description="Colored light instead of warmth."
+    )
 
     @model_validator(mode="after")
     def check_tone(self) -> Self:
@@ -38,7 +41,8 @@ class PhaseLight(Light):
     """The light of a room during a phase, with the lamps that differ from it."""
 
     lamps: dict[Name, Light] = Field(
-        default_factory=dict, description="Lamps of this room with a light of their own."
+        default_factory=dict,
+        description="Lamps of this room with a light of their own.",
     )
 
 
@@ -57,7 +61,9 @@ class Context(Model):
     states: dict[Name, Name | None] = Field(
         min_length=1, description="The mode for each reported state, or null for none."
     )
-    priority: int = Field(default=0, strict=True, description="The highest active one wins.")
+    priority: int = Field(
+        default=0, strict=True, description="The highest active one wins."
+    )
     debounce: Duration = 0
     ttl: Wait = Field(description="How long one report counts without a repeat.")
 
@@ -77,9 +83,9 @@ class AdaptiveRange(Model):
         for light in (self.dark, self.bright):
             if light.warmth is None or light.brightness == 0:
                 raise advise("Adaptive light needs warmth and a brightness above 0.")
-        if self.dark.brightness < self.bright.brightness or _warmth(self.dark) < _warmth(
-            self.bright
-        ):
+        if self.dark.brightness < self.bright.brightness or _warmth(
+            self.dark
+        ) < _warmth(self.bright):
             raise advise("dark must be at least as bright and as warm as bright.")
         return self
 
@@ -87,7 +93,9 @@ class AdaptiveRange(Model):
 class Adaptive(AdaptiveRange):
     """Dim the lamps smoothly while daylight rises."""
 
-    interval: Wait = Field(default=10, description="Shortest time between two adjustments.")
+    interval: Wait = Field(
+        default=10, description="Shortest time between two adjustments."
+    )
     phases: dict[Name, AdaptiveRange] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -101,7 +109,9 @@ class WakeUp(Model):
     """Begin the first visit of a phase with the light of the night and brighten it slowly."""
 
     after: Name = Field(description="The phase that begins the day.")
-    over: Wait = Field(description="How long the lamps take to reach the scheduled light.")
+    over: Wait = Field(
+        description="How long the lamps take to reach the scheduled light."
+    )
 
 
 class Behavior(Model):
@@ -123,13 +133,16 @@ class Behavior(Model):
     )
     transitions: Fades = Fades()
     manual_override: Release = Field(
-        default="until_empty", description="How long a manual change of the lamps lasts."
+        default="until_empty",
+        description="How long a manual change of the lamps lasts.",
     )
     pause_for: Wait = Field(
-        default=1800, description="How long the MQTT action set_override pauses the schedule."
+        default=1800,
+        description="How long the MQTT action set_override pauses the schedule.",
     )
     modes: dict[Name, Name] = Field(
-        default_factory=dict, description="A scene for each mode that MQTT can switch on."
+        default_factory=dict,
+        description="A scene for each mode that MQTT can switch on.",
     )
     contexts: dict[Name, Context] = Field(default_factory=dict)
     adaptive: Adaptive | None = None
@@ -141,7 +154,9 @@ class Rule(Model):
 
     at: Name = Field(description="One of the spots of this room.")
     scene: Name
-    after: Duration = Field(default=0, description="How long somebody has to be there first.")
+    after: Duration = Field(
+        default=0, description="How long somebody has to be there first."
+    )
     phases: tuple[Name, ...] = Field(default=(), description="Only in these phases.")
 
 

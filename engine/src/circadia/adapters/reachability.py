@@ -19,7 +19,11 @@ from hueify.clip.models import (
 from circadia.adapters.fade import fade_over
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.application import Clock
-from circadia.domain import LIGHT_RECOVERY_SECONDS, LightAvailabilityEvent, ManualLightChangeEvent
+from circadia.domain import (
+    LIGHT_RECOVERY_SECONDS,
+    LightAvailabilityEvent,
+    ManualLightChangeEvent,
+)
 
 _LOG = logging.getLogger(__name__)
 _BRIGHTNESS_ROUNDING = 0.6
@@ -41,7 +45,9 @@ class Reachability:
         self._settling: dict[UUID, float] = {}
 
     def restarting(self, light: UUID) -> bool:
-        return light in self._offline or self._clock.elapsed() < self._settling.get(light, 0)
+        return light in self._offline or self._clock.elapsed() < self._settling.get(
+            light, 0
+        )
 
     def room_is_on(self, room: str) -> bool | None:
         states = set()
@@ -70,7 +76,9 @@ class Reachability:
         if device.dimming is None:
             update.dimming = None
         elif update.dimming and device.dimming.min_dim_level is not None:
-            update.dimming.brightness = max(update.dimming.brightness, device.dimming.min_dim_level)
+            update.dimming.brightness = max(
+                update.dimming.brightness, device.dimming.min_dim_level
+            )
         if device.color_temperature is None:
             update.color_temperature = None
         elif update.color_temperature and update.mirek is not None:
@@ -103,7 +111,9 @@ class Reachability:
         saved = self._last.get(light)
         if saved is None or saved.is_on is None:
             return None
-        desired = saved.model_copy() if saved.is_on else LightUpdate(on=OnState(on=False))
+        desired = (
+            saved.model_copy() if saved.is_on else LightUpdate(on=OnState(on=False))
+        )
         desired.dynamics = fade_over(seconds)
         return desired
 
@@ -118,7 +128,9 @@ class Reachability:
         try:
             return await self._refresh(report, expected)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
-            _LOG.warning("Hue connectivity snapshot unavailable (%s)", type(exc).__name__)
+            _LOG.warning(
+                "Hue connectivity snapshot unavailable (%s)", type(exc).__name__
+            )
             return []
 
     async def _refresh(
@@ -130,7 +142,9 @@ class Reachability:
         lights.raise_for_errors()
         links.raise_for_errors()
         self._lights_by_device.clear()
-        self._inventory = {light.id: light for light in lights.data if light.id in self._rooms}
+        self._inventory = {
+            light.id: light for light in lights.data if light.id in self._rooms
+        }
         for light in lights.data:
             if light.id in self._rooms:
                 self._lights_by_device.setdefault(light.owner.rid, set()).add(light.id)
@@ -154,12 +168,19 @@ class Reachability:
             self.remember(light.id, light)
         for key, properties in changed.items():
             room = self._rooms[key]
-            report(room, ManualLightChangeEvent(self.room_is_on(room), str(key), properties))
+            report(
+                room,
+                ManualLightChangeEvent(self.room_is_on(room), str(key), properties),
+            )
         return lights.data
 
     def _update(self, link: UUID, status: str | None, report: _Report) -> None:
         device = self._device_by_link.get(link)
-        if device is None or status not in ("connected", "connectivity_issue", "disconnected"):
+        if device is None or status not in (
+            "connected",
+            "connectivity_issue",
+            "disconnected",
+        ):
             return
         online = status == "connected"
         for light in self._lights_by_device.get(device, set()):
@@ -181,14 +202,22 @@ def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:
         if previous.brightness is not None and light.brightness is not None:
             if abs(previous.brightness - light.brightness) > _BRIGHTNESS_ROUNDING:
                 data["dimming"] = {"brightness": light.brightness}
-        if previous.mirek is not None and light.mirek is not None and light.color_temperature:
-            switched_to_color = light.color_temperature.mirek_valid is False and light.xy
+        if (
+            previous.mirek is not None
+            and light.mirek is not None
+            and light.color_temperature
+        ):
+            switched_to_color = (
+                light.color_temperature.mirek_valid is False and light.xy
+            )
             if switched_to_color:
                 data["color"] = light.color
             elif abs(previous.mirek - light.mirek) > _MIREK_ROUNDING:
                 data["color_temperature"] = light.color_temperature
         if previous.xy and light.xy:
-            shift = max(abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y))
+            shift = max(
+                abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y)
+            )
             if shift > _COLOR_ROUNDING:
                 data["color"] = light.color
     return LightEvent.model_validate(data)

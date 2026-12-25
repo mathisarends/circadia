@@ -61,7 +61,9 @@ def test_room_intents_decode_to_events(payload: bytes, expected: Event) -> None:
     topic = "circadia/rooms/study/intent"
     decoder = RequestDecoder(load(CONFIG))
     assert decoder.decode(topic, payload) == [("study", expected)]
-    with_correlation_id = json.dumps({**json.loads(payload), "correlation_id": "screen-42"})
+    with_correlation_id = json.dumps(
+        {**json.loads(payload), "correlation_id": "screen-42"}
+    )
     assert decoder.decode(topic, with_correlation_id.encode()) == [("study", expected)]
 
 

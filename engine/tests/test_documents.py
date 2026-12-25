@@ -26,14 +26,24 @@ rooms:
         ("rooms/flur/max_age", "5m", '"2m"', "5m"),
         ("rooms/flur/lamps/ceiling/spot", "wall", "spot: door", "spot: wall"),
         ("rooms/flur/lamps/ceiling/tone", "fixed", "door}", "door, tone: fixed}"),
-        ("rooms/flur/lamps/wall/spot", "door", "hue: b\n", "hue: b\n        spot: door\n"),
+        (
+            "rooms/flur/lamps/wall/spot",
+            "door",
+            "hue: b\n",
+            "hue: b\n        spot: door\n",
+        ),
         (
             "rooms/flur/lamps/floor",
             {"hue": "c"},
             "hue: b\n",
             "hue: b\n      floor: {hue: c}\n",
         ),
-        ("rooms/bad/spots", ["tub", "sink"], "name: Bad}", "name: Bad, spots: [tub, sink]}"),
+        (
+            "rooms/bad/spots",
+            ["tub", "sink"],
+            "name: Bad}",
+            "name: Bad, spots: [tub, sink]}",
+        ),
         (
             "rooms/flur/sensors/door",
             {"zigbee": "0x1", "detects": "motion"},
@@ -52,7 +62,9 @@ def test_setting_an_entry_keeps_every_other_byte(
     place: str, value: object, before: str, after: str, newline: str
 ) -> None:
     text = TEXT.replace("\n", newline)
-    document = read_document("circadia.yml", text).with_value(tuple(place.split("/")), value)
+    document = read_document("circadia.yml", text).with_value(
+        tuple(place.split("/")), value
+    )
     assert TEXT.count(before) == 1
     assert document.text == TEXT.replace(before, after).replace("\n", newline)
 
@@ -80,7 +92,9 @@ def test_removing_the_last_entry_leaves_an_empty_one() -> None:
 
 
 def test_setting_an_entry_keeps_its_key_as_written() -> None:
-    document = read_document("circadia.yml", '"06:30": bright\n').with_value(("06:30",), "dim")
+    document = read_document("circadia.yml", '"06:30": bright\n').with_value(
+        ("06:30",), "dim"
+    )
     assert document.text == '"06:30": dim\n'
 
 
@@ -96,13 +110,26 @@ def test_setting_an_entry_keeps_its_key_as_written() -> None:
         ("-1.5", -1.5),
     ],
 )
-def test_null_booleans_and_decimal_numbers_are_values(scalar: str, value: object) -> None:
+def test_null_booleans_and_decimal_numbers_are_values(
+    scalar: str, value: object
+) -> None:
     assert read_document("circadia.yml", f"key: {scalar}\n").data == {"key": value}
 
 
 @pytest.mark.parametrize(
     "scalar",
-    ["06:30", "18:30", "off", "on", "yes", "True", "0x00158d0001a2b3c4", "007", "1e3", "2m"],
+    [
+        "06:30",
+        "18:30",
+        "off",
+        "on",
+        "yes",
+        "True",
+        "0x00158d0001a2b3c4",
+        "007",
+        "1e3",
+        "2m",
+    ],
 )
 def test_times_words_and_addresses_stay_text_without_quotes(scalar: str) -> None:
     assert read_document("circadia.yml", f"22:00: {scalar}\n").data == {"22:00": scalar}
@@ -118,15 +145,22 @@ def test_times_words_and_addresses_stay_text_without_quotes(scalar: str) -> None
         ("{d: 4, a: 1, c: 3}\n", "{d: 4, a: 1, b: 2, c: 3}\n"),
     ],
 )
-def test_a_new_entry_goes_where_the_order_of_keys_puts_it(text: str, expected: str) -> None:
-    document = read_document("circadia.yml", text).with_value(("b",), 2, ("a", "b", "c", "d"))
+def test_a_new_entry_goes_where_the_order_of_keys_puts_it(
+    text: str, expected: str
+) -> None:
+    document = read_document("circadia.yml", text).with_value(
+        ("b",), 2, ("a", "b", "c", "d")
+    )
     assert document.text == expected
 
 
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("a: 1\nb:\n  c: 2\n  c: 3\n", "circadia.yml:4  b.c: This entry is already on line 3."),
+        (
+            "a: 1\nb:\n  c: 2\n  c: 3\n",
+            "circadia.yml:4  b.c: This entry is already on line 3.",
+        ),
         ("a: [\n", "circadia.yml:2  This is not valid YAML"),
         ("- a\n", 'circadia.yml:1  Expected entries such as "rooms:".'),
         ("? [a, b]\n: 1\n", "circadia.yml:1  Use plain text as a key."),

@@ -1,6 +1,12 @@
 from dataclasses import replace
 
-from circadia.domain.commands import WARNING_FADE_SECONDS, ApplyScene, Dim, RestoreManual, TurnOff
+from circadia.domain.commands import (
+    WARNING_FADE_SECONDS,
+    ApplyScene,
+    Dim,
+    RestoreManual,
+    TurnOff,
+)
 from circadia.domain.controls import Inputs
 from circadia.domain.manual import pending_scene
 from circadia.domain.policy import Policy
@@ -39,7 +45,9 @@ def tick(policy: Policy, state: State, now: float, scene: str) -> Decision:
 def _end_countdown(policy: Policy, state: State, now: float) -> Decision:
     if _should_warn(policy, state):
         seconds = policy.transitions.warn_seconds
-        state = replace(state.with_context(warning=True), vacancy_deadline=now + seconds)
+        state = replace(
+            state.with_context(warning=True), vacancy_deadline=now + seconds
+        )
         return state, Dim(transition_seconds=min(WARNING_FADE_SECONDS, seconds))
     return _turn_off_vacant_room(replace(state, occupied=False, vacancy_deadline=None))
 
@@ -74,7 +82,9 @@ def _reconcile(
         return state, RestoreManual(recovery.lights)
     if state.occupied is None or state.context.leaving:
         return state, None
-    if state.occupied and recovery.lights.issubset(h.light for h in state.context.holds):
+    if state.occupied and recovery.lights.issubset(
+        h.light for h in state.context.holds
+    ):
         return state, RestoreManual(recovery.lights)
     if state.occupied and (state.light_on or needs_light(policy, state, now)):
         return replace(state, schedule_scene_at_last_write=scene), ApplyScene(scene)

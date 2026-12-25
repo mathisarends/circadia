@@ -17,14 +17,18 @@ _RADAR = "0x00000000000000aa"
 @pytest.fixture
 def snapshot() -> dict[str, Any]:
     data = json.loads(Path("examples/inventory.json").read_text(encoding="utf-8"))
-    data["devices"].append({"name": "Aqara FP1", "ieee": _RADAR, "capabilities": ["presence"]})
+    data["devices"].append(
+        {"name": "Aqara FP1", "ieee": _RADAR, "capabilities": ["presence"]}
+    )
     return data
 
 
 @pytest.fixture
 def home_path(tmp_path: Path, snapshot: dict[str, Any]) -> Path:
     path = tmp_path / "home.yml"
-    path.write_text(draft(snapshot, "Europe/Berlin", [], compact=True).text, encoding="utf-8")
+    path.write_text(
+        draft(snapshot, "Europe/Berlin", [], compact=True).text, encoding="utf-8"
+    )
     return path
 
 
@@ -53,13 +57,17 @@ def invoke(
     return call
 
 
-def test_preview_assignment_move_ignore_and_restore(invoke: Invoke, home_path: Path) -> None:
+def test_preview_assignment_move_ignore_and_restore(
+    invoke: Invoke, home_path: Path
+) -> None:
     before = home_path.read_bytes()
     assert not invoke("assign", "Aqara FP1", "flur", "--dry-run")["saved"]
     assert home_path.read_bytes() == before
     assert invoke("assign", "Aqara FP1", "flur")["saved"]
     assert not invoke("assign", _RADAR, "flur")["changed"]
-    assert "Use move" in invoke("assign", "Aqara FP1", "wohnzimmer", error=True)["error"]
+    assert (
+        "Use move" in invoke("assign", "Aqara FP1", "wohnzimmer", error=True)["error"]
+    )
     assert invoke("move", "Aqara FP1", "wohnzimmer")["previous"] == "flur"
     assert "aqara_fp1" not in invoke("show", "flur")["sensors"]
     assert invoke("show", "wohnzimmer")["sensors"]["aqara_fp1"]["detects"] == "presence"
@@ -70,7 +78,9 @@ def test_preview_assignment_move_ignore_and_restore(invoke: Invoke, home_path: P
     assert not load(home_path).home.ignored
 
 
-def test_agent_can_start_with_only_a_named_sensor(invoke: Invoke, snapshot: dict[str, Any]) -> None:
+def test_agent_can_start_with_only_a_named_sensor(
+    invoke: Invoke, snapshot: dict[str, Any]
+) -> None:
     snapshot["devices"] = snapshot["devices"][-1:]
     result = invoke("init", "--assign", "Aqara FP1=flur")
     assert result["rooms"] == ["flur"]
@@ -91,7 +101,9 @@ def test_ambiguous_names_have_candidates(
     invoke: Invoke, home_path: Path, snapshot: dict[str, Any]
 ) -> None:
     before = home_path.read_bytes()
-    snapshot["devices"].append({**snapshot["devices"][-1], "ieee": "0x00000000000000bb"})
+    snapshot["devices"].append(
+        {**snapshot["devices"][-1], "ieee": "0x00000000000000bb"}
+    )
     report = invoke("assign", "Aqara FP1", "flur", error=True)
     assert report["candidates"] == [_RADAR, "0x00000000000000bb"]
     assert home_path.read_bytes() == before
@@ -162,7 +174,9 @@ def test_sync_preserves_settings_and_renames_hardware(
         ("kitchen", 180),
     ],
 )
-def test_room_overrides_profile_over_defaults(profile: str, delay: int, home_path: Path) -> None:
+def test_room_overrides_profile_over_defaults(
+    profile: str, delay: int, home_path: Path
+) -> None:
     text = home_path.read_text(encoding="utf-8").replace(
         "  flur:", f"  flur:\n    profile: {profile}", 1
     )
@@ -172,7 +186,9 @@ def test_room_overrides_profile_over_defaults(profile: str, delay: int, home_pat
 
 
 def test_typo_in_sensor_list_reports_index(home_path: Path) -> None:
-    broken = home_path.read_text(encoding="utf-8").replace("Wohnzimmer/Sofa]", "Unknown]")
+    broken = home_path.read_text(encoding="utf-8").replace(
+        "Wohnzimmer/Sofa]", "Unknown]"
+    )
     with pytest.raises(ConfigError) as exc:
         parse(broken)
     assert exc.value.problems[0].path == "rooms.wohnzimmer.sensors[2]"
@@ -207,7 +223,9 @@ def test_doctor_finds_unautomated_rooms_and_spare_lamps(
 ) -> None:
     invoke("ignore", "Wohnzimmer/Sofa")
     invoke("ignore", "Wohnzimmer/Eingang")
-    snapshot["lights"].append({"name": "Spare", "id": "00000000-0000-4000-8000-000000000022"})
+    snapshot["lights"].append(
+        {"name": "Spare", "id": "00000000-0000-4000-8000-000000000022"}
+    )
     snapshot["rooms"][0]["lights"].pop(0)
     report = invoke("doctor")
     living = report["rooms"][1]

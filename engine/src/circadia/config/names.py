@@ -52,9 +52,12 @@ def _unused(
 ) -> list[tuple[str, ...]]:
     if not isinstance(entry, Mapping):
         return [] if place in used else [place]
-    unused_inside = [_unused((*place, name), item, used) for name, item in entry.items()]
+    unused_inside = [
+        _unused((*place, name), item, used) for name, item in entry.items()
+    ]
     wholly_unused = all(
-        gone == [(*place, name)] for gone, name in zip(unused_inside, entry, strict=True)
+        gone == [(*place, name)]
+        for gone, name in zip(unused_inside, entry, strict=True)
     )
     if unused_inside and wholly_unused:
         return [place]
@@ -96,7 +99,10 @@ class _Lookup:
     def _room(self, place: Place, room: dict[str, JsonValue]) -> None:
         hue_room = room.get("hue_room")
         self._swap(room, "hue_room", place, (_HUE_ROOM.table,), _HUE_ROOM)
-        for group, key, kind in (("lamps", "hue", _LAMP), ("sensors", "zigbee", _SENSOR)):
+        for group, key, kind in (
+            ("lamps", "hue", _LAMP),
+            ("sensors", "zigbee", _SENSOR),
+        ):
             for alias, entry in _entries(room.get(group)):
                 if isinstance(entry, dict):
                     self._swap(entry, key, (*place, group, alias), (kind.table,), kind)
@@ -105,7 +111,9 @@ class _Lookup:
             return
         for alias in scenes:
             if not isinstance(hue_room, str):
-                self._complain((*place, "hue_scenes", alias), "Name the Hue room in hue_room.")
+                self._complain(
+                    (*place, "hue_scenes", alias), "Name the Hue room in hue_room."
+                )
             table = ("hue_scenes", hue_room if isinstance(hue_room, str) else "")
             self._swap(scenes, alias, (*place, "hue_scenes"), table, _SCENE)
 
@@ -143,7 +151,9 @@ def _entries(group: object) -> list[tuple[str, object]]:
 def _unknown(name: str, table: Mapping[str, object], kind: _Kind) -> str:
     if _is_id(name):
         return f"Write the name that {kind.app} shows. Its ID belongs under ids."
-    message = f'There is no {kind.what} "{name}" under ids. circadia sync adds new ones.'
+    message = (
+        f'There is no {kind.what} "{name}" under ids. circadia sync adds new ones.'
+    )
     return suggest(message, name, table)
 
 

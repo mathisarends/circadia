@@ -23,7 +23,11 @@ def sensor_report(
     all_presence_sensors_reported = policy.presence <= readings.keys()
     if report.active or presence_detected:
         vacancy_deadline = None
-        if all_presence_sensors_reported and not presence_detected and can_clear(policy, state):
+        if (
+            all_presence_sensors_reported
+            and not presence_detected
+            and can_clear(policy, state)
+        ):
             vacancy_deadline = now + policy.vacancy_timeout_seconds
         state = replace(
             state.with_context(leaving=False, warning=False),
@@ -50,7 +54,11 @@ def sensor_report(
             state.with_context(leaving=bool(policy.presence)),
             vacancy_deadline=now + vacancy_delay_seconds(policy, state),
         )
-    elif state.occupied and all_presence_sensors_reported and report.sensor in policy.presence:
+    elif (
+        state.occupied
+        and all_presence_sensors_reported
+        and report.sensor in policy.presence
+    ):
         state = state.with_context(leaving=True)
     return state, None
 
@@ -67,7 +75,11 @@ def needs_light(policy: Policy, state: State, now: float) -> bool:
     if state.context.mode is not None or policy.daylight is None:
         return True
     sample = state.context.ambient
-    return sample is None or now - sample.at > policy.ambient.max_age_seconds or sample.dark
+    return (
+        sample is None
+        or now - sample.at > policy.ambient.max_age_seconds
+        or sample.dark
+    )
 
 
 def can_clear(policy: Policy, state: State) -> bool:
@@ -85,12 +97,17 @@ def vacancy_delay_seconds(policy: Policy, state: State) -> float:
     return max(policy.vacancy_timeout_seconds, policy.scene_pause_seconds)
 
 
-def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: float) -> State:
+def _observe_lux(
+    policy: Policy, state: State, report: SensorReportEvent, now: float
+) -> State:
     lux = report.lux
     assert lux is not None
     state = state.with_context(lux=lux)
     at = now - report.lux_age_seconds
-    if policy.rules.adaptive and report.lux_age_seconds <= policy.ambient.max_age_seconds:
+    if (
+        policy.rules.adaptive
+        and report.lux_age_seconds <= policy.ambient.max_age_seconds
+    ):
         control = state.context.control.observe(
             policy.rules.adaptive, lux, at, policy.ambient.max_age_seconds
         )
@@ -109,4 +126,6 @@ def _observe_lux(policy: Policy, state: State, report: SensorReportEvent, now: f
         and at - previous.at <= policy.ambient.max_age_seconds
     ):
         dark_below += policy.ambient.hysteresis_lux
-    return state.with_context(ambient=AmbientReading(report.sensor, lux, at, lux < dark_below))
+    return state.with_context(
+        ambient=AmbientReading(report.sensor, lux, at, lux < dark_below)
+    )

@@ -18,7 +18,12 @@ class Components(Provider):
 
     @provide
     def engine(
-        self, config: Config, clock: Clock, lights: Lights, publisher: Publisher, journal: Journal
+        self,
+        config: Config,
+        clock: Clock,
+        lights: Lights,
+        publisher: Publisher,
+        journal: Journal,
     ) -> Engine:
         return Engine(
             policies=config.policies(),

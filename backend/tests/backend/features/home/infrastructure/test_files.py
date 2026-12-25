@@ -60,33 +60,47 @@ async def test_starts_with_the_sample_home(files: HomeFiles) -> None:
     home = await files.load()
 
     assert [phase.name for phase in home.phases] == ["Morgen", "Tag", "Abend", "Nacht"]
-    assert [room.name for room in home.rooms] == ["Arbeitszimmer", "Flur", "Schlafzimmer"]
+    assert [room.name for room in home.rooms] == [
+        "Arbeitszimmer",
+        "Flur",
+        "Schlafzimmer",
+    ]
     assert [(device.name, device.room_id) for device in home.spare] == [
         ("Stehlampe", "schlafzimmer"),
         ("Neuer Sensor", None),
     ]
 
 
-async def test_a_lamp_is_shown_without_the_room_hue_needs_in_its_name(files: HomeFiles) -> None:
+async def test_a_lamp_is_shown_without_the_room_hue_needs_in_its_name(
+    files: HomeFiles,
+) -> None:
     bedroom = _room(await files.load(), "schlafzimmer")
 
     assert bedroom.lamps[0].name == "Deckenlampe"
 
 
-async def test_keeps_a_home_that_already_exists(files: HomeFiles, tmp_path: Path) -> None:
+async def test_keeps_a_home_that_already_exists(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     await files.load()
-    own = _config(tmp_path).replace("hue_room: Flur\n", "hue_room: Flur\n    name: Diele\n", 1)
+    own = _config(tmp_path).replace(
+        "hue_room: Flur\n", "hue_room: Flur\n    name: Diele\n", 1
+    )
     (tmp_path / "circadia.yml").write_text(own, encoding="utf-8")
 
     assert _room(await HomeFiles(tmp_path).load(), "flur").name == "Diele"
 
 
-async def test_renaming_a_room_only_adds_its_display_name(files: HomeFiles, tmp_path: Path) -> None:
+async def test_renaming_a_room_only_adds_its_display_name(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     hallway = _room(await files.load(), "flur")
     before = _config(tmp_path)
     plan = _floorplan(tmp_path)
 
-    changed = await files.change(HomeChange(rooms={"flur": replace(hallway, name="Diele")}))
+    changed = await files.change(
+        HomeChange(rooms={"flur": replace(hallway, name="Diele")})
+    )
 
     assert _room(changed, "flur").name == "Diele"
     added = set(_config(tmp_path).splitlines()) - set(before.splitlines())
@@ -102,7 +116,9 @@ async def test_the_light_of_one_lamp_is_kept_for_its_phase(
     evening = RoomLight(40, 70, {_FRONT_LAMP: Light(12.34, 90)})
     applied = {**hallway.applied, "abend": evening}
 
-    changed = await files.change(HomeChange(rooms={"flur": replace(hallway, applied=applied)}))
+    changed = await files.change(
+        HomeChange(rooms={"flur": replace(hallway, applied=applied)})
+    )
 
     saved = _room(changed, "flur").applied
     assert saved["abend"] == RoomLight(40, 70, {_FRONT_LAMP: Light(12.3, 90)})
@@ -110,7 +126,9 @@ async def test_the_light_of_one_lamp_is_kept_for_its_phase(
     assert "vorn: {brightness: 12.3, warmth: 90" in _config(tmp_path)
 
 
-async def test_changed_phases_are_saved_in_words(files: HomeFiles, tmp_path: Path) -> None:
+async def test_changed_phases_are_saved_in_words(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     home = await files.load()
     morning, day, evening, night = home.phases
     changed_phases = (
@@ -140,13 +158,21 @@ async def test_a_new_phase_needs_light_in_every_room(files: HomeFiles) -> None:
 
     changed = await files.change(HomeChange(phases=phases, rooms=rooms))
 
-    assert [phase.id for phase in changed.phases] == ["morgen", "tag", "mittag", "abend", "nacht"]
+    assert [phase.id for phase in changed.phases] == [
+        "morgen",
+        "tag",
+        "mittag",
+        "abend",
+        "nacht",
+    ]
     assert _room(changed, "flur").applied["mittag"] == RoomLight(77, 11)
     with pytest.raises(HomeRejectedError, match="no light for Mittag"):
         await files.change(HomeChange(phases=phases, rooms={"flur": home.rooms[1]}))
 
 
-async def test_a_removed_phase_leaves_no_light_behind(files: HomeFiles, tmp_path: Path) -> None:
+async def test_a_removed_phase_leaves_no_light_behind(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     home = await files.load()
 
     changed = await files.change(HomeChange(phases=home.phases[:-1]))
@@ -170,7 +196,9 @@ async def test_a_sensor_can_move_to_another_room(files: HomeFiles) -> None:
     )
 
     assert _room(changed, "schlafzimmer").sensors == (moved,)
-    assert [sensor.id for sensor in _room(changed, "flur").sensors] == [hallway.sensors[0].id]
+    assert [sensor.id for sensor in _room(changed, "flur").sensors] == [
+        hallway.sensors[0].id
+    ]
 
 
 async def test_a_found_sensor_can_be_assigned_and_taken_back(files: HomeFiles) -> None:
@@ -194,14 +222,18 @@ async def test_a_found_sensor_can_be_assigned_and_taken_back(files: HomeFiles) -
     assert _NEW_SENSOR in {device.id for device in taken_back.spare}
 
 
-async def test_a_spare_lamp_can_be_placed_in_its_own_room(files: HomeFiles, tmp_path: Path) -> None:
+async def test_a_spare_lamp_can_be_placed_in_its_own_room(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     home = await files.load()
     bedroom = _room(home, "schlafzimmer")
     lamp = replace(bedroom.lamps[0], id=_FLOOR_LAMP, name="Stehlampe", x=3, z=3)
     config = _config(tmp_path)
 
     changed = await files.change(
-        HomeChange(rooms={"schlafzimmer": replace(bedroom, lamps=(*bedroom.lamps, lamp))})
+        HomeChange(
+            rooms={"schlafzimmer": replace(bedroom, lamps=(*bedroom.lamps, lamp))}
+        )
     )
 
     assert _room(changed, "schlafzimmer").lamps[-1] == lamp
@@ -213,16 +245,27 @@ async def test_a_reshaped_room_only_changes_the_floor_plan(
 ) -> None:
     hallway = _room(await files.load(), "flur")
     config = _config(tmp_path)
-    corners = (Point(0, 0), Point(2, 0), Point(2, 1), Point(1, 1), Point(1, 2), Point(0, 2))
+    corners = (
+        Point(0, 0),
+        Point(2, 0),
+        Point(2, 1),
+        Point(1, 1),
+        Point(1, 2),
+        Point(0, 2),
+    )
 
-    changed = await files.change(HomeChange(rooms={"flur": replace(hallway, shape=corners)}))
+    changed = await files.change(
+        HomeChange(rooms={"flur": replace(hallway, shape=corners)})
+    )
 
     assert _room(changed, "flur").shape == corners
     assert _config(tmp_path) == config
     assert _floorplan(tmp_path).startswith("# Where rooms, doors and devices are.")
 
 
-async def test_a_room_off_the_plan_waits_with_its_light(files: HomeFiles, tmp_path: Path) -> None:
+async def test_a_room_off_the_plan_waits_with_its_light(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     home = await files.load()
     config = _config(tmp_path)
 
@@ -252,7 +295,9 @@ async def test_a_room_without_hue_is_only_drawn(files: HomeFiles) -> None:
         )
 
 
-async def test_an_edit_in_the_file_is_noticed_once(files: HomeFiles, tmp_path: Path) -> None:
+async def test_an_edit_in_the_file_is_noticed_once(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     await files.load()
     assert await files.reload() is None
     edited = _config(tmp_path).replace("turn_off_after: 90s", "turn_off_after: 3m")
@@ -279,9 +324,13 @@ async def test_a_broken_edit_is_ignored_and_never_overwritten(
     assert _config(tmp_path) == broken
 
 
-async def test_a_home_without_a_location_has_no_sun_times(files: HomeFiles, tmp_path: Path) -> None:
+async def test_a_home_without_a_location_has_no_sun_times(
+    files: HomeFiles, tmp_path: Path
+) -> None:
     located = await files.load()
-    text = _config(tmp_path).replace("location: {latitude: 52.52, longitude: 13.405}\n", "")
+    text = _config(tmp_path).replace(
+        "location: {latitude: 52.52, longitude: 13.405}\n", ""
+    )
     (tmp_path / "circadia.yml").write_text(text, encoding="utf-8")
 
     unknown = await files.load()
@@ -301,7 +350,9 @@ async def test_light_from_a_schedule_moves_to_its_phase_when_it_changes(
     scenes:
       arbeiten: {vorn: {brightness: 90, warmth: 5}}
 """
-    scheduled = text[:start] + schedule + text[text.index("  schlafzimmer:\n    hue_room") :]
+    scheduled = (
+        text[:start] + schedule + text[text.index("  schlafzimmer:\n    hue_room") :]
+    )
     (tmp_path / "circadia.yml").write_text(scheduled, encoding="utf-8")
 
     hallway = _room(await files.load(), "flur")
@@ -310,7 +361,9 @@ async def test_light_from_a_schedule_moves_to_its_phase_when_it_changes(
     assert hallway.applied["tag"].of(hallway.lamps[0].id) == Light(0, 0)
 
     applied = {**hallway.applied, "abend": RoomLight(30, 70)}
-    changed = await files.change(HomeChange(rooms={"flur": replace(hallway, applied=applied)}))
+    changed = await files.change(
+        HomeChange(rooms={"flur": replace(hallway, applied=applied)})
+    )
     assert _room(changed, "flur").applied == applied
     assert "abend: dim" not in _config(tmp_path)
 

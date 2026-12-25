@@ -36,7 +36,9 @@ def print_calibration(result: Calibration, as_json: bool) -> None:
         return
     below = result["below_lux"]
     bright = below + result["hysteresis_lux"]
-    print(f"{result['room']}  /  {result['samples']} sample(s), median {result['median_lux']:g} lx")
+    print(
+        f"{result['room']}  /  {result['samples']} sample(s), median {result['median_lux']:g} lx"
+    )
     print(f"Previous threshold      {result['previous_below_lux']:g} lx")
     print(f"Light on entry below    {below} lx")
     print(f"Bright again at         {bright} lx")
@@ -55,7 +57,12 @@ class _ProblemRecord(TypedDict):
 
 def records(problems: Iterable[Problem]) -> list[_ProblemRecord]:
     return [
-        {"file": item.file, "line": item.line, "path": item.path, "message": item.message}
+        {
+            "file": item.file,
+            "line": item.line,
+            "path": item.path,
+            "message": item.message,
+        }
         for item in problems
     ]
 
@@ -105,7 +112,9 @@ def _describe_decision(report: Mapping[str, object]) -> None:
         value = report.get(key)
         if value:
             label = key.replace("_", " ").capitalize()
-            print(f"{label:<24}{', '.join(value) if isinstance(value, list) else value}")
+            print(
+                f"{label:<24}{', '.join(value) if isinstance(value, list) else value}"
+            )
     _describe_lamps(report)
     lux = report.get("ambient_lux", report.get("lux"))
     reading = f"{lux} lx" if lux is not None else "unknown"
@@ -132,4 +141,6 @@ def _describe_lamps(report: Mapping[str, object]) -> None:
         for lamp, hold in holds.items():
             expiry = f" ({hold['until']})" if hold.get("until") else ""
             changes = ", ".join(hold["properties"]) or "adjusted"
-            print(f"Manual lamp             {lamp} ({changes}) until {hold['release']}{expiry}")
+            print(
+                f"Manual lamp             {lamp} ({changes}) until {hold['release']}{expiry}"
+            )

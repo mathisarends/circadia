@@ -23,7 +23,9 @@ type _Event = dict[str, Any]
 
 
 @pytest.fixture
-async def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FastAPI]:
+async def app(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[FastAPI]:
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path))
     app = Composition(features=[feature]).build(FastAPI())
     async with running(app):
@@ -50,7 +52,9 @@ async def test_a_saved_room_reaches_every_screen(app: FastAPI) -> None:
     ):
         hallway = _room((await _next(home_here, "snapshot"))["home"], "flur")
 
-        saved = await here.request("home.change", {"rooms": {"flur": {**hallway, "name": "Diele"}}})
+        saved = await here.request(
+            "home.change", {"rooms": {"flur": {**hallway, "name": "Diele"}}}
+        )
 
         assert _room(saved, "flur")["name"] == "Diele"
 
@@ -73,10 +77,14 @@ async def test_a_rejected_change_says_why(app: FastAPI) -> None:
 
     assert failure.value.problem is not None
     assert failure.value.code == "home_rejected"
-    assert (failure.value.problem.model_extra or {})["reason"].startswith("Each device needs")
+    assert (failure.value.problem.model_extra or {})["reason"].startswith(
+        "Each device needs"
+    )
 
 
-async def test_a_preview_reaches_the_lamps_until_the_screen_leaves(app: FastAPI) -> None:
+async def test_a_preview_reaches_the_lamps_until_the_screen_leaves(
+    app: FastAPI,
+) -> None:
     light = {"brightness": 7, "warmth": 93}
     show = {"room_id": "arbeitszimmer", "lights": {_CEILING_LAMP: light}}
     async with (
@@ -111,11 +119,15 @@ async def test_motion_and_switches_from_outside_are_reported(app: FastAPI) -> No
         moved = await http.post(f"/simulation/sensors/{_DOOR_SENSOR}/motion")
         assert moved.status_code == 204
         sensor = await _next(home, "sensor")
-        while not sensor["sensor"]["isActive"] or sensor["sensor"]["id"] != _DOOR_SENSOR:
+        while (
+            not sensor["sensor"]["isActive"] or sensor["sensor"]["id"] != _DOOR_SENSOR
+        ):
             sensor = await _next(home, "sensor")
         assert sensor["sensor"] == {"id": _DOOR_SENSOR, "isActive": True, "battery": 12}
 
-        switched = await http.put(f"/simulation/lamps/{_CEILING_LAMP}", json={"isOn": False})
+        switched = await http.put(
+            f"/simulation/lamps/{_CEILING_LAMP}", json={"isOn": False}
+        )
         assert switched.status_code == 204
         lamp = await _next(home, "lamp")
         while lamp["lamp"]["id"] != _CEILING_LAMP or lamp["lamp"]["isOn"]:
@@ -123,7 +135,9 @@ async def test_motion_and_switches_from_outside_are_reported(app: FastAPI) -> No
 
 
 async def test_other_websites_cannot_connect(app: FastAPI) -> None:
-    client = WebSocketTestClient(app, "/live", headers={"Origin": "https://other.example"})
+    client = WebSocketTestClient(
+        app, "/live", headers={"Origin": "https://other.example"}
+    )
 
     with pytest.raises(HandshakeRejected) as rejection:
         async with client:

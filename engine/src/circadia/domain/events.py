@@ -27,7 +27,9 @@ class SensorReportEvent:
     lux: float | None = None
     battery: float | None = None
     lux_age_seconds: float = 0
-    kind: Literal[EventKind.SENSOR_REPORT] = field(default=EventKind.SENSOR_REPORT, init=False)
+    kind: Literal[EventKind.SENSOR_REPORT] = field(
+        default=EventKind.SENSOR_REPORT, init=False
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +70,17 @@ class LightAvailabilityEvent:
 
 @dataclass(frozen=True, slots=True)
 class OffRequestedEvent:
-    kind: Literal[EventKind.OFF_REQUESTED] = field(default=EventKind.OFF_REQUESTED, init=False)
+    kind: Literal[EventKind.OFF_REQUESTED] = field(
+        default=EventKind.OFF_REQUESTED, init=False
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class SceneRequestedEvent:
     scene: str
-    kind: Literal[EventKind.SCENE_REQUESTED] = field(default=EventKind.SCENE_REQUESTED, init=False)
+    kind: Literal[EventKind.SCENE_REQUESTED] = field(
+        default=EventKind.SCENE_REQUESTED, init=False
+    )
 
 
 @dataclass(frozen=True, slots=True)

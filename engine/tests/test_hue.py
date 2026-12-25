@@ -56,27 +56,40 @@ async def test_phase_fade_accepts_progress_but_keeps_manual_off_and_dimming(
     clock = virtual_clock()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
 
-    async with bridge.follow(config, clock, lambda _room, event: reports.append(event)) as lights:
+    async with bridge.follow(
+        config, clock, lambda _room, event: reports.append(event)
+    ) as lights:
         await lights.apply("wohnzimmer", ApplyScene("hell"))
         await lights.apply("wohnzimmer", ApplyScene("abendrot", 900))
         clock.seconds += 450
-        bridge.report("light", lamp, dimming={"brightness": 60}, color_temperature={"mirek": 334})
+        bridge.report(
+            "light", lamp, dimming={"brightness": 60}, color_temperature={"mirek": 334}
+        )
         bridge.report("light", ceiling, dimming={"brightness": 42.5})
         await bridge.settle()
         assert not reports
         bridge.report("light", lamp, **manual)
         await bridge.settle()
         tv_light_still_on = True
-        assert reports == [ManualLightChangeEvent(tv_light_still_on, lamp, frozenset({prop}))]
+        assert reports == [
+            ManualLightChangeEvent(tv_light_still_on, lamp, frozenset({prop}))
+        ]
         bridge.writes.clear()
-        await lights.apply("wohnzimmer", ApplyScene("hell", protected=frozenset({lamp})))
-        assert set(dict(bridge.writes)) == {ceiling, lamp_id(config, "wohnzimmer", "tv_licht")}
+        await lights.apply(
+            "wohnzimmer", ApplyScene("hell", protected=frozenset({lamp}))
+        )
+        assert set(dict(bridge.writes)) == {
+            ceiling,
+            lamp_id(config, "wohnzimmer", "tv_licht"),
+        }
         bridge.writes.clear()
         await lights.apply("wohnzimmer", RestoreManual(frozenset({lamp})))
         assert bridge.writes == [(lamp, {**restored, "dynamics": {"duration": 0}})]
 
 
-async def test_restoring_partial_manual_adjustments_targets_only_the_returned_lamp() -> None:
+async def test_restoring_partial_manual_adjustments_targets_only_the_returned_lamp() -> (
+    None
+):
     config = load(Path("config/ambient.yml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     bridge = FakeBridge()
@@ -103,7 +116,9 @@ async def test_restoring_partial_manual_adjustments_targets_only_the_returned_la
         assert len(reports) == 3
 
 
-async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps() -> None:
+async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps() -> (
+    None
+):
     config = load(Path("config/ambient.yml"))
     room = "wohnzimmer"
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
@@ -123,10 +138,16 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
                 "dimming": {"brightness": 45},
             }
         )
-    connectivity: dict[str, object] = {"id": link, "owner": owner, "status": "connected"}
+    connectivity: dict[str, object] = {
+        "id": link,
+        "owner": owner,
+        "status": "connected",
+    }
     bridge.inventory["zigbee_connectivity"].append(connectivity)
 
-    def observe(name: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+    def observe(
+        name: str, event: ManualLightChangeEvent | LightAvailabilityEvent
+    ) -> None:
         reports.append((name, event))
 
     async with bridge.follow(config, clock, observe):
@@ -135,14 +156,21 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
             row["dimming"] = {"brightness": 70}
         bridge.disconnect()
         await bridge.settle()
-        assert reports == [(room, ManualLightChangeEvent(True, lamp, frozenset({"brightness"})))]
+        assert reports == [
+            (room, ManualLightChangeEvent(True, lamp, frozenset({"brightness"})))
+        ]
         reports.clear()
         bridge.report("light", lamp, on={"on": False})
         await bridge.settle()
         off_change = ManualLightChangeEvent(False, lamp, frozenset({"power"}))
         assert reports == [(room, off_change)]
         reports.clear()
-        for value in ("connectivity_issue", "connectivity_issue", "connected", "connected"):
+        for value in (
+            "connectivity_issue",
+            "connectivity_issue",
+            "connected",
+            "connected",
+        ):
             bridge.report("zigbee_connectivity", link, status=value)
             bridge.report("light", lamp, on={"on": True})
         await bridge.settle()
@@ -157,7 +185,9 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
         reports.clear()
         bridge.disconnect()
         await bridge.settle()
-        assert reports == [(room, ManualLightChangeEvent(True, lamp, frozenset({"power"})))]
+        assert reports == [
+            (room, ManualLightChangeEvent(True, lamp, frozenset({"power"})))
+        ]
         for value in ("connectivity_issue", "connected"):
             connectivity["status"] = value
             bridge.disconnect()
@@ -174,7 +204,9 @@ async def test_changes_during_the_inventory_after_a_reconnect_are_kept() -> None
     bridge = FakeBridge()
     reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
 
-    async with bridge.follow(config, virtual_clock(), lambda _room, event: reports.append(event)):
+    async with bridge.follow(
+        config, virtual_clock(), lambda _room, event: reports.append(event)
+    ):
         bridge.inventory_ready.clear()
         bridge.disconnect()
         bridge.report("light", lamp, on={"on": True})
@@ -199,7 +231,9 @@ async def test_lights_are_followed_again_after_missing_too_many_events(
         "dimming": {"brightness": 45},
     }
     bridge.inventory["light"].append(row)
-    reports: asyncio.Queue[ManualLightChangeEvent | LightAvailabilityEvent] = asyncio.Queue()
+    reports: asyncio.Queue[ManualLightChangeEvent | LightAvailabilityEvent] = (
+        asyncio.Queue()
+    )
 
     async with bridge.follow(
         config, virtual_clock(), lambda _room, event: reports.put_nowait(event)
@@ -254,10 +288,14 @@ async def test_per_lamp_scene_starts_together_and_uses_hue_milliseconds(
             started.set()
         await asyncio.wait_for(started.wait(), 2)
         return httpx2.Response(
-            200, json={"data": [{"rid": light, "rtype": "light"}], "errors": []}, request=request
+            200,
+            json={"data": [{"rid": light, "rtype": "light"}], "errors": []},
+            request=request,
         )
 
-    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(
+        bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture"
+    ) as hue:
         lights = HueLights(hue, config, virtual_clock())
         monkeypatch.setattr(type(hue.events), "connected", True)
         monkeypatch.setattr(httpx2.AsyncClient, "send", send)
@@ -279,12 +317,16 @@ async def test_rest_command_and_own_vs_manual_stream_updates() -> None:
     bridge = FakeBridge()
     clock = virtual_clock()
 
-    def manual(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+    def manual(
+        room: str, event: ManualLightChangeEvent | LightAvailabilityEvent
+    ) -> None:
         assert isinstance(event, ManualLightChangeEvent)
         changes.append((room, event))
 
     with pytest.raises(LightUnavailable):
-        await HueLights(bridge.hue, config, clock).apply("hallway", ApplyScene("bright"))
+        await HueLights(bridge.hue, config, clock).apply(
+            "hallway", ApplyScene("bright")
+        )
     async with bridge.follow(config, clock, manual) as lights:
         await lights.apply("hallway", ApplyScene("bright"))
         [(written, update)] = bridge.writes
@@ -315,17 +357,30 @@ def living_room_bridge(config: Config) -> FakeBridge:
     bridge = FakeBridge()
     children = []
     for index, key in enumerate(config.lights_for("wohnzimmer")):
-        owner = {"rid": f"00000000-0000-4000-8000-00000000004{index}", "rtype": "device"}
+        owner = {
+            "rid": f"00000000-0000-4000-8000-00000000004{index}",
+            "rtype": "device",
+        }
         children.append(owner)
         bridge.inventory["light"].append(
-            {"id": str(key), "owner": owner, "metadata": {"name": str(index)}, "on": {"on": False}}
+            {
+                "id": str(key),
+                "owner": owner,
+                "metadata": {"name": str(index)},
+                "on": {"on": False},
+            }
         )
     bridge.inventory["room"].append(
         {
             "id": str(config.rooms["wohnzimmer"].settings.hue_room),
             "metadata": {"name": "Wohnzimmer", "archetype": "living_room"},
             "children": children,
-            "services": [{"rid": "00000000-0000-4000-8000-000000000050", "rtype": "grouped_light"}],
+            "services": [
+                {
+                    "rid": "00000000-0000-4000-8000-000000000050",
+                    "rtype": "grouped_light",
+                }
+            ],
         }
     )
     return bridge
@@ -349,7 +404,10 @@ async def test_whole_room_uses_one_write_and_tracks_each_lamp() -> None:
         await bridge.settle()
         assert reports == []
         assert await lights.apply("wohnzimmer", TurnOff(8)) is False
-        assert bridge.writes[1] == (group, {"on": {"on": False}, "dynamics": {"duration": 8000}})
+        assert bridge.writes[1] == (
+            group,
+            {"on": {"on": False}, "dynamics": {"duration": 8000}},
+        )
         bridge.writes.clear()
         await lights.apply("wohnzimmer", ApplyScene("abendrot"))
         assert set(dict(bridge.writes)) == lamps
@@ -387,24 +445,32 @@ async def test_only_a_change_to_device_services_invalidates_the_room_group() -> 
         bridge.report("device", device, metadata={"name": "Renamed"})
         await bridge.settle()
         await lights.apply("wohnzimmer", ApplyScene("hell"))
-        assert [key for key, _ in bridge.writes] == ["00000000-0000-4000-8000-000000000050"]
+        assert [key for key, _ in bridge.writes] == [
+            "00000000-0000-4000-8000-000000000050"
+        ]
 
         bridge.writes.clear()
         bridge.report("device", device, services=[])
         await bridge.settle()
         await lights.apply("wohnzimmer", TurnOff())
-        assert set(dict(bridge.writes)) == {str(key) for key in config.lights_for("wohnzimmer")}
+        assert set(dict(bridge.writes)) == {
+            str(key) for key in config.lights_for("wohnzimmer")
+        }
 
 
 async def test_room_reassignment_without_moving_lamps_drops_the_old_group() -> None:
     config = example("ambient")
     bridge = living_room_bridge(config)
-    moved = example("ambient", {"ids/hue_rooms/Wohnzimmer": "00000000-0000-4000-8000-000000000080"})
+    moved = example(
+        "ambient", {"ids/hue_rooms/Wohnzimmer": "00000000-0000-4000-8000-000000000080"}
+    )
     async with bridge.follow(config, virtual_clock(), lambda *_: None) as lights:
         lights.rebind(moved)
         await bridge.settle()
         await lights.apply("wohnzimmer", ApplyScene("hell"))
-        assert set(dict(bridge.writes)) == {str(key) for key in moved.lights_for("wohnzimmer")}
+        assert set(dict(bridge.writes)) == {
+            str(key) for key in moved.lights_for("wohnzimmer")
+        }
 
 
 async def test_missing_room_snapshot_keeps_individual_lamps_working() -> None:
@@ -413,7 +479,9 @@ async def test_missing_room_snapshot_keeps_individual_lamps_working() -> None:
     bridge.inventory["room"] = [{"id": "invalid"}]
     async with bridge.follow(config, virtual_clock(), lambda *_: None) as lights:
         assert await lights.apply("wohnzimmer", ApplyScene("hell")) is True
-        assert set(dict(bridge.writes)) == {str(key) for key in config.lights_for("wohnzimmer")}
+        assert set(dict(bridge.writes)) == {
+            str(key) for key in config.lights_for("wohnzimmer")
+        }
 
 
 async def test_prepared_scene_skips_reads_until_the_scene_is_edited() -> None:
@@ -431,7 +499,10 @@ async def test_prepared_scene_skips_reads_until_the_scene_is_edited() -> None:
             "metadata": {"name": "Red"},
             "group": {"rid": room, "rtype": "room"},
             "actions": [
-                {"target": {"rid": lamp, "rtype": "light"}, "action": {"on": {"on": True}}}
+                {
+                    "target": {"rid": lamp, "rtype": "light"},
+                    "action": {"on": {"on": True}},
+                }
             ],
         }
     )
@@ -440,8 +511,13 @@ async def test_prepared_scene_skips_reads_until_the_scene_is_edited() -> None:
         bridge.report("scene", scene, status={"active": "static"})
         await bridge.settle()
         await lights.apply("flur", ApplyScene("red"))
-        assert bridge.writes == [(scene, {"recall": {"action": "active", "duration": 0}})] * 2
-        bridge.inventory[f"scene/{scene}"] = [{**bridge.inventory["scene"][0], "actions": []}]
+        assert (
+            bridge.writes
+            == [(scene, {"recall": {"action": "active", "duration": 0}})] * 2
+        )
+        bridge.inventory[f"scene/{scene}"] = [
+            {**bridge.inventory["scene"][0], "actions": []}
+        ]
         bridge.report("scene", scene, actions=[])
         await bridge.settle()
         with pytest.raises(LightUnavailable, match="assigned to this room"):
@@ -468,7 +544,9 @@ def hallway_with_scene() -> Config:
     )
 
 
-async def test_native_scene_rejects_a_light_outside_the_room(hallway_with_scene: Config) -> None:
+async def test_native_scene_rejects_a_light_outside_the_room(
+    hallway_with_scene: Config,
+) -> None:
     scene_id = str(hallway_with_scene.rooms["hallway"].settings.hue_scenes["red"])
     light = lamp_id(hallway_with_scene, "hallway", "ceiling")
     outside = lamp_id(hallway_with_scene, "study", "desk")
@@ -484,20 +562,27 @@ async def test_native_scene_rejects_a_light_outside_the_room(hallway_with_scene:
                 "rtype": "room",
             },
             "actions": [
-                {"target": {"rid": target, "rtype": "light"}, "action": {"on": {"on": True}}}
+                {
+                    "target": {"rid": target, "rtype": "light"},
+                    "action": {"on": {"on": True}},
+                }
                 for target in (light, outside)
             ],
         }
         return httpx2.Response(200, json={"data": [scene], "errors": []})
 
     bridge = FakeBridge(respond)
-    async with bridge.follow(hallway_with_scene, virtual_clock(), lambda *_: None) as lights:
+    async with bridge.follow(
+        hallway_with_scene, virtual_clock(), lambda *_: None
+    ) as lights:
         with pytest.raises(LightUnavailable, match="assigned to this room"):
             await lights.apply("hallway", ApplyScene("red"))
         assert requests == [("GET", f"/clip/v2/resource/scene/{scene_id}", b"")]
 
 
-async def test_native_scene_recall_and_colored_light_feedback(hallway_with_scene: Config) -> None:
+async def test_native_scene_recall_and_colored_light_feedback(
+    hallway_with_scene: Config,
+) -> None:
     config = hallway_with_scene
     scene_id = str(config.rooms["hallway"].settings.hue_scenes["red"])
     second_light = lamp_id(config, "hallway", "wall")
@@ -529,7 +614,9 @@ async def test_native_scene_recall_and_colored_light_feedback(hallway_with_scene
             resource = {"rid": light, "rtype": "light"}
         return httpx2.Response(200, json={"data": [resource], "errors": []})
 
-    def manual(room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+    def manual(
+        room: str, event: ManualLightChangeEvent | LightAvailabilityEvent
+    ) -> None:
         assert isinstance(event, ManualLightChangeEvent)
         assert room == "hallway"
         feedback.append(event)
@@ -541,10 +628,14 @@ async def test_native_scene_recall_and_colored_light_feedback(hallway_with_scene
             ("GET", scene_path),
             ("PUT", scene_path),
         ]
-        assert json.loads(requests[1][2]) == {"recall": {"action": "active", "duration": 0}}
+        assert json.loads(requests[1][2]) == {
+            "recall": {"action": "active", "duration": 0}
+        }
         bridge.report("light", second_light, on={"on": False})
         await bridge.settle()
-        assert feedback == [ManualLightChangeEvent(True, second_light, frozenset({"power"}))]
+        assert feedback == [
+            ManualLightChangeEvent(True, second_light, frozenset({"power"}))
+        ]
         requests.clear()
         await lights.apply("hallway", ApplyScene("red", 2, frozenset({second_light})))
         assert [(method, path) for method, path, _ in requests] == [
@@ -554,7 +645,9 @@ async def test_native_scene_recall_and_colored_light_feedback(hallway_with_scene
 
 
 @pytest.mark.parametrize("failure", ["device unreachable", "no answer"])
-async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(failure: str) -> None:
+async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(
+    failure: str,
+) -> None:
     config = load(Path("config/circadia.yml"))
     light = lamp_id(config, "hallway", "ceiling")
     changes: list[ManualLightChangeEvent] = []
@@ -562,9 +655,13 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(failure: st
     async def respond(request: httpx2.Request) -> httpx2.Response:
         if failure == "no answer":
             raise httpx2.ReadTimeout(failure, request=request)
-        return httpx2.Response(200, json={"data": [], "errors": [{"description": failure}]})
+        return httpx2.Response(
+            200, json={"data": [], "errors": [{"description": failure}]}
+        )
 
-    def manual(_room: str, event: ManualLightChangeEvent | LightAvailabilityEvent) -> None:
+    def manual(
+        _room: str, event: ManualLightChangeEvent | LightAvailabilityEvent
+    ) -> None:
         assert isinstance(event, ManualLightChangeEvent)
         changes.append(event)
 
@@ -577,9 +674,13 @@ async def test_failed_write_is_reported_and_not_mistaken_for_an_echo(failure: st
         assert changes == [ManualLightChangeEvent(False, light, frozenset({"power"}))]
 
 
-async def test_scene_removed_by_a_reload_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_scene_removed_by_a_reload_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = load(Path("config/circadia.yml"))
-    async with Hue(bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture") as hue:
+    async with Hue(
+        bridge_ip="127.0.0.1", app_key="test-application-key-for-fixture"
+    ) as hue:
         monkeypatch.setattr(type(hue.events), "connected", True)
         lights = HueLights(hue, config, virtual_clock())
         with pytest.raises(LightUnavailable, match="no longer configured"):
@@ -655,7 +756,9 @@ async def test_a_failed_lamp_write_waits_for_the_rest_of_the_room() -> None:
         light = request.url.path.split("/")[-1]
         requested.append(light)
         if light == failing:
-            return httpx2.Response(200, json={"data": [], "errors": [{"description": "gone"}]})
+            return httpx2.Response(
+                200, json={"data": [], "errors": [{"description": "gone"}]}
+            )
         await asyncio.wait_for(release.wait(), 5)
         return httpx2.Response(200, json={"data": [{"rid": light, "rtype": "light"}]})
 

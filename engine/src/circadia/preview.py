@@ -46,7 +46,9 @@ async def simulate(config: Config, room: str, visit: Visit) -> Arrival:
     engine = Engine({room: policy}, clock, lights, NoPublisher(), _SilentJournal())
     sensors = policy.presence if visit.presence else policy.sensors - policy.presence
     if not sensors:
-        raise ValueError(f"No {'presence' if visit.presence else 'motion'} sensor in {room}")
+        raise ValueError(
+            f"No {'presence' if visit.presence else 'motion'} sensor in {room}"
+        )
     sensor = min(sensors)
     await engine.handle(room, ZigbeeBridgeAvailabilityEvent(True))
     for address in config.sensors_for(room):

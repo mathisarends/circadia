@@ -67,14 +67,21 @@ class HomeWriter:
         kept = {phase.id for phase in phases}
         for phase in phases:
             if phase != before.get(phase.id):
-                self.changes["phases", phase.id] = _phase_entry(phase).model_dump(exclude_none=True)
+                self.changes["phases", phase.id] = _phase_entry(phase).model_dump(
+                    exclude_none=True
+                )
         for removed in before.keys() - kept:
             self._forget_phase(removed)
         sent = {room.id for room in rooms}
         for index, phase in enumerate(phases):
             if phase.id not in before:
                 known = next(
-                    (each.id for each in (*phases[index::-1], *phases) if each.id in before), None
+                    (
+                        each.id
+                        for each in (*phases[index::-1], *phases)
+                        if each.id in before
+                    ),
+                    None,
                 )
                 self._copy_light(phase.id, known, sent)
 
@@ -115,10 +122,14 @@ class HomeWriter:
         settings = self.config.home.rooms[room]
         aliases = {str(lamp.hue): alias for alias, lamp in settings.lamps.items()}
         lamps = {
-            aliases[lamp]: _light_entry(own) for lamp, own in light.lamps.items() if lamp in aliases
+            aliases[lamp]: _light_entry(own)
+            for lamp, own in light.lamps.items()
+            if lamp in aliases
         }
         entry = _light_entry(light, lamps or None)
-        self.changes["rooms", room, "light", phase] = entry.model_dump(exclude_none=True)
+        self.changes["rooms", room, "light", phase] = entry.model_dump(
+            exclude_none=True
+        )
         if phase in settings.schedule:
             self.changes["rooms", room, "schedule", phase] = None
 
@@ -144,7 +155,9 @@ class HomeWriter:
     def _assign(self, identifier: str, room: Room, owner: _Owner | None) -> None:
         home = self.config.home
         if room.id not in home.rooms:
-            raise HomeRejectedError(f"{room.name} has no Hue room, so no sensor can light it")
+            raise HomeRejectedError(
+                f"{room.name} has no Hue room, so no sensor can light it"
+            )
         found = {sensor.ieee: sensor for sensor in self.found.devices}.get(identifier)
         entry: dict[str, object] = {}
         if owner is not None:
@@ -156,9 +169,13 @@ class HomeWriter:
             entry = {"detects": found.detects}
         else:
             raise HomeRejectedError("This sensor is not known to Zigbee2MQTT")
-        label = home.ids.names().get(identifier) or (found.name if found else identifier)
+        label = home.ids.names().get(identifier) or (
+            found.name if found else identifier
+        )
         taken = home.rooms[room.id].sensors
-        alias = owner.alias if owner and owner.alias not in taken else _free_alias(taken)
+        alias = (
+            owner.alias if owner and owner.alias not in taken else _free_alias(taken)
+        )
         if found is not None and owner is None:
             alias = found.alias(room.name, taken)
         self.changes["ids", "zigbee", label] = identifier
@@ -175,9 +192,13 @@ def _phase_entry(phase: Phase) -> _PhaseEntry:
     )
 
 
-def _light_entry(light: Light, lamps: Mapping[str, _LightEntry] | None = None) -> _LightEntry:
+def _light_entry(
+    light: Light, lamps: Mapping[str, _LightEntry] | None = None
+) -> _LightEntry:
     return _LightEntry(
-        brightness=round(light.brightness, 1), warmth=round(light.warmth, 1), lamps=lamps
+        brightness=round(light.brightness, 1),
+        warmth=round(light.warmth, 1),
+        lamps=lamps,
     )
 
 

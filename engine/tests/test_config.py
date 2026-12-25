@@ -21,7 +21,9 @@ def problems(text: str) -> list[str]:
 def test_bundled_configurations_automate_every_room(name: str) -> None:
     config = load(Path("config") / f"{name}.yml")
     assert config.rooms.keys() == config.home.rooms.keys()
-    assert all(room.policy.lights and room.policy.sensors for room in config.rooms.values())
+    assert all(
+        room.policy.lights and room.policy.sensors for room in config.rooms.values()
+    )
 
 
 def test_the_checked_in_schema_matches_the_models() -> None:
@@ -32,27 +34,54 @@ def test_the_checked_in_schema_matches_the_models() -> None:
 @pytest.mark.parametrize(
     ("entries", "expected"),
     [
-        ({f"{LIVING}/daylight_from": "fenter"}, 'daylight_from: There is no sensor "fenter"'),
+        (
+            {f"{LIVING}/daylight_from": "fenter"},
+            'daylight_from: There is no sensor "fenter"',
+        ),
         ({f"{LIVING}/sensors/sofa/detects": "presense"}, 'Did you mean "presence"?'),
-        ({f"{LIVING}/sensors/sofa/detects": "daylight"}, "Name one of them in daylight_from"),
-        ({f"{LIVING}/sensors/sofa/zigbee": 5}, "sofa.zigbee: Write the IEEE address in quotes"),
+        (
+            {f"{LIVING}/sensors/sofa/detects": "daylight"},
+            "Name one of them in daylight_from",
+        ),
+        (
+            {f"{LIVING}/sensors/sofa/zigbee": 5},
+            "sofa.zigbee: Write the IEEE address in quotes",
+        ),
         (
             {f"{LIVING}/lamps/decke/hue": "Wohnzimmer Deke"},
             'decke.hue: There is no lamp "Wohnzimmer Deke" under ids. circadia sync adds new ones.',
         ),
-        ({f"{LIVING}/lamps/decke/hue": HUE_ID}, "decke.hue: Write the name that Hue shows. Its ID"),
+        (
+            {f"{LIVING}/lamps/decke/hue": HUE_ID},
+            "decke.hue: Write the name that Hue shows. Its ID",
+        ),
         (
             {f"{LIVING}/sensors/sofa/zigbee": "0x0000000000000009"},
             "sofa.zigbee: Write the name that Zigbee2MQTT shows.",
         ),
-        ({"rooms/flur/hue_room": "Flr"}, 'There is no Hue room "Flr" under ids. circadia sync'),
-        ({"rooms/flur/hue_room": None, "rooms/flur/hue_scenes": {"a": "A"}}, "Name the Hue room"),
-        ({"ids/hue_lamps/Flurlicht": "abc"}, "ids.hue_lamps.Flurlicht: Use the ID that circadia"),
+        (
+            {"rooms/flur/hue_room": "Flr"},
+            'There is no Hue room "Flr" under ids. circadia sync',
+        ),
+        (
+            {"rooms/flur/hue_room": None, "rooms/flur/hue_scenes": {"a": "A"}},
+            "Name the Hue room",
+        ),
+        (
+            {"ids/hue_lamps/Flurlicht": "abc"},
+            "ids.hue_lamps.Flurlicht: Use the ID that circadia",
+        ),
         ({f"{LIVING}/lamps/decke/spot": "tisch"}, '"tisch" is missing in the spots'),
         ({f"{LIVING}/max_age": 300}, "max_age: Write a duration with its unit"),
-        ({f"{LIVING}/dark_below_lux": -1}, "dark_below_lux: Use a light level of 0 lux or more."),
         (
-            {f"{LIVING}/hue_scenes": {"hell": "Hell"}, "ids/hue_scenes/Wohnzimmer/Hell": HUE_ID},
+            {f"{LIVING}/dark_below_lux": -1},
+            "dark_below_lux: Use a light level of 0 lux or more.",
+        ),
+        (
+            {
+                f"{LIVING}/hue_scenes": {"hell": "Hell"},
+                "ids/hue_scenes/Wohnzimmer/Hell": HUE_ID,
+            },
             "There already is a scene hell",
         ),
         (
@@ -61,7 +90,9 @@ def test_the_checked_in_schema_matches_the_models() -> None:
         ),
     ],
 )
-def test_a_mistake_in_the_equipment_is_explained_once(entries: Entries, expected: str) -> None:
+def test_a_mistake_in_the_equipment_is_explained_once(
+    entries: Entries, expected: str
+) -> None:
     [problem] = problems(edited("ambient", entries))
     assert expected in problem
 
@@ -69,40 +100,79 @@ def test_a_mistake_in_the_equipment_is_explained_once(entries: Entries, expected
 @pytest.mark.parametrize(
     ("entries", "expected"),
     [
-        ({"timezone": "Europe/Berln"}, 'timezone: There is no timezone "Europe/Berln". Did you'),
+        (
+            {"timezone": "Europe/Berln"},
+            'timezone: There is no timezone "Europe/Berln". Did you',
+        ),
         ({"location": None}, "phases.evening: sunset needs a location"),
-        ({"scenes/hell/kelvin": 3000}, 'scenes.hell.kelvin: There is no setting "kelvin" here.'),
-        ({"scenes/hell/brightness": True}, "scenes.hell.brightness: Use a number from 0 to 100."),
-        ({"scenes/hell/color": "#FF914D"}, "hell: Use either warmth or color, not both."),
+        (
+            {"scenes/hell/kelvin": 3000},
+            'scenes.hell.kelvin: There is no setting "kelvin" here.',
+        ),
+        (
+            {"scenes/hell/brightness": True},
+            "scenes.hell.brightness: Use a number from 0 to 100.",
+        ),
+        (
+            {"scenes/hell/color": "#FF914D"},
+            "hell: Use either warmth or color, not both.",
+        ),
         ({"scenes/hell/warmth": None}, "scenes.hell: Add warmth from 0 (cold) to 100"),
         ({"scenes/hell": 80}, "Write a light as {brightness: 40, warmth: 60}."),
         ({"scenes/off": {"brightness": 0}}, "scenes.off: off is reserved."),
-        ({"defaults/schedule/day": "hel"}, 'There is no scene "hel". Did you mean "hell"?'),
+        (
+            {"defaults/schedule/day": "hel"},
+            'There is no scene "hel". Did you mean "hell"?',
+        ),
         ({"defaults/schedule/dawn": "hell"}, '"dawn" is neither a phase nor a time'),
         ({"defaults/schedule/23:00": "hell"}, "Another entry also starts at 23:00."),
-        ({"defaults/turn_off_after": "0s"}, "turn_off_after: Use a duration longer than 0s."),
+        (
+            {"defaults/turn_off_after": "0s"},
+            "turn_off_after: Use a duration longer than 0s.",
+        ),
         ({"defaults/vacant_after": "2m"}, "vacant_after is now called turn_off_after."),
         ({"defaults/manual_override": "until_vacant"}, "Use until_empty or a duration"),
-        ({"defaults/transitions/leave": "-1s"}, "leave: Write a duration with its unit"),
+        (
+            {"defaults/transitions/leave": "-1s"},
+            "leave: Write a duration with its unit",
+        ),
         ({"rooms/flur": 5}, "Write the lamps and sensors of the room below it."),
         ({"defaults/lamps": {}}, 'defaults.lamps: There is no setting "lamps" here.'),
-        ({f"{LIVING}/modes/movie": "skip"}, "modes.movie: skip only works in a schedule."),
-        ({f"{LIVING}/scenes/kino/lampe": {"brightness": 0}}, 'There is no lamp "lampe"'),
+        (
+            {f"{LIVING}/modes/movie": "skip"},
+            "modes.movie: skip only works in a schedule.",
+        ),
+        (
+            {f"{LIVING}/scenes/kino/lampe": {"brightness": 0}},
+            'There is no lamp "lampe"',
+        ),
         ({f"{LIVING}/scenes/hell": {}}, "hell is already a scene for all rooms."),
-        ({f"{LIVING}/rules": [{"at": "sofa", "scene": "kino"}]}, "Add spots: [sofa] to it"),
-        ({f"{LIVING}/rules": [{"at": "sofa"}]}, "rules[0].scene: This entry is missing."),
+        (
+            {f"{LIVING}/rules": [{"at": "sofa", "scene": "kino"}]},
+            "Add spots: [sofa] to it",
+        ),
+        (
+            {f"{LIVING}/rules": [{"at": "sofa"}]},
+            "rules[0].scene: This entry is missing.",
+        ),
         ({f"{LIVING}/rules": {"at": "sofa"}}, "Write a list, with a dash in front"),
         (
             {f"{LIVING}/contexts": {"tv": {"states": {"on": "film"}, "ttl": "5m"}}},
             'contexts.tv.states.on: There is no mode "film" in this room. Possible: movie.',
         ),
         (
-            {f"{LIVING}/contexts": {"tv": {"states": {"on": None}, "ttl": "5s", "debounce": "5s"}}},
+            {
+                f"{LIVING}/contexts": {
+                    "tv": {"states": {"on": None}, "ttl": "5s", "debounce": "5s"}
+                }
+            },
             "contexts.tv: ttl must be longer than debounce.",
         ),
     ],
 )
-def test_a_mistake_in_the_behavior_is_explained_once(entries: Entries, expected: str) -> None:
+def test_a_mistake_in_the_behavior_is_explained_once(
+    entries: Entries, expected: str
+) -> None:
     [problem] = problems(edited("ambient", entries))
     assert expected in problem
 
@@ -116,7 +186,9 @@ def test_all_mistakes_show_up_at_once_with_their_lines() -> None:
             f"{LIVING}/schedule/evening": "abendrod",
         },
     )
-    text = text.replace('color: "#FF914D"}\n      kino:', "color: #FF914D\n      }\n      kino:")
+    text = text.replace(
+        'color: "#FF914D"}\n      kino:', "color: #FF914D\n      }\n      kino:"
+    )
     assert problems(text) == [
         'circadia.yml:14  scenes.warm.brightnes: There is no setting "brightnes" here. Did you '
         'mean "brightness"?',
@@ -130,7 +202,9 @@ def test_all_mistakes_show_up_at_once_with_their_lines() -> None:
 
 
 def test_a_missing_file_is_named(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="There is no .*circadia.yml. Run circadia init"):
+    with pytest.raises(
+        ValueError, match="There is no .*circadia.yml. Run circadia init"
+    ):
         load(tmp_path / "circadia.yml")
     with pytest.raises(ValueError, match="is a folder. Use the YAML file in it."):
         load(tmp_path)
@@ -150,7 +224,9 @@ def test_reading_the_file_keeps_its_line_endings(tmp_path: Path) -> None:
         ({"rooms/flur/lamps": {}}, "lamps"),
     ],
 )
-def test_a_room_without_lamps_or_sensors_is_left_alone(entries: Entries, missing: str) -> None:
+def test_a_room_without_lamps_or_sensors_is_left_alone(
+    entries: Entries, missing: str
+) -> None:
     config = example("ambient", entries)
     assert list(config.rooms) == ["wohnzimmer"]
     [hint] = [hint for hint in config.hints if hint.path == "rooms.flur"]
@@ -178,7 +254,10 @@ def test_rooms_inherit_level_by_level_but_a_light_stays_one_value() -> None:
             f"{LIVING}/scenes/kino/decke": {"brightness": 0},
             f"{LIVING}/bright_above_lux": 300,
             "rooms/flur/bright_above_lux": 200,
-            "rooms/flur/sensors/fenster": {"zigbee": "Flurfenster", "detects": "daylight"},
+            "rooms/flur/sensors/fenster": {
+                "zigbee": "Flurfenster",
+                "detects": "daylight",
+            },
             "ids/zigbee/Flurfenster": "0x0000000000000006",
         },
     )
@@ -188,7 +267,9 @@ def test_rooms_inherit_level_by_level_but_a_light_stays_one_value() -> None:
     assert hallway.policy.transitions.phase_seconds == 900
     assert living.policy.transitions.enter_seconds == 0.2
     assert hallway.policy.vacancy_timeout_seconds == 30
-    assert hallway.settings.adaptive is not None and living.settings.adaptive is not None
+    assert (
+        hallway.settings.adaptive is not None and living.settings.adaptive is not None
+    )
     assert hallway.settings.adaptive.interval == 20
     assert hallway.settings.adaptive.dark.brightness == 60
     assert living.settings.adaptive.dark.brightness == 80
@@ -205,7 +286,9 @@ def test_lights_use_mired_steps_and_leave_unnamed_lamps_off() -> None:
         },
     )
     room = config.rooms["wohnzimmer"]
-    lamps = [room.settings.lamps[name].hue for name in ("stehlampe", "tv_licht", "decke")]
+    lamps = [
+        room.settings.lamps[name].hue for name in ("stehlampe", "tv_licht", "decke")
+    ]
 
     def recipe(name: str) -> list[Setting]:
         scene = room.scenes[name]
@@ -229,13 +312,20 @@ def test_hints_name_what_is_probably_not_intended() -> None:
             f"{LIVING}/lamps/decke/tone": "fixed",
             f"{LIVING}/rules": [
                 {"at": "sofa", "scene": "leselicht"},
-                {"at": "sofa", "scene": "leselicht", "after": "10s", "phases": ["evening"]},
+                {
+                    "at": "sofa",
+                    "scene": "leselicht",
+                    "after": "10s",
+                    "phases": ["evening"],
+                },
             ],
             f"{LIVING}/scenes/abend/wand": None,
         },
     )
     hints = [hint.message for hint in config.hints]
-    assert "Lamps that a scene does not name stay off, here pendel, decke, wand." in hints
+    assert (
+        "Lamps that a scene does not name stay off, here pendel, decke, wand." in hints
+    )
     assert "decke has a fixed tone. Only its brightness counts." in hints
     assert "An earlier rule always wins over this one." in hints
 
@@ -247,7 +337,9 @@ def test_hints_name_what_is_probably_not_intended() -> None:
         pytest.param({"evening": "warm", "22:00": "skip"}, "warm", id="fixed_time"),
     ],
 )
-def test_a_skipped_entry_keeps_the_scene_before_it(schedule: dict[str, str], scene: str) -> None:
+def test_a_skipped_entry_keeps_the_scene_before_it(
+    schedule: dict[str, str], scene: str
+) -> None:
     policy = example("ambient", {"rooms/flur/schedule": schedule}).policies()["flur"]
     assert policy.scene_at(datetime(2026, 12, 12, 22, 30)) == scene
 
@@ -290,7 +382,9 @@ def test_named_phases_follow_local_sunset_and_room_times() -> None:
     assert winter[1][0] < time(17) < summer[1][0]
     assert living.scene_at(datetime(2026, 12, 12, 2)) == "orientierung"
     assert living.scene_at(datetime(2026, 12, 12, 22)) == "abendrot"
-    assert config.policies()["flur"].scene_at(datetime(2026, 12, 12, 22)) == "orientierung"
+    assert (
+        config.policies()["flur"].scene_at(datetime(2026, 12, 12, 22)) == "orientierung"
+    )
 
 
 def test_polar_days_without_sunset_keep_the_fixed_times() -> None:
@@ -341,16 +435,33 @@ def test_the_fade_of_a_phase_wins_over_the_fade_of_the_room() -> None:
 @pytest.mark.parametrize(
     ("entries", "expected"),
     [
-        ({"rooms/flur/light/brunch": {"brightness": 5, "warmth": 5}}, 'no phase "brunch"'),
-        ({"rooms/flur/light/evening/lamps/decke": {"brightness": 0}}, 'no lamp "decke"'),
-        ({"rooms/flur/light/evening": {"brightness": 40}}, "light.evening: Add warmth from 0"),
-        ({"rooms/flur/light/evening": "warm"}, "Write a light as {brightness: 40, warmth: 60}"),
+        (
+            {"rooms/flur/light/brunch": {"brightness": 5, "warmth": 5}},
+            'no phase "brunch"',
+        ),
+        (
+            {"rooms/flur/light/evening/lamps/decke": {"brightness": 0}},
+            'no lamp "decke"',
+        ),
+        (
+            {"rooms/flur/light/evening": {"brightness": 40}},
+            "light.evening: Add warmth from 0",
+        ),
+        (
+            {"rooms/flur/light/evening": "warm"},
+            "Write a light as {brightness: 40, warmth: 60}",
+        ),
         ({"rooms/flur/schedule/evening": "warm"}, "light already sets evening"),
-        ({"phases/evening": {"fade": "5m"}}, "phases.evening.at: This entry is missing."),
+        (
+            {"phases/evening": {"fade": "5m"}},
+            "phases.evening.at: This entry is missing.",
+        ),
         ({"phases/evening": {"at": "late"}}, "Use a local time such as 22:00"),
         ({"phases/evening": 5}, "Write a phase as evening: 18:30"),
     ],
 )
-def test_a_mistake_in_the_phase_light_is_explained_once(entries: Entries, expected: str) -> None:
+def test_a_mistake_in_the_phase_light_is_explained_once(
+    entries: Entries, expected: str
+) -> None:
     [problem] = problems(edited("ambient", {**PHASE_LIGHT, **entries}))
     assert expected in problem

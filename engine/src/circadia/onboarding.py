@@ -37,7 +37,9 @@ defaults:
 
 # circadia sync compares the rooms with Hue and Zigbee2MQTT.
 """
-_IDS = "# circadia init and sync keep this list. It ties each name above to its device.\n"
+_IDS = (
+    "# circadia init and sync keep this list. It ties each name above to its device.\n"
+)
 _IDS_ORDER = tuple(Ids.model_fields)
 
 
@@ -69,7 +71,9 @@ def draft(
     automated = [name for name, room in rooms.items() if _is_complete(room)]
     if not automated:
         details = " ".join(comparison.notes)
-        raise ValueError(f"No usable rooms. {details} Try --interactive or --assign IEEE=ROOM.")
+        raise ValueError(
+            f"No usable rooms. {details} Try --interactive or --assign IEEE=ROOM."
+        )
     shared = _SHARED.format(
         scenes="" if compact else render({"scenes": DEFAULT_SCENES}) + "\n",
         timezone=timezone,
@@ -116,4 +120,6 @@ def _equipment_first(room: dict[str, JsonValue]) -> dict[str, JsonValue]:
 
 def _is_complete(room: dict[str, Any]) -> bool:
     sensors = room.get("sensors", {}).values()
-    return "lamps" in room and any(sensor["detects"] != "daylight" for sensor in sensors)
+    return "lamps" in room and any(
+        sensor["detects"] != "daylight" for sensor in sensors
+    )

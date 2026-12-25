@@ -80,7 +80,12 @@ class RequestDecoder:
         self._config = config
 
     def decode(
-        self, topic: str, data: bytes, retained: bool = False, *, received_at: float | None = None
+        self,
+        topic: str,
+        data: bytes,
+        retained: bool = False,
+        *,
+        received_at: float | None = None,
     ) -> list[Delivery]:
         room_topic = topic.removeprefix(MqttTopic.ROOM_PREFIX)
         if retained or not room_topic.endswith(MqttTopic.INTENT_SUFFIX):
@@ -111,7 +116,10 @@ class RequestDecoder:
         if request.mode is not None:
             raise ValueError("Unexpected mode")
         if request.action is _IntentAction.SCENE:
-            if request.scene is None or request.scene not in self._config.rooms[room].scenes:
+            if (
+                request.scene is None
+                or request.scene not in self._config.rooms[room].scenes
+            ):
                 raise ValueError("Unknown scene")
             return [(room, SceneRequestedEvent(request.scene))]
         if request.scene is not None:
@@ -124,7 +132,12 @@ class RequestDecoder:
 
 
 def state_payload(
-    state: State, *, policy: Policy, zigbee_is_ready: bool, observed: datetime, elapsed: float
+    state: State,
+    *,
+    policy: Policy,
+    zigbee_is_ready: bool,
+    observed: datetime,
+    elapsed: float,
 ) -> StatePayload:
     def wall_time(deadline: float | None) -> str | None:
         if deadline is None:
@@ -134,7 +147,9 @@ def state_payload(
     vacancy_deadline = wall_time(state.vacancy_deadline)
     turn_off_retry_at = wall_time(state.turn_off_retry_at)
     paused_until = wall_time(state.automatic_scenes_paused_until)
-    combined_off_at = vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at
+    combined_off_at = (
+        vacancy_deadline if vacancy_deadline is not None else turn_off_retry_at
+    )
     ambient = state.context.ambient
     winner = state.context.inputs.winner
     levels = None if state.manual_override else state.context.control.applied
@@ -162,7 +177,9 @@ def state_payload(
             for hold in state.context.holds
         },
         "unreachable_lights": sorted(state.context.unreachable_lights),
-        "reconcile_at": wall_time(state.context.recovery.at if state.context.recovery else None),
+        "reconcile_at": wall_time(
+            state.context.recovery.at if state.context.recovery else None
+        ),
         "fading_until": wall_time(state.context.fading_until),
         "ambient_lux": ambient.lux if ambient else None,
         "ambient_at": wall_time(ambient.at) if ambient else None,

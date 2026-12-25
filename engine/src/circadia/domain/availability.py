@@ -19,7 +19,9 @@ def zigbee_ready(policy: Policy, state: State) -> bool:
 def rebind(policy: Policy, state: State) -> State:
     context = state.context
     sensors = policy.sensors | {policy.ambient.sensor}
-    readings = {key: value for key, value in state.readings.items() if key in policy.sensors}
+    readings = {
+        key: value for key, value in state.readings.items() if key in policy.sensors
+    }
     recovery = context.recovery
     if recovery is not None:
         lights = recovery.lights.intersection(policy.lights)
@@ -44,7 +46,9 @@ def rebind(policy: Policy, state: State) -> State:
     return replace(state, readings=readings)
 
 
-def update_light_availability(state: State, event: LightAvailabilityEvent, now: float) -> State:
+def update_light_availability(
+    state: State, event: LightAvailabilityEvent, now: float
+) -> State:
     missing = state.context.unreachable_lights
     recovery = state.context.recovery
     returned = recovery.lights if recovery else frozenset()
@@ -52,7 +56,9 @@ def update_light_availability(state: State, event: LightAvailabilityEvent, now: 
         if recovery and event.light in returned:
             remaining = returned - {event.light}
             recovery = Recovery(recovery.at, remaining) if remaining else None
-        return state.with_context(unreachable_lights=missing | {event.light}, recovery=recovery)
+        return state.with_context(
+            unreachable_lights=missing | {event.light}, recovery=recovery
+        )
     if event.light not in missing:
         return state
     return replace(
@@ -66,17 +72,22 @@ def update_light_availability(state: State, event: LightAvailabilityEvent, now: 
 
 
 def update_zigbee_availability(
-    policy: Policy, state: State, event: ZigbeeBridgeAvailabilityEvent | SensorAvailabilityEvent
+    policy: Policy,
+    state: State,
+    event: ZigbeeBridgeAvailabilityEvent | SensorAvailabilityEvent,
 ) -> State:
     if not event.online and (
-        isinstance(event, ZigbeeBridgeAvailabilityEvent) or event.sensor == policy.ambient.sensor
+        isinstance(event, ZigbeeBridgeAvailabilityEvent)
+        or event.sensor == policy.ambient.sensor
     ):
         state = state.with_context(control=replace(state.context.control, at=None))
     match event:
         case ZigbeeBridgeAvailabilityEvent(online=True):
             return replace(state, zigbee_bridge_online=True)
         case ZigbeeBridgeAvailabilityEvent(online=False):
-            state = replace(state, zigbee_bridge_online=False, online_sensors=frozenset())
+            state = replace(
+                state, zigbee_bridge_online=False, online_sensors=frozenset()
+            )
         case SensorAvailabilityEvent(sensor=sensor, online=True):
             return replace(state, online_sensors=state.online_sensors | {sensor})
         case SensorAvailabilityEvent(sensor=sensor, online=False):

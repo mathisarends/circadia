@@ -52,7 +52,9 @@ class HomeReader:
             ),
             spare=(*self._unplaced_devices(planned), *self._unassigned_sensors()),
             waiting_rooms=tuple(
-                self._waiting_room(name) for name in self.config.home.rooms if name not in planned
+                self._waiting_room(name)
+                for name in self.config.home.rooms
+                if name not in planned
             ),
             sun=_sun_times(self.config, today),
         )
@@ -94,13 +96,20 @@ class HomeReader:
                 label = self._lamp_label(settings, str(lamp.hue))
                 yield Lamp(str(lamp.hue), label, name, place.kind, *place.at)
 
-    def _sensors(self, name: str, settings: HomeRoom, plan: RoomPlan) -> Iterator[Sensor]:
+    def _sensors(
+        self, name: str, settings: HomeRoom, plan: RoomPlan
+    ) -> Iterator[Sensor]:
         for alias, sensor in settings.sensors.items():
             place = plan.sensors.get(alias)
             if place is not None:
                 label = self._label(sensor.zigbee)
                 yield Sensor(
-                    sensor.zigbee, label, name, *place.at, *place.facing, at_door=place.at_door
+                    sensor.zigbee,
+                    label,
+                    name,
+                    *place.at,
+                    *place.facing,
+                    at_door=place.at_door,
                 )
 
     def _unplaced_devices(self, planned: set[str]) -> Iterator[Device]:
@@ -112,7 +121,9 @@ class HomeReader:
                     yield Lamp(str(lamp.hue), label, name, LampKind.FLOOR, 0, 0)
             for alias, sensor in settings.sensors.items():
                 if alias not in plan.sensors:
-                    yield Sensor(sensor.zigbee, self._label(sensor.zigbee), name, 0, 0, 0, 0, 0)
+                    yield Sensor(
+                        sensor.zigbee, self._label(sensor.zigbee), name, 0, 0, 0, 0, 0
+                    )
 
     def _unassigned_sensors(self) -> Iterator[Sensor]:
         home = self.config.home
@@ -143,7 +154,11 @@ def _phases(config: Config, today: date) -> tuple[Phase, ...]:
     phases = []
     for name, phase in config.home.phases.items():
         start = starts.get(name) or _USUAL_SUN[phase.at]
-        fade = config.home.defaults.transitions.phase_change if phase.fade is None else phase.fade
+        fade = (
+            config.home.defaults.transitions.phase_change
+            if phase.fade is None
+            else phase.fade
+        )
         phases.append(
             Phase(
                 id=name,
@@ -181,7 +196,9 @@ def _light_of_scene(settings: HomeRoom, scene: str) -> RoomLight:
     named = settings.scenes[scene]
     lamps = {str(lamp.hue): Light(0, 0) for lamp in settings.lamps.values()}
     for alias, light in named.items():
-        lamps[str(settings.lamps[alias].hue)] = Light(light.brightness, light.warmth or 0)
+        lamps[str(settings.lamps[alias].hue)] = Light(
+            light.brightness, light.warmth or 0
+        )
     if not lamps:
         return _UNKNOWN_LIGHT
     brightest = max(lamps.values(), key=lambda light: light.brightness)

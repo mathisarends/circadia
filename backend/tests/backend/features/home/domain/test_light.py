@@ -17,7 +17,9 @@ from backend.features.home.domain import Light, light_at
 def test_fades_from_the_previous_phase(minute: float, expected: Light) -> None:
     light = light_at(minute, SAMPLE_HOME.phases, lambda phase: HALLWAY.applied[phase])
 
-    assert (light.brightness, light.warmth) == pytest.approx((expected.brightness, expected.warmth))
+    assert (light.brightness, light.warmth) == pytest.approx(
+        (expected.brightness, expected.warmth)
+    )
 
 
 def test_a_lamp_uses_its_own_light_before_the_light_of_the_room() -> None:

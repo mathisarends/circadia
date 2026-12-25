@@ -44,12 +44,18 @@ class Waking:
         return replace(self, since=now)
 
     def levels(self, plan: WakeUp, scene: str, now: float) -> Levels | None:
-        if self.night is None or self.since is None or now - self.since >= plan.ramp_seconds:
+        if (
+            self.night is None
+            or self.since is None
+            or now - self.since >= plan.ramp_seconds
+        ):
             return None
         return plan.blend(self.night, scene, now - self.since)
 
     def remaining_seconds(self, plan: WakeUp, now: float) -> float:
-        return plan.ramp_seconds - (now - (self.since if self.since is not None else now))
+        return plan.ramp_seconds - (
+            now - (self.since if self.since is not None else now)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +112,11 @@ class ZoneState:
         *,
         motion: tuple[str, float] | None,
     ) -> ZoneState:
-        deadlines = {key: end for key, end in self.motion_until if end > now and readings.get(key)}
+        deadlines = {
+            key: end
+            for key, end in self.motion_until
+            if end > now and readings.get(key)
+        }
         if motion is not None:
             sensor, deadline = motion
             deadlines[sensor] = deadline
@@ -116,9 +126,13 @@ class ZoneState:
         for rule in rules:
             if not rule.sensors.isdisjoint(active):
                 occupied[rule.sensors] = previous.get(rule.sensors, now)
-        return replace(self, since=tuple(occupied.items()), motion_until=tuple(deadlines.items()))
+        return replace(
+            self, since=tuple(occupied.items()), motion_until=tuple(deadlines.items())
+        )
 
-    def select(self, plan: RoomRules, now: float, local: time | datetime) -> tuple[ZoneChoice, ...]:
+    def select(
+        self, plan: RoomRules, now: float, local: time | datetime
+    ) -> tuple[ZoneChoice, ...]:
         since = dict(self.since)
         phase = plan.phase_at(local) if plan.phase_at else None
         winners = {}
@@ -133,4 +147,6 @@ class ZoneState:
         return tuple(winners[key] for key in sorted(winners))
 
     def changed_lights(self, choices: tuple[ZoneChoice, ...]) -> frozenset[str]:
-        return frozenset(item.light for item in set(self.applied).symmetric_difference(choices))
+        return frozenset(
+            item.light for item in set(self.applied).symmetric_difference(choices)
+        )

@@ -38,7 +38,10 @@ class _TextByDefaultLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancesto
         if self.check_event(yaml.AliasEvent):
             event = self.peek_event()
             raise ComposerError(
-                None, None, "Aliases are not supported. Write the value again.", event.start_mark
+                None,
+                None,
+                "Aliases are not supported. Write the value again.",
+                event.start_mark,
             )
         return super().compose_node(parent, index)
 
@@ -61,7 +64,9 @@ class Document:
             place = place[:-1]
         return self.lines.get(place, 1)
 
-    def with_value(self, place: Place, value: object, key_order: Sequence[str] = ()) -> Document:
+    def with_value(
+        self, place: Place, value: object, key_order: Sequence[str] = ()
+    ) -> Document:
         expected = deepcopy(dict(self.data))
         parent: dict[Any, Any] = expected
         for key in place[:-1]:
@@ -83,7 +88,9 @@ class Document:
         updated = read_document(self.file, text)
         if updated.data != expected:
             where = ".".join(map(str, place))
-            raise ValueError(f"Cannot change {where} in {self.file} safely. Edit it by hand.")
+            raise ValueError(
+                f"Cannot change {where} in {self.file} safely. Edit it by hand."
+            )
         return updated
 
 
@@ -97,7 +104,9 @@ def read_document(file: str, text: str) -> Document:
     def walk(loader: _TextByDefaultLoader, node: yaml.Node, place: Place) -> JsonValue:
         lines.setdefault(place, node.start_mark.line + 1)
         if isinstance(node, yaml.SequenceNode):
-            return [walk(loader, item, (*place, i)) for i, item in enumerate(node.value)]
+            return [
+                walk(loader, item, (*place, i)) for i, item in enumerate(node.value)
+            ]
         if not isinstance(node, yaml.MappingNode):
             return loader.construct_object(node)
         content: dict[str, JsonValue] = {}
@@ -133,7 +142,8 @@ def read_document(file: str, text: str) -> Document:
 
 def render(entries: Mapping[str, object]) -> str:
     return "".join(
-        f"{_entry(key, value, _block_levels(key), 0, '\n')}\n" for key, value in entries.items()
+        f"{_entry(key, value, _block_levels(key), 0, '\n')}\n"
+        for key, value in entries.items()
     )
 
 
@@ -156,7 +166,9 @@ def _remove(text: str, place: Place) -> str:
     parent = _find(text, place[:-1])
     if parent is None:
         raise ValueError(f"Cannot find {'.'.join(map(str, place))}")
-    position = next(i for i, (key, _) in enumerate(parent.value) if key.value == place[-1])
+    position = next(
+        i for i, (key, _) in enumerate(parent.value) if key.value == place[-1]
+    )
     key, value = parent.value[position]
     if len(parent.value) == 1:
         if len(place) == 1:
@@ -166,7 +178,10 @@ def _remove(text: str, place: Place) -> str:
         if position + 1 < len(parent.value):
             following = parent.value[position + 1][0]
             return text[: key.start_mark.index] + text[following.start_mark.index :]
-        return text[: _content_end(parent.value[position - 1][1])] + text[_content_end(value) :]
+        return (
+            text[: _content_end(parent.value[position - 1][1])]
+            + text[_content_end(value) :]
+        )
     start = text.rfind("\n", 0, key.start_mark.index) + 1
     end = text.find("\n", _content_end(value))
     return text[:start] + (text[end + 1 :] if end >= 0 else "")
@@ -184,11 +199,17 @@ def _set(text: str, place: Place, value: object, key_order: Sequence[str] = ()) 
     key_column = parent.value[0][0].start_mark.column
     entry = f"{_scalar(key)}: {_inline(value)}"
     if not parent.flow_style:
-        entry = _entry(key, value, _block_levels(place[0]) + 1 - len(place), key_column, newline)
+        entry = _entry(
+            key, value, _block_levels(place[0]) + 1 - len(place), key_column, newline
+        )
     for written_key, old_value in parent.value:
         if written_key.value == key:
             new_value = entry.removeprefix(_scalar(key))
-            return text[: written_key.end_mark.index] + new_value + text[_content_end(old_value) :]
+            return (
+                text[: written_key.end_mark.index]
+                + new_value
+                + text[_content_end(old_value) :]
+            )
     return _insert(text, parent, entry, _predecessor(parent, key, key_order), newline)
 
 
@@ -212,7 +233,11 @@ def _entry(key: str, value: object, levels: int, key_column: int, newline: str) 
 
 def _inline(value: object) -> str:
     if isinstance(value, dict):
-        return "{" + ", ".join(f"{_scalar(k)}: {_inline(v)}" for k, v in value.items()) + "}"
+        return (
+            "{"
+            + ", ".join(f"{_scalar(k)}: {_inline(v)}" for k, v in value.items())
+            + "}"
+        )
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(map(_inline, value)) + "]"
     return _scalar(value)
@@ -236,7 +261,11 @@ def _scalar(value: object) -> str:
 
 
 def _insert(
-    text: str, parent: yaml.MappingNode, entry: str, previous: yaml.Node | None, newline: str
+    text: str,
+    parent: yaml.MappingNode,
+    entry: str,
+    previous: yaml.Node | None,
+    newline: str,
 ) -> str:
     first = parent.value[0][0].start_mark
     if previous is None:
@@ -250,7 +279,9 @@ def _insert(
     return f"{text[:at]}{newline}{' ' * first.column}{entry}{text[at:]}"
 
 
-def _predecessor(parent: yaml.MappingNode, key: str, key_order: Sequence[str]) -> yaml.Node | None:
+def _predecessor(
+    parent: yaml.MappingNode, key: str, key_order: Sequence[str]
+) -> yaml.Node | None:
     if key not in key_order:
         return parent.value[-1][1]
     existing = {name.value: value for name, value in parent.value}

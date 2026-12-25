@@ -10,7 +10,9 @@ from .presentation import health
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Circadia API", description="Keeps the home a Circadia frontend shows")
+    app = FastAPI(
+        title="Circadia API", description="Keeps the home a Circadia frontend shows"
+    )
     _mount_health_outside_the_versioned_api(app)
     return _composition(EnvSettings()).build(app)
 
@@ -29,7 +31,9 @@ def _composition(env: EnvSettings) -> Composition:
     return Composition(
         service="circadia-backend",
         features=[home_feature],
-        errors=ErrorOptions(type_base="https://github.com/mathisarends/circadia/problems"),
+        errors=ErrorOptions(
+            type_base="https://github.com/mathisarends/circadia/problems"
+        ),
         logging=Logging(
             format="console",
             level=env.log_level,

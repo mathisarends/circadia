@@ -16,12 +16,19 @@ async def test_skipped_zigbee_entries_include_topic_without_payload(
 ) -> None:
     monkeypatch.setattr(logging.getLogger("z2mify"), "propagate", False)
     path = tmp_path / "invalid.jsonl"
-    path.write_text('{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"bad":"secret"}]}')
-    await replay(load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, tzinfo=UTC))
+    path.write_text(
+        '{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"bad":"secret"}]}'
+    )
+    await replay(
+        load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, tzinfo=UTC)
+    )
     printed = capsys.readouterr()
     lines = printed.out.splitlines()
     record = json.loads(lines[0])
-    assert record["kind"] == "invalid_payload" and record["topic"] == "zigbee2mqtt/bridge/devices"
+    assert (
+        record["kind"] == "invalid_payload"
+        and record["topic"] == "zigbee2mqtt/bridge/devices"
+    )
     assert "secret" not in lines[0] and json.loads(lines[-1])["commands"] == []
     assert printed.err == ""
 
@@ -34,13 +41,19 @@ def test_repeated_motion_extends_the_deadline_but_a_lux_update_does_not(
     device = {
         "friendly_name": "pir",
         "ieee_address": next(iter(config.sensors_for("hallway"))),
-        "definition": {"exposes": [{**motion, "property": "moving"}, numeric("illuminance")]},
+        "definition": {
+            "exposes": [{**motion, "property": "moving"}, numeric("illuminance")]
+        },
     }
     trace = [
         {"at": 0, "topic": "zigbee2mqtt/bridge/devices", "payload": [device]},
         {"at": 0, "topic": "zigbee2mqtt/bridge/state", "payload": "online"},
         {"at": 0, "topic": "zigbee2mqtt/pir/availability", "payload": "online"},
-        {"at": 1, "topic": "zigbee2mqtt/pir", "payload": {"moving": "ON", "illuminance": 2}},
+        {
+            "at": 1,
+            "topic": "zigbee2mqtt/pir",
+            "payload": {"moving": "ON", "illuminance": 2},
+        },
         {"at": 12, "topic": "zigbee2mqtt/pir", "payload": {"moving": "ON"}},
         {"at": 20, "topic": "zigbee2mqtt/pir", "payload": {"illuminance": 3}},
         {"at": 60},
@@ -50,7 +63,11 @@ def test_repeated_motion_extends_the_deadline_but_a_lux_update_does_not(
     asyncio.run(replay(config, path, datetime(2026, 1, 1, 12, tzinfo=UTC)))
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [
-        (record["elapsed"], record["event"]["active"], record["state"]["vacancy_deadline"])
+        (
+            record["elapsed"],
+            record["event"]["active"],
+            record["state"]["vacancy_deadline"],
+        )
         for record in records
         if record.get("event_type") == "SensorReportEvent"
     ] == [(1, True, 31), (12, True, 42), (20, None, 42)]
@@ -67,7 +84,11 @@ def test_motion_at_exact_deadline_precedes_timer(
     path = tmp_path / "trace.jsonl"
     path.write_text("\n".join(trace))
     asyncio.run(
-        replay(load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
+        replay(
+            load(Path("config/circadia.yml")),
+            path,
+            datetime(2026, 1, 1, 12, tzinfo=UTC),
+        )
     )
     final = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert final == {
@@ -120,7 +141,9 @@ def test_journal_shows_the_virtual_time(capsys: pytest.CaptureFixture[str]) -> N
         ),
     ],
 )
-def test_invalid_frame_is_located(tmp_path: Path, second_line: str, message: str) -> None:
+def test_invalid_frame_is_located(
+    tmp_path: Path, second_line: str, message: str
+) -> None:
     path = tmp_path / "trace.jsonl"
     path.write_text(f'{{"at":5}}\n{second_line}\n')
     config = load(Path("config/circadia.yml"))
@@ -193,7 +216,11 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
     path = tmp_path / "trace.jsonl"
     path.write_text("\n".join(trace))
     asyncio.run(
-        replay(load(Path("config/circadia.yml")), path, datetime(2026, 1, 1, 12, tzinfo=UTC))
+        replay(
+            load(Path("config/circadia.yml")),
+            path,
+            datetime(2026, 1, 1, 12, tzinfo=UTC),
+        )
     )
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [
@@ -201,7 +228,9 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
         for row in records
         if row.get("kind") in ("command", "light_error")
     ] == [("12:00:01", "command"), ("12:00:01", "light_error"), ("12:00:04", "command")]
-    assert records[-1]["commands"] == [["hallway", {"action": "apply_scene", "scene": "bright"}]]
+    assert records[-1]["commands"] == [
+        ["hallway", {"action": "apply_scene", "scene": "bright"}]
+    ]
 
 
 @pytest.mark.parametrize(
@@ -224,7 +253,9 @@ def test_unpowered_hallway_bulb_waits_for_a_stable_connection(
     ],
 )
 def test_light_recovers_from_disturbance(
-    trace: str, expected: list[tuple[str, str, str | None]], capsys: pytest.CaptureFixture[str]
+    trace: str,
+    expected: list[tuple[str, str, str | None]],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     asyncio.run(
         replay(

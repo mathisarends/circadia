@@ -69,7 +69,9 @@ async def test_leaving_empties_the_room_at_once(house: _House) -> None:
     assert not (await house.lamp("f1")).is_on
 
 
-async def test_a_lamp_switched_outside_stays_off_until_the_room_was_empty(house: _House) -> None:
+async def test_a_lamp_switched_outside_stays_off_until_the_room_was_empty(
+    house: _House,
+) -> None:
     house.world.report_motion("s2")
 
     house.world.switch_lamp("f1", is_on=False)
@@ -82,7 +84,9 @@ async def test_a_lamp_switched_outside_stays_off_until_the_room_was_empty(house:
     assert (await house.lamp("f1")).is_on
 
 
-async def test_the_automation_waits_until_the_last_screen_lets_go(house: _House) -> None:
+async def test_the_automation_waits_until_the_last_screen_lets_go(
+    house: _House,
+) -> None:
     preview = Light(12, 95)
     await house.world.hold("flur")
     await house.world.hold("flur")

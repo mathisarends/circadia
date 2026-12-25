@@ -85,15 +85,26 @@ class State:
 
     @property
     def automatic_scenes_paused_until(self) -> float | None:
-        return self.scene_override if isinstance(self.scene_override, (int, float)) else None
+        return (
+            self.scene_override
+            if isinstance(self.scene_override, (int, float))
+            else None
+        )
 
     @property
     def requested_scene(self) -> SceneRequest | None:
-        return self.scene_override if isinstance(self.scene_override, SceneRequest) else None
+        return (
+            self.scene_override
+            if isinstance(self.scene_override, SceneRequest)
+            else None
+        )
 
     @property
     def manual_override(self) -> bool:
-        return self.scene_override in ("manual", "manual_off") or self.requested_scene is not None
+        return (
+            self.scene_override in ("manual", "manual_off")
+            or self.requested_scene is not None
+        )
 
     @property
     def automatic_scenes_blocked(self) -> bool:
