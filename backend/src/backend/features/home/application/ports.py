@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import date
 
 from backend.features.home.domain import (
     Home,
@@ -9,6 +10,7 @@ from backend.features.home.domain import (
     RoomId,
     SensorId,
 )
+from circadia.day import DayEvent, DayStep
 
 
 class HomeStore(ABC):
@@ -21,6 +23,14 @@ class HomeStore(ABC):
 
     @abstractmethod
     async def change(self, change: HomeChange) -> Home: ...
+
+
+class DayPreview(ABC):
+    @abstractmethod
+    async def simulate(
+        self, day: date | None, events: Sequence[DayEvent]
+    ) -> list[DayStep]:
+        """Run the saved plan with virtual devices, using the home date by default."""
 
 
 class RoomPreview(ABC):

@@ -1,11 +1,12 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 
 from backend.features.home.domain import (
     MINUTES_PER_DAY,
     Device,
     Door,
+    HeatingStep,
     Home,
     Lamp,
     LampKind,
@@ -18,6 +19,7 @@ from backend.features.home.domain import (
     SunTimes,
     WaitingRoom,
 )
+from circadia import heating
 from circadia.config import Config, HomeRoom, light_scenes
 from circadia.reconcile import SensorInventory
 
@@ -43,6 +45,9 @@ class HomeReader:
             if name in self.config.home.rooms or plan.name is not None
         ]
         planned = {room.id for room in placed}
+        targets = {
+            name: _targets(plan, today) for name, plan in self.config.heating.items()
+        }
         return Home(
             phases=_phases(self.config, today),
             rooms=tuple(placed),
@@ -57,6 +62,7 @@ class HomeReader:
                 if name not in planned
             ),
             sun=_sun_times(self.config, today),
+            heating=targets,
         )
 
     def _room(self, name: str, plan: RoomPlan) -> Room:
@@ -130,6 +136,7 @@ class HomeReader:
         known = {entry.zigbee for entry in home.ignored.values()}
         for room in home.rooms.values():
             known |= {sensor.zigbee for sensor in room.sensors.values()}
+            known |= {valve.zigbee for valve in room.thermostats.values()}
         for sensor in self.found.devices:
             if sensor.ieee not in known:
                 yield Sensor(sensor.ieee, sensor.name, None, 0, 0, 0, 0, 0)
@@ -139,7 +146,23 @@ class HomeReader:
         return self._label(identifier).removesuffix(f" ({hue_room})")
 
     def _label(self, identifier: str) -> str:
-        return self.config.home.ids.names().get(identifier, identifier)
+        return self.config.device_name(identifier)
+
+
+def _targets(plan: heating.Policy, today: date) -> tuple[HeatingStep, ...]:
+    starts = {time(), *(at for at, _ in plan.schedule_on(today))}
+    steps = []
+    for at in sorted(starts):
+        local = datetime.combine(today, at)
+        target = heating.target_at(plan, heating.State(away=True), local)
+        steps.append(
+            HeatingStep(
+                minute=_minute_of(at),
+                home=plan.temperature_at(local),
+                away=target.temperature,
+            )
+        )
+    return tuple(steps)
 
 
 def _sun_times(config: Config, today: date) -> SunTimes | None:

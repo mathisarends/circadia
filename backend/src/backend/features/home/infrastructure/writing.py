@@ -90,7 +90,12 @@ class HomeWriter:
         self.changes["phases", phase] = None
         if phase in home.defaults.schedule:
             self.changes["defaults", "schedule", phase] = None
+        defaults = home.defaults.heating
+        if defaults is not None and phase in defaults.schedule:
+            self.changes["defaults", "heating", "schedule", phase] = None
         for name, room in home.rooms.items():
+            if room.heating is not None and phase in room.heating.schedule:
+                self.changes["rooms", name, "heating", "schedule", phase] = None
             if phase in room.light:
                 self.changes["rooms", name, "light", phase] = None
             if phase in room.schedule:

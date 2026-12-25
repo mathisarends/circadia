@@ -1,3 +1,25 @@
+export type DayEvent = {
+  at: string;
+  kind: "leave" | "return" | "visit" | "clear" | "turn";
+  lux?: Lux | null;
+  room?: Name | null;
+  temperature?: Temperature | null;
+};
+export type DayScenarioSchema = {
+  day?: string | null;
+  events?: DayEvent[];
+};
+export type DayStepSchema = {
+  at: string;
+  away: boolean | null;
+  heatingReason: string | null;
+  lightingReason: string | null;
+  phase: string | null;
+  room: string;
+  scene: string | null;
+  scheduledScene: string | null;
+  temperature: number | null;
+};
 export type DeviceNotFoundProblem = {
   code: "device_not_found";
   detail?: string;
@@ -27,6 +49,11 @@ export type ForbiddenOriginProblem = {
 export type HealthResponse = {
   status?: "ok";
 };
+export type HeatingStepSchema = {
+  away: number;
+  home: number;
+  minute: number;
+};
 export type HomeChangeSchema = {
   doors?: DoorSchema[] | null;
   phases?: PhaseSchema[] | null;
@@ -51,6 +78,8 @@ export type HomeRejectedProblem = {
 export type HomeRejectedProblemEmbedded = globalThis.Pick<HomeRejectedProblem, "code" | "detail" | "instance" | "reason" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type HomeSchema = {
   doors: DoorSchema[];
+  /** Today's scheduled room targets in Celsius at home and while away */
+  heating?: { [key: string]: HeatingStepSchema[] };
   phases: PhaseSchema[];
   rooms: RoomSchema[];
   /** Found, but not placed yet */
@@ -95,6 +124,8 @@ export type LightSchema = {
   brightness: number;
   warmth: number;
 };
+export type Lux = number;
+export type Name = string;
 export type PhaseSchema = {
   /** Minutes */
   fade: number;
@@ -205,6 +236,7 @@ export type SunTimesSchema = {
   rise: number;
   set: number;
 };
+export type Temperature = number;
 export type ViewAngle = [number, number];
 export type WaitingRoomSchema = {
   applied: { [key: string]: RoomLightSchema };

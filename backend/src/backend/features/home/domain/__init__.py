@@ -1,6 +1,6 @@
 from .devices import Device, Lamp, LampId, LampKind, Sensor, SensorId
 from .errors import DeviceNotFoundError, HomeRejectedError, PreviewNotHeldError
-from .home import Home, HomeChange
+from .home import HeatingStep, Home, HomeChange
 from .light import (
     MINUTES_PER_DAY,
     Light,
@@ -19,6 +19,7 @@ __all__ = [
     "Device",
     "DeviceNotFoundError",
     "Door",
+    "HeatingStep",
     "Home",
     "HomeChange",
     "HomeEvent",

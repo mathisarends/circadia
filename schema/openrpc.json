@@ -70,6 +70,32 @@
         "title": "DoorSchema",
         "type": "object"
       },
+      "HeatingStepSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "number"
+          },
+          "home": {
+            "title": "Home",
+            "type": "number"
+          },
+          "minute": {
+            "exclusiveMaximum": 1440,
+            "minimum": 0,
+            "title": "Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minute",
+          "home",
+          "away"
+        ],
+        "title": "HeatingStepSchema",
+        "type": "object"
+      },
       "HomeChangeRequest": {
         "additionalProperties": false,
         "description": "Save the changed parts and return the home as it is now.",
@@ -269,6 +295,20 @@
             },
             "title": "Doors",
             "type": "array"
+          },
+          "heating": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/HeatingStepSchema"
+              },
+              "type": "array"
+            },
+            "description": "Today's scheduled room targets in Celsius at home and while away",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Heating",
+            "type": "object"
           },
           "phases": {
             "items": {

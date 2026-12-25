@@ -1,9 +1,10 @@
+from fastapi import Response
 from fastapi_canon import CanonResponse, Inject, Router
 
-from backend.features.home.application import OutsideWorld
+from backend.features.home.application import DayPreview, OutsideWorld
 
-from .errors import DEVICE_NOT_FOUND_ERROR
-from .schema import LampSwitchSchema
+from .errors import DEVICE_NOT_FOUND_ERROR, HOME_REJECTED_ERROR
+from .schema import DayScenarioSchema, DayStepSchema, LampSwitchSchema
 
 router = Router(
     prefix="/simulation",
@@ -11,6 +12,19 @@ router = Router(
     tags=["simulation"],
     raises=[DEVICE_NOT_FOUND_ERROR],
 )
+
+
+@router.post(
+    "/day",
+    summary="Preview lighting and heating for one day without controlling devices",
+    raises=[HOME_REJECTED_ERROR],
+)
+async def simulate_day(
+    body: DayScenarioSchema, preview: Inject[DayPreview], response: Response
+) -> list[DayStepSchema]:
+    response.headers["Cache-Control"] = "no-store"
+    steps = await preview.simulate(body.day, body.events)
+    return [DayStepSchema.model_validate(step) for step in steps]
 
 
 @router.put(

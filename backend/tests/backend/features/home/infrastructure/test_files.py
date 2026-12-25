@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -308,6 +309,36 @@ async def test_an_edit_in_the_file_is_noticed_once(
     assert changed is not None
     assert _room(changed, "flur").hold_seconds == 180
     assert await files.reload() is None
+
+
+async def test_day_preview_follows_the_last_valid_home(
+    files: HomeFiles, tmp_path: Path
+) -> None:
+    await files.load()
+    day = date(2026, 12, 12)
+    before = await files.simulate(day, [])
+    config = tmp_path / "circadia.yml"
+    text = _config(tmp_path)
+    config.write_text(text.replace("abend: 22", "abend: 99"), encoding="utf-8")
+    assert await files.reload() is None
+    assert await files.simulate(day, []) == before
+    config.write_text(text.replace("abend: 22", "abend: 24"), encoding="utf-8")
+    updated = await files.reload()
+    assert updated is not None
+    assert "flur" not in updated.heating
+    assert [(s.minute, s.home, s.away) for s in updated.heating["arbeitszimmer"]] == [
+        (0, 18, 17),
+        (390, 21, 17),
+        (1110, 24, 17),
+        (1350, 18, 17),
+    ]
+    assert updated.heating["schlafzimmer"][0].away == 16
+    evening = next(
+        step
+        for step in await files.simulate(day, [])
+        if step["phase"] == "abend" and step["room"] == "arbeitszimmer"
+    )
+    assert evening["temperature"] == 24
 
 
 async def test_a_broken_edit_is_ignored_and_never_overwritten(
