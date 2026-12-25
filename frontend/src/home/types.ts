@@ -43,6 +43,12 @@ export interface Sensor extends SensorPlace {
 
 export type Device = Lamp | Sensor;
 
+export interface HeatingStep {
+  minute: number;
+  home: number;
+  away: number;
+}
+
 export interface Light {
   brightness: number;
   warmth: number;

@@ -1,3 +1,4 @@
+from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -12,10 +13,28 @@ from backend.features.home.domain import (
     ViewAngle,
 )
 from backend.presentation import Schema
+from circadia.day import DayEvent
 
 _Id = Annotated[str, Field(min_length=1)]
 _Percent = Annotated[float, Field(ge=0, le=100)]
 _Length = Annotated[float, Field(gt=0)]
+
+
+class DayScenarioSchema(Schema):
+    day: date | None = None
+    events: list[DayEvent] = Field(default_factory=list, max_length=256)
+
+
+class DayStepSchema(Schema):
+    at: str
+    phase: str | None
+    room: _Id
+    scheduled_scene: str | None
+    scene: str | None
+    lighting_reason: str | None
+    temperature: float | None
+    heating_reason: str | None
+    away: bool | None
 
 
 class PhaseSchema(Schema):
@@ -96,7 +115,17 @@ class SunTimesSchema(Schema):
     set: float
 
 
+class HeatingStepSchema(Schema):
+    minute: int = Field(ge=0, lt=MINUTES_PER_DAY)
+    home: float
+    away: float
+
+
 class HomeSchema(Schema):
+    heating: dict[_Id, list[HeatingStepSchema]] = Field(
+        default_factory=dict,
+        description="Today's scheduled room targets in Celsius at home and while away",
+    )
     sun: SunTimesSchema | None = Field(
         description=(
             "Minutes after midnight today, or null when the home has no location"

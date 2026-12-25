@@ -4,7 +4,12 @@ from typing import TypedDict
 from zoneinfo import ZoneInfo
 
 from circadia.adapters.encoding import CommandPayload, command_payload
-from circadia.adapters.offline import NoPublisher, RecordingLights, VirtualClock
+from circadia.adapters.offline import (
+    NoPublisher,
+    RecordingLights,
+    SilentJournal,
+    VirtualClock,
+)
 from circadia.application import Engine
 from circadia.config import Config
 from circadia.domain import (
@@ -44,7 +49,7 @@ async def simulate(config: Config, room: str, visit: Visit) -> Arrival:
     start = datetime.combine(visit.day, visit.at, tzinfo=zone)
     clock = VirtualClock(start, zone)
     lights = RecordingLights()
-    engine = Engine({room: policy}, clock, lights, NoPublisher(), _SilentJournal())
+    engine = Engine({room: policy}, clock, lights, NoPublisher(), SilentJournal())
     sensors = policy.presence if visit.presence else policy.sensors - policy.presence
     if not sensors:
         raise ValueError(
@@ -73,8 +78,3 @@ async def simulate(config: Config, room: str, visit: Visit) -> Arrival:
         "threshold_lux": policy.daylight,
         "commands": [(name, command_payload(cmd)) for name, cmd in lights.commands],
     }
-
-
-class _SilentJournal:
-    def record(self, kind: str, room: str, **fields: object) -> None:
-        pass

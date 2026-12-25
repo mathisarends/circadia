@@ -34,6 +34,10 @@
       "route": "GET /api/v1/home",
       "client": "home.get"
     },
+    "http:simulation.simulate_day": {
+      "route": "POST /api/v1/simulation/day",
+      "client": "simulation.simulateDay"
+    },
     "http:simulation.switch_lamp": {
       "route": "PUT /api/v1/simulation/lamps/{lamp_id}",
       "client": "simulation.switchLamp"

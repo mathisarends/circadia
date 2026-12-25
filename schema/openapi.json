@@ -1,6 +1,194 @@
 {
   "components": {
     "schemas": {
+      "DayEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "leave",
+              "return",
+              "visit",
+              "clear",
+              "turn"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lux": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lux"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Name"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Temperature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "kind"
+        ],
+        "title": "DayEvent",
+        "type": "object"
+      },
+      "DayScenarioSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/DayEvent"
+            },
+            "maxItems": 256,
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "title": "DayScenarioSchema",
+        "type": "object"
+      },
+      "DayStepSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "away": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away"
+          },
+          "heatingReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heatingreason"
+          },
+          "lightingReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lightingreason"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "room": {
+            "minLength": 1,
+            "title": "Room",
+            "type": "string"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "scheduledScene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduledscene"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          }
+        },
+        "required": [
+          "at",
+          "phase",
+          "room",
+          "scheduledScene",
+          "scene",
+          "lightingReason",
+          "temperature",
+          "heatingReason",
+          "away"
+        ],
+        "title": "DayStepSchema",
+        "type": "object"
+      },
       "DeviceNotFoundProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -126,6 +314,32 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HeatingStepSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "away": {
+            "title": "Away",
+            "type": "number"
+          },
+          "home": {
+            "title": "Home",
+            "type": "number"
+          },
+          "minute": {
+            "exclusiveMaximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minute",
+          "home",
+          "away"
+        ],
+        "title": "HeatingStepSchema",
+        "type": "object"
+      },
       "HomeRejectedProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -178,6 +392,20 @@
             },
             "title": "Doors",
             "type": "array"
+          },
+          "heating": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/HeatingStepSchema"
+              },
+              "type": "array"
+            },
+            "description": "Today's scheduled room targets in Celsius at home and while away",
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Heating",
+            "type": "object"
           },
           "phases": {
             "items": {
@@ -363,6 +591,14 @@
         ],
         "title": "LightSchema",
         "type": "object"
+      },
+      "Lux": {
+        "minimum": 0.0,
+        "type": "number"
+      },
+      "Name": {
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
       },
       "PhaseSchema": {
         "additionalProperties": false,
@@ -812,6 +1048,12 @@
         "title": "SunTimesSchema",
         "type": "object"
       },
+      "Temperature": {
+        "maximum": 30.0,
+        "minimum": 5.0,
+        "multipleOf": 0.5,
+        "type": "number"
+      },
       "ViewAngle": {
         "maxItems": 2,
         "minItems": 2,
@@ -900,6 +1142,85 @@
         "summary": "Get",
         "tags": [
           "home"
+        ]
+      }
+    },
+    "/api/v1/simulation/day": {
+      "post": {
+        "operationId": "simulation.simulate_day",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayScenarioSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DayStepSchema"
+                  },
+                  "title": "Response Simulation.Simulate Day",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceNotFoundProblem"
+                }
+              }
+            },
+            "description": "Device not found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "home_rejected": "#/components/schemas/HomeRejectedProblem",
+                      "request_validation_error": "#/components/schemas/RequestValidationProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HomeRejectedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestValidationProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Home rejected"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Preview lighting and heating for one day without controlling devices",
+        "tags": [
+          "simulation"
         ]
       }
     },

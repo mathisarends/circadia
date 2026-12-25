@@ -4,6 +4,7 @@
 
 export type DeviceNotFoundProblemEmbedded = import("../../models.js").DeviceNotFoundProblemEmbedded;
 export type DoorSchema = import("../../models.js").DoorSchema;
+export type HeatingStepSchema = import("../../models.js").HeatingStepSchema;
 export type HomeChangeSchema = import("../../models.js").HomeChangeSchema;
 export type HomeChangedEvent = import("../../models.js").HomeChangedEvent;
 export type HomeRejectedProblemEmbedded = import("../../models.js").HomeRejectedProblemEmbedded;

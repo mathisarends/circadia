@@ -115,9 +115,30 @@ class WakeUp(Model):
     )
 
 
+type Temperature = Annotated[float, Field(strict=True, ge=5, le=30, multiple_of=0.5)]
+
+
+class Heating(Model):
+    """Setpoints in degrees Celsius. The away limit can only lower the target."""
+
+    schedule: dict[ScheduleKey, Temperature | Literal["skip"]] = Field(
+        default_factory=dict
+    )
+    away: Temperature | None = None
+    manual_override: Wait | None = Field(
+        default=None,
+        description="A turn lasts until the next schedule or presence change.",
+    )
+    lower_early: Duration = 0
+
+
 class Behavior(Model):
     """What a room does. Rooms inherit every setting from defaults, level by level."""
 
+    heating: Heating | None = Field(
+        default=None,
+        description="Heating defaults apply to rooms with heating or thermostats.",
+    )
     schedule: dict[ScheduleKey, Name] = Field(
         default_factory=dict,
         description=(

@@ -3,12 +3,15 @@ architecture:
     domain-api:
       match: circadia.domain
       public: ['.']
+    heating-api:
+      match: circadia.heating
+      public: ['.']
   layers:
     domain:
-      modules: [circadia.domain]
+      modules: [circadia.domain, circadia.heating]
       may_depend_on: []
     application:
-      modules: [circadia.application]
+      modules: [circadia.application, circadia.thermostats]
       may_depend_on: [domain]
     configuration:
       modules: [circadia.config]
@@ -17,7 +20,7 @@ architecture:
     adapters:
       modules: [circadia.adapters]
       may_depend_on: [application, configuration, domain]
-      third_party: {allow: [aiomqtt, httpx2, hueify, pydantic, z2mify]}
+      third_party: {allow: [aiomqtt, fritzconnection, httpx2, hueify, pydantic, z2mify]}
     offline:
       modules: [circadia.adapters.offline, circadia.traces]
       may_depend_on: [application, domain]
@@ -27,7 +30,7 @@ architecture:
       may_depend_on: [application, configuration]
       third_party: {allow: [dishka]}
     execution:
-      modules: [circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
+      modules: [circadia.day, circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
       may_depend_on: [adapters, application, configuration, domain, offline, wiring]
       third_party: {allow: [pydantic, z2mify]}
     cli:

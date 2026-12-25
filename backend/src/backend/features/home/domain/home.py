@@ -11,6 +11,13 @@ from .rooms import Door, Room, RoomId, WaitingRoom
 
 
 @dataclass(frozen=True, slots=True)
+class HeatingStep:
+    minute: int
+    home: float
+    away: float
+
+
+@dataclass(frozen=True, slots=True)
 class HomeChange:
     phases: tuple[Phase, ...] | None = None
     rooms: Mapping[RoomId, Room | None] = field(default_factory=dict)
@@ -25,6 +32,7 @@ class Home:
     spare: tuple[Device, ...] = ()
     waiting_rooms: tuple[WaitingRoom, ...] = ()
     sun: SunTimes | None = None
+    heating: Mapping[RoomId, tuple[HeatingStep, ...]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         _require_unique_ids("phase", self.phases)

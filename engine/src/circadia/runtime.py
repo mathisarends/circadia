@@ -5,12 +5,15 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from circadia import heating, thermostats
 from circadia.adapters.clock import SystemClock
 from circadia.adapters.diagnostics import Discovery, inventory, read_room
+from circadia.adapters.fritz import PhoneWatch
 from circadia.adapters.hue import connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
+from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
@@ -77,22 +80,25 @@ async def serve(
     config: Config,
     *,
     simulate_lights: bool = False,
+    control_heating: bool = False,
     path: Path | None = None,
 ) -> None:
     clock = SystemClock(ZoneInfo(config.timezone))
     async with (
-        nullcontext(DryRunLights()) if simulate_lights else connect_hue(config, clock)
+        nullcontext(DryRunLights())
+        if simulate_lights or not config.rooms
+        else connect_hue(config, clock)
     ) as lights:
         log = JsonLog(clock)
         gateway = MqttGateway(config, clock, log)
+        heat = _Heating(config, clock, log, control=control_heating)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
             inbox = RoomInbox(engine)
-            zigbee = ZigbeeLink(config, inbox.put, log)
-            transport = mqtt_transport(settings)
+            zigbee = ZigbeeLink(config, inbox.put, log, radiators=heat.radiators)
 
             async def adopt(active: Config, candidate: Config) -> None:
                 engine.update_policies(
@@ -101,17 +107,48 @@ async def serve(
                 )
                 inbox.follow_rooms()
                 lights.rebind(candidate)
+                heat.rebind(candidate)
                 zigbee.rebind(candidate)
                 await gateway.rebind(candidate)
 
             background = [
                 inbox.run(),
-                zigbee.run(transport, inbox.tick),
+                zigbee.run(mqtt_transport(settings), heat.with_ticks(inbox)),
+                heat.run(),
                 lights.follow(inbox.put),
             ]
             if path is not None:
                 background.append(_follow_file(path, config, adopt, log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
+
+
+class _Heating:
+    def __init__(
+        self, config: Config, clock: SystemClock, log: JsonLog, *, control: bool
+    ) -> None:
+        self._inbox = thermostats.Inbox()
+        self.radiators = Radiators(config, self._inbox, log, control=control)
+        self._engine = thermostats.HeatingEngine(
+            config.heating, clock, self.radiators, log
+        )
+        self._phones = PhoneWatch(config.home.presence.devices, self._inbox, log)
+
+    def rebind(self, config: Config) -> None:
+        self._engine.update_policies(config.heating)
+        self._phones.rebind(config.home.presence.devices)
+
+    def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
+        def tick() -> None:
+            lights.tick()
+            if self._engine.states:
+                self._inbox.put(None, heating.TickEvent())
+
+        return tick
+
+    async def run(self) -> None:
+        async with asyncio.TaskGroup() as group:
+            group.create_task(self._phones.run())
+            await self._inbox.run(self._engine)
 
 
 async def _run_alongside(

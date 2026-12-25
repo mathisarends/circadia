@@ -9,7 +9,7 @@ class VirtualClock:
     def __init__(self, start: datetime, zone: ZoneInfo) -> None:
         self.start = start.astimezone(UTC)
         self.zone = zone
-        self.seconds = 0
+        self.seconds: float = 0
 
     def local(self) -> datetime:
         return (self.start + timedelta(seconds=self.seconds)).astimezone(self.zone)
@@ -43,4 +43,9 @@ class DryRunLights:
 
 class NoPublisher:
     async def publish(self, room: str, state: State) -> None:
+        pass
+
+
+class SilentJournal:
+    def record(self, kind: str, room: str, **fields: object) -> None:
         pass

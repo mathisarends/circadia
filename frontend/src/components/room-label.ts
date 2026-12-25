@@ -13,6 +13,7 @@ import "./editable-name";
 import { ICONS } from "./icons";
 import { MarkElement, markStyles } from "./mark-element";
 import { baseStyles, binStyles } from "./shared-styles";
+import { temperatureLabel, temperatureStyles } from "./temperature";
 
 const DRAG_STARTS_AFTER = 6;
 
@@ -29,6 +30,7 @@ export class RoomLabel extends MarkElement {
     baseStyles,
     binStyles,
     markStyles,
+    temperatureStyles,
     css`
       .label {
         display: flex;
@@ -134,6 +136,7 @@ export class RoomLabel extends MarkElement {
           @renamed=${({ detail }: CustomEvent<string>) => arranging.renameRoom(room, detail)}
           @editing-ended=${() => navigation.stopRenaming()}
         ></circadia-editable-name>
+        ${isTyping || isHeld ? nothing : temperatureLabel(studio, room)}
         ${isHeld && drag.grip ? html`<span class="size">${roomSizeText(room)}</span>` : nothing}
         ${
           isTyping

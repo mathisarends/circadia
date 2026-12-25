@@ -65,7 +65,12 @@ def compact_rooms(rooms: Mapping[str, dict[str, Any]]) -> _CompactHome:
     lights = {}
     for key, original in rooms.items():
         room = dict(original)
-        hue = room["hue_room"]
+        if _heating_only(room):
+            short[key] = room
+            continue
+        hue = room.get("hue_room")
+        if not isinstance(hue, str):
+            raise ValueError(f"{key} needs a Hue room for lighting equipment.")
         if hue in lights:
             raise ValueError(f"Several rooms use {hue}.")
         lights[hue] = {
@@ -93,6 +98,8 @@ def _expand_room(
         path = ("rooms", key, *place)
         return ConfigError([Problem(source.file, source.line(path), path, message)])
 
+    if _heating_only(room):
+        return
     hue = room.get("hue_room")
     if not isinstance(hue, str) or hue not in hardware.rooms:
         raise fail(
@@ -120,3 +127,10 @@ def _expand_room(
         details = sensor.model_dump(exclude={"alias"}, exclude_unset=True)
         sensors[sensor.alias] = {"zigbee": name, **details}
     room["sensors"] = sensors
+
+
+def _heating_only(room: Mapping[str, Any]) -> bool:
+    heated = "heating" in room or "thermostats" in room
+    return heated and not {"hue_room", "lamps", "hue_scenes", "sensors"}.intersection(
+        room
+    )

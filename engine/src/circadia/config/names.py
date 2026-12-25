@@ -102,6 +102,7 @@ class _Lookup:
         for group, key, kind in (
             ("lamps", "hue", _LAMP),
             ("sensors", "zigbee", _SENSOR),
+            ("thermostats", "zigbee", _SENSOR),
         ):
             for alias, entry in _entries(room.get(group)):
                 if isinstance(entry, dict):

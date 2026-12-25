@@ -10,10 +10,14 @@ phases:
 
 defaults:
   turn_on_when: always
+  heating:
+    schedule: {morgen: 21, nacht: 18}
+    away: 17
 
 rooms:
   arbeitszimmer:
     hue_room: Arbeitszimmer
+    heating: {schedule: {abend: 22}}
     sensors: [Präsenzsensor]
     turn_off_after: 15m
     light:
@@ -32,6 +36,7 @@ rooms:
       nacht: {brightness: 10, warmth: 87}
   schlafzimmer:
     hue_room: Schlafzimmer
+    heating: {schedule: {nacht: 16}}
     sensors: []
     turn_off_after: 5m
     light:

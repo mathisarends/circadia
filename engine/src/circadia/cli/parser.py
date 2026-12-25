@@ -20,6 +20,7 @@ class Command(StrEnum):
     EXPLAIN = "explain"
     SIMULATE = "simulate"
     REPLAY = "replay"
+    DAY = "day"
     RUN = "run"
 
 
@@ -84,6 +85,11 @@ def build_parser() -> argparse.ArgumentParser:
             "--date", type=date.fromisoformat, help="local date YYYY-MM-DD"
         )
     _visit_options(visit)
+    _day_options(
+        commands.add_parser(
+            Command.DAY, help="play a whole day with simulated lights and heating"
+        )
+    )
     _replay_options(
         commands.add_parser(
             Command.REPLAY,
@@ -92,6 +98,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     live = commands.add_parser(
         Command.RUN, help="run the service against a real MQTT broker"
+    )
+    live.add_argument(
+        "--control-heating",
+        action="store_true",
+        help="allow writes to explicitly configured thermostats (otherwise simulated)",
     )
     live.add_argument(
         "--simulate-lights",
@@ -194,6 +205,25 @@ def _visit_options(visit: argparse.ArgumentParser) -> None:
     trigger = visit.add_mutually_exclusive_group(required=True)
     trigger.add_argument("--motion", action="store_true")
     trigger.add_argument("--presence", action="store_true")
+
+
+def _day_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--date", type=date.fromisoformat, help="local date YYYY-MM-DD")
+    parser.add_argument("--json", action="store_true", help="emit structured JSON")
+    for kind, syntax, description in (
+        ("leave", "HH:MM", "the last person leaves home"),
+        ("return", "HH:MM", "someone returns home"),
+        ("visit", "ROOM@HH:MM[=LUX]", "trigger motion or presence in a room"),
+        ("clear", "ROOM@HH:MM", "clear the room's presence sensors"),
+        ("turn", "ROOM@HH:MM=CELSIUS", "turn a thermostat by hand"),
+    ):
+        parser.add_argument(
+            "--" + kind,
+            metavar=syntax,
+            action="append",
+            default=[],
+            help=description + " (repeatable)",
+        )
 
 
 def _replay_options(parser: argparse.ArgumentParser) -> None:

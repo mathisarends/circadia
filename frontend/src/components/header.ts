@@ -5,6 +5,7 @@ import "./editable-name";
 import { ICONS } from "./icons";
 import { baseStyles, binStyles, buttonStyles } from "./shared-styles";
 import { StudioElement } from "./studio-element";
+import { temperatureLabel, temperatureStyles } from "./temperature";
 
 @customElement("circadia-header")
 export class Header extends StudioElement {
@@ -12,6 +13,7 @@ export class Header extends StudioElement {
     baseStyles,
     buttonStyles,
     binStyles,
+    temperatureStyles,
     css`
       :host {
         position: absolute;
@@ -62,6 +64,12 @@ export class Header extends StudioElement {
       .tool:hover {
         background: var(--glass-hover);
         color: #fff;
+      }
+      .presence {
+        font-size: 14px;
+      }
+      .presence[aria-checked="true"] .icon {
+        color: var(--accent);
       }
       .changes {
         display: flex;
@@ -145,7 +153,7 @@ export class Header extends StudioElement {
         >
           ${ICONS.back}
         </button>
-        <div class="title">${isAtHome ? nothing : this.renderName()}</div>
+        <div class="title">${isAtHome ? this.renderPresence() : this.renderName()}</div>
         <div class="changes">
           <button
             class="round undo"
@@ -174,6 +182,21 @@ export class Header extends StudioElement {
     `;
   }
 
+  private renderPresence() {
+    const { home, simulation } = this.studio;
+    if (!home.rooms.some((room) => home.heating.has(room.id))) return nothing;
+    return html`<button
+      class="pill presence"
+      role="switch"
+      aria-checked=${simulation.isAway ? "false" : "true"}
+      aria-label="Heizvorschau mit jemandem zu Hause"
+      title="Heizvorschau für Zuhause oder Abwesenheit umschalten"
+      @click=${() => simulation.toggleAway()}
+    >
+      ${ICONS.heating} ${simulation.isAway ? "Unterwegs" : "Zu Hause"}
+    </button>`;
+  }
+
   private renderName() {
     const { home, view, navigation, arranging } = this.studio;
     const { room } = view;
@@ -188,6 +211,7 @@ export class Header extends StudioElement {
           @editing-ended=${() => navigation.stopRenaming()}
         ></circadia-editable-name>
       </h1>
+      ${isTyping ? nothing : temperatureLabel(this.studio, room)}
       ${
         isTyping
           ? html`<button

@@ -1,14 +1,16 @@
 import asyncio
 import logging
 import shutil
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from backend.features.home.application import HomeStore
+from backend.features.home.application import DayPreview, HomeStore
 from backend.features.home.domain import Home, HomeChange, HomeRejectedError
 from circadia.config import Config, Document, parse, save
+from circadia.day import DayEvent, DayStep, InvalidDay, simulate_day
 from circadia.files import HomeFile
 from circadia.reconcile import SensorInventory
 
@@ -38,10 +40,11 @@ class _Files(NamedTuple):
     home: Home
 
 
-class HomeFiles(HomeStore):
+class HomeFiles(HomeStore, DayPreview):
     def __init__(self, directory: Path) -> None:
         self._directory = directory
         self._last_seen: _Texts | None = None
+        self._config: Config | None = None
 
     async def load(self) -> Home:
         return await asyncio.to_thread(self._load)
@@ -51,6 +54,18 @@ class HomeFiles(HomeStore):
 
     async def change(self, change: HomeChange) -> Home:
         return await asyncio.to_thread(self._change, change)
+
+    async def simulate(
+        self, day: date | None, events: Sequence[DayEvent]
+    ) -> list[DayStep]:
+        config = self._config
+        if config is None:
+            raise RuntimeError("Load the home before simulating it")
+        local_day = day or datetime.now(ZoneInfo(config.timezone)).date()
+        try:
+            return await simulate_day(config, local_day, events)
+        except InvalidDay as error:
+            raise HomeRejectedError(str(error)) from error
 
     def _load(self) -> Home:
         if not (self._directory / _CONFIG).exists():
@@ -95,6 +110,7 @@ class HomeFiles(HomeStore):
         today = datetime.now(ZoneInfo(config.timezone)).date()
         reader = HomeReader(config, plan, self._found_devices())
         home = reader.read(today)
+        self._config = config
         self._last_seen = texts
         return _Files(texts, config, document, plan, home)
 

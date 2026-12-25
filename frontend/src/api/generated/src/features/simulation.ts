@@ -31,6 +31,21 @@ export class SimulationApi extends Resource {
   }
 
   /**
+   * Preview lighting and heating for one day without controlling devices
+   *
+   * HTTP POST /api/v1/simulation/day
+   */
+  simulateDay(
+    input: { body: M.DayScenarioSchema },
+    options?: HttpOptions,
+  ): Promise<M.DayStepSchema[]> {
+    return this.http.post("/api/v1/simulation/day", {
+      ...options,
+      body: input.body,
+    });
+  }
+
+  /**
    * Switch a lamp as the Hue app would
    *
    * HTTP PUT /api/v1/simulation/lamps/{lamp_id}

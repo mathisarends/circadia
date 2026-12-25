@@ -24,6 +24,28 @@ beforeEach(() => {
 const roomNamed = (name: string) => home.rooms.find((room) => room.name === name)!;
 
 describe("sending changes", () => {
+  it("uses the saved heating schedule without sending simulated temperatures back", () => {
+    const before = planOf(home);
+    const flur = roomNamed("Flur");
+    const heating = {
+      flur: [
+        { minute: 0, home: 16, away: 16 },
+        { minute: 390, home: 21.5, away: 17 },
+        { minute: 1350, home: 16, away: 16 },
+      ],
+    };
+    home.adopt(savedHomeFrom({ ...fromBackend, heating }));
+    expect(home.temperatureAt(flur, 389.9, false)).toBe(16);
+    expect(home.temperatureAt(flur, 390, false)).toBe(21.5);
+    expect(home.temperatureAt(flur, 390, true)).toBe(17);
+    expect(home.temperatureAt(flur, 1350, true)).toBe(16);
+    expect(home.temperatureAt(flur, 1440, false)).toBe(16);
+    expect(home.temperatureAt(roomNamed("Schlafzimmer"), 390, true)).toBeNull();
+    expect(changeBetween(before, planOf(home))).toBeNull();
+    home.adopt(savedHomeFrom(fromBackend));
+    expect(home.temperatureAt(flur, 390, false)).toBeNull();
+  });
+
   it("sends nothing for a home that was only received", () => {
     const received = planOf(home);
 

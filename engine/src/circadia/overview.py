@@ -1,5 +1,5 @@
 from datetime import date
-from typing import NotRequired, TypedDict
+from typing import Required, TypedDict
 
 from pydantic import BaseModel
 
@@ -41,10 +41,20 @@ class _AdaptiveSettings(_Range):
 type _Scene = dict[str, float | str] | dict[str, dict[str, float | str]]
 
 
-class _Overview(TypedDict):
-    room: str
-    name: str
-    date: str
+class _HeatingReport(TypedDict):
+    schedule: dict[str, float]
+    away: float | None
+    away_after: str
+    manual_override: str | None
+    lower_early: str
+    thermostats: dict[str, dict[str, str]]
+
+
+class _Overview(TypedDict, total=False):
+    heating: _HeatingReport
+    room: Required[str]
+    name: Required[str]
+    date: Required[str]
     schedule: dict[str, str]
     turn_on_when: str
     dark_below_lux: float
@@ -59,13 +69,35 @@ class _Overview(TypedDict):
     lamps: dict[str, dict[str, str]]
     sensors: dict[str, dict[str, str]]
     scenes: dict[str, _Scene]
-    profile: NotRequired[str]
-    bright_above_lux: NotRequired[float | None]
-    adaptive: NotRequired[_AdaptiveSettings]
-    wake_up: NotRequired[dict[str, str]]
+    profile: str
+    bright_above_lux: float | None
+    adaptive: _AdaptiveSettings
+    wake_up: dict[str, str]
 
 
 def overview(config: Config, name: str, day: date) -> _Overview:
+    report: _Overview = {
+        "room": name,
+        "name": config.home.rooms[name].name or name,
+        "date": day.isoformat(),
+    }
+    if name in config.heating:
+        plan = config.heating[name]
+        report["heating"] = {
+            "schedule": {at.isoformat(): value for at, value in plan.schedule_on(day)},
+            "away": plan.away_temperature,
+            "away_after": duration(plan.away_after_seconds),
+            "manual_override": duration(plan.manual_seconds)
+            if plan.manual_seconds
+            else None,
+            "lower_early": duration(plan.lower_early_seconds),
+            "thermostats": {
+                key: _entry_with_name(config, device, "zigbee")
+                for key, device in config.home.rooms[name].thermostats.items()
+            },
+        }
+    if name not in config.rooms:
+        return report
     room = config.rooms[name]
     settings, policy = room.settings, room.policy
     schedule = {
@@ -77,51 +109,52 @@ def overview(config: Config, name: str, day: date) -> _Overview:
         *settings.modes.values(),
         *(rule.scene for rule in settings.rules),
     }
-    report: _Overview = {
-        "room": name,
-        "name": room.label,
-        "date": day.isoformat(),
-        "schedule": schedule,
-        "turn_on_when": settings.turn_on_when,
-        "dark_below_lux": settings.dark_below_lux,
-        "hysteresis_lux": settings.hysteresis_lux,
-        "turn_off_after": duration(settings.turn_off_after),
-        "transitions": {
-            "enter": duration(settings.transitions.enter),
-            "phase_change": duration(settings.transitions.phase_change),
-            "leave": duration(settings.transitions.leave),
-            "warn": duration(settings.transitions.warn),
-        },
-        "manual_override": settings.manual_override
-        if isinstance(settings.manual_override, str)
-        else duration(settings.manual_override),
-        "pause_for": duration(settings.pause_for),
-        "modes": dict(settings.modes),
-        "contexts": {
-            key: _context(context) for key, context in settings.contexts.items()
-        },
-        "rules": [
-            {
-                "at": rule.at,
-                "scene": rule.scene,
-                "after": duration(rule.after),
-                "phases": list(rule.phases or config.home.phases),
-                "lamps": [lamps[light] for light in zone.lights],
-            }
-            for rule, zone in zip(settings.rules, policy.rules.zones, strict=True)
-        ],
-        "lamps": {
-            key: _entry_with_name(config, lamp, "hue")
-            for key, lamp in settings.lamps.items()
-        },
-        "sensors": {
-            key: _entry_with_name(config, sensor, "zigbee")
-            for key, sensor in settings.sensors.items()
-        },
-        "scenes": {
-            scene: _scene(config, name, scene) for scene in room.scenes if scene in used
-        },
-    }
+    report.update(
+        {
+            "schedule": schedule,
+            "turn_on_when": settings.turn_on_when,
+            "dark_below_lux": settings.dark_below_lux,
+            "hysteresis_lux": settings.hysteresis_lux,
+            "turn_off_after": duration(settings.turn_off_after),
+            "transitions": {
+                "enter": duration(settings.transitions.enter),
+                "phase_change": duration(settings.transitions.phase_change),
+                "leave": duration(settings.transitions.leave),
+                "warn": duration(settings.transitions.warn),
+            },
+            "manual_override": settings.manual_override
+            if isinstance(settings.manual_override, str)
+            else duration(settings.manual_override),
+            "pause_for": duration(settings.pause_for),
+            "modes": dict(settings.modes),
+            "contexts": {
+                key: _context(context) for key, context in settings.contexts.items()
+            },
+            "rules": [
+                {
+                    "at": rule.at,
+                    "scene": rule.scene,
+                    "after": duration(rule.after),
+                    "phases": list(rule.phases or config.home.phases),
+                    "lamps": [lamps[light] for light in zone.lights],
+                }
+                for rule, zone in zip(settings.rules, policy.rules.zones, strict=True)
+            ],
+            "lamps": {
+                key: _entry_with_name(config, lamp, "hue")
+                for key, lamp in settings.lamps.items()
+            },
+            "sensors": {
+                key: _entry_with_name(config, sensor, "zigbee")
+                for key, sensor in settings.sensors.items()
+            },
+            "scenes": {
+                scene: _scene(config, name, scene)
+                for scene in room.scenes
+                if scene in used
+            },
+        }
+    )
     if settings.profile:
         report["profile"] = settings.profile
     if settings.adaptive is not None:
@@ -158,7 +191,7 @@ def _range(limits: AdaptiveRange) -> _Range:
 def _scene(config: Config, room: str, scene: str) -> _Scene:
     settings = config.rooms[room].settings
     if scene in settings.hue_scenes:
-        return {"hue": _name(config, settings.hue_scenes[scene])}
+        return {"hue": config.device_name(settings.hue_scenes[scene])}
     if scene in config.home.scenes:
         return _light(config.home.scenes[scene])
     phase = light_scenes(settings).get(scene)
@@ -172,11 +205,7 @@ def _scene(config: Config, room: str, scene: str) -> _Scene:
 
 def _entry_with_name(config: Config, device: BaseModel, id_key: str) -> dict[str, str]:
     entry = device.model_dump(mode="json", exclude_none=True)
-    return {**entry, id_key: _name(config, entry[id_key])}
-
-
-def _name(config: Config, identifier: object) -> str:
-    return config.home.ids.names().get(str(identifier), str(identifier))
+    return {**entry, id_key: config.device_name(entry[id_key])}
 
 
 def _light(light: Light) -> dict[str, float | str]:

@@ -87,6 +87,8 @@ def _find(home: Home, inventory: SensorInventory, name: str) -> FoundSensor:
 
 def _binding(home: Home, address: str) -> _Binding | None:
     for key, room in home.rooms.items():
+        if any(valve.zigbee == address for valve in room.thermostats.values()):
+            raise ValueError(f"{address} is assigned to {key} as a thermostat.")
         for alias, sensor in room.sensors.items():
             if sensor.zigbee == address:
                 return _Binding(key, alias, sensor)

@@ -63,6 +63,18 @@
       "additionalProperties": false,
       "description": "What a room does. Rooms inherit every setting from defaults, level by level.",
       "properties": {
+        "heating": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Heating"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Heating defaults apply to rooms with heating or thermostats."
+        },
         "schedule": {
           "additionalProperties": {
             "$ref": "#/$defs/Name"
@@ -226,6 +238,59 @@
       "title": "Fades",
       "type": "object"
     },
+    "Heating": {
+      "additionalProperties": false,
+      "description": "Setpoints in degrees Celsius. The away limit can only lower the target.",
+      "properties": {
+        "schedule": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Temperature"
+              },
+              {
+                "const": "skip",
+                "type": "string"
+              }
+            ]
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/ScheduleKey"
+          },
+          "title": "Schedule",
+          "type": "object"
+        },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Temperature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "manual_override": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wait"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A turn lasts until the next schedule or presence change."
+        },
+        "lower_early": {
+          "$ref": "#/$defs/Duration",
+          "default": "0s"
+        }
+      },
+      "title": "Heating",
+      "type": "object"
+    },
     "HomeRoom": {
       "additionalProperties": false,
       "description": "A room with its lamps and sensors, and where it differs from the defaults.",
@@ -319,6 +384,16 @@
           "title": "Lamps",
           "type": "object"
         },
+        "thermostats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Thermostat"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Thermostats",
+          "type": "object"
+        },
         "sensors": {
           "oneOf": [
             {
@@ -350,6 +425,18 @@
           },
           "title": "Hue Scenes",
           "type": "object"
+        },
+        "heating": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Heating"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Heating defaults apply to rooms with heating or thermostats."
         },
         "schedule": {
           "additionalProperties": {
@@ -803,6 +890,26 @@
       "pattern": "^sunrise$|^sunset$|^([01][0-9]|2[0-3]):[0-5][0-9]$",
       "type": "string"
     },
+    "Presence": {
+      "additionalProperties": false,
+      "description": "Home occupancy is independent of motion in individual rooms.",
+      "properties": {
+        "devices": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Devices",
+          "type": "array"
+        },
+        "away_after": {
+          "$ref": "#/$defs/Wait",
+          "default": "20m"
+        }
+      },
+      "title": "Presence",
+      "type": "object"
+    },
     "Release": {
       "anyOf": [
         {
@@ -928,6 +1035,25 @@
         "zigbee"
       ],
       "title": "Sensor",
+      "type": "object"
+    },
+    "Temperature": {
+      "maximum": 30,
+      "minimum": 5,
+      "multipleOf": 0.5,
+      "type": "number"
+    },
+    "Thermostat": {
+      "additionalProperties": false,
+      "properties": {
+        "zigbee": {
+          "$ref": "#/$defs/ZigbeeId"
+        }
+      },
+      "required": [
+        "zigbee"
+      ],
+      "title": "Thermostat",
       "type": "object"
     },
     "Wait": {
@@ -1066,6 +1192,9 @@
   },
   "additionalProperties": false,
   "properties": {
+    "presence": {
+      "$ref": "#/$defs/Presence"
+    },
     "timezone": {
       "description": "IANA name, for example Europe/Berlin.",
       "title": "Timezone",
@@ -1189,8 +1318,29 @@
     "properties": {
       "rooms": {
         "additionalProperties": {
-          "required": [
-            "hue_room"
+          "anyOf": [
+            {
+              "required": [
+                "hue_room"
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "heating"
+                  ]
+                },
+                {
+                  "required": [
+                    "thermostats"
+                  ]
+                }
+              ],
+              "properties": {
+                "sensors": false
+              }
+            }
           ],
           "properties": {
             "sensors": {

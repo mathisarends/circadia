@@ -8,9 +8,10 @@ from astral.sun import sunrise, sunset
 
 from circadia.config.home import Home, Location
 from circadia.config.types import is_clock
-from circadia.domain import Schedule, scheduled_at
+from circadia.domain import scheduled_at
 
 type Start = time | str
+type _Daily[Value] = tuple[tuple[time, Value], ...]
 type EntryClock = Callable[[time | datetime], str | None]
 
 
@@ -47,9 +48,9 @@ def entry_clock(starts: Mapping[Start, str], home: Home) -> EntryClock:
     return entry_at
 
 
-def schedules(
-    starts: Mapping[Start, str], home: Home
-) -> tuple[Schedule, Callable[[date], Schedule] | None]:
+def schedules[T](
+    starts: Mapping[Start, T], home: Home
+) -> tuple[_Daily[T], Callable[[date], _Daily[T]] | None]:
     ordered = sorted(
         (at, value) for at, value in starts.items() if isinstance(at, time)
     )
@@ -60,15 +61,15 @@ def schedules(
         return fixed, None
 
     @lru_cache(maxsize=3)
-    def schedule_on(day: date) -> Schedule:
+    def schedule_on(day: date) -> _Daily[T]:
         return _solar_schedule(day, home.timezone, location, starts)
 
     return fixed, schedule_on
 
 
-def _solar_schedule(
-    day: date, zone: str, location: Location, starts: Mapping[Start, str]
-) -> Schedule:
+def _solar_schedule[T](
+    day: date, zone: str, location: Location, starts: Mapping[Start, T]
+) -> _Daily[T]:
     observer = Observer(location.latitude, location.longitude)
     result = {}
     for start, value in starts.items():

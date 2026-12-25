@@ -2,6 +2,7 @@ from dishka import Provider, Scope, provide, provide_all
 
 from backend.env import EnvSettings
 from backend.features.home.application import (
+    DayPreview,
     HomeClock,
     HomeStore,
     LiveHome,
@@ -27,8 +28,16 @@ class HomeProvider(Provider):
         return EnvSettings()
 
     @provide
-    def store(self, settings: EnvSettings) -> HomeStore:
+    def files(self, settings: EnvSettings) -> HomeFiles:
         return HomeFiles(settings.home_directory)
+
+    @provide
+    def store(self, files: HomeFiles) -> HomeStore:
+        return files
+
+    @provide
+    def day_preview(self, files: HomeFiles) -> DayPreview:
+        return files
 
     @provide
     def preview(self, house: SimulatedHouse) -> RoomPreview:

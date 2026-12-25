@@ -45,6 +45,7 @@ from circadia.domain import (
     WakeUp,
     ZoneRule,
 )
+from circadia.heating import Policy as HeatingPolicy
 
 _PROFILE_DELAYS = {
     "hallway": "30s",
@@ -97,6 +98,12 @@ class Config:
     home: Home
     rooms: Mapping[str, Room]
     hints: tuple[Problem, ...] = field(compare=False, default=())
+    heating: Mapping[str, HeatingPolicy] = field(default_factory=dict)
+
+    @property
+    def room_names(self) -> tuple[str, ...]:
+        active = self.rooms.keys() | self.heating.keys()
+        return tuple(name for name in self.home.rooms if name in active)
 
     @property
     def timezone(self) -> str:
@@ -122,6 +129,9 @@ class Config:
 
     def lights_for(self, room: str) -> tuple[UUID, ...]:
         return tuple(lamp.hue for lamp in self.rooms[room].settings.lamps.values())
+
+    def device_name(self, identifier: object) -> str:
+        return self.home.ids.names().get(str(identifier), str(identifier))
 
     def lamp_names(self, room: str) -> dict[str, str]:
         return {
@@ -185,23 +195,33 @@ class _Resolver:
             self._check_scene_name(("scenes", name))
             self._check_light(("scenes", name), light)
         rooms = {}
-        for name in self._home.rooms:
-            room = self._room(name)
+        heating = {}
+        for name, original in self._home.rooms.items():
+            settings = _inherited(self._home, name)
+            if original.heating is not None or original.thermostats:
+                policy = self._heating(("rooms", name), settings)
+                if policy is not None:
+                    heating[name] = policy
+                if not settings.lamps and not settings.sensors:
+                    continue
+            room = self._room(name, settings)
             if room is not None:
                 rooms[name] = room
-        if not rooms and not self._mistakes.problems:
+        if not rooms and not heating and not self._mistakes.problems:
             self._mistakes.add(
                 ("rooms",), "No room has both a lamp and a motion or presence sensor."
             )
         if self._mistakes.problems:
             raise ConfigError(self._mistakes.problems)
         hints = sorted(self._hints.problems, key=lambda hint: hint.line)
-        return Config(self._home, rooms, tuple(hints))
+        return Config(self._home, rooms, tuple(hints), heating)
 
     def _check_equipment(self) -> None:
         owners: dict[object, str] = {}
         for name, room in self._home.rooms.items():
             place = ("rooms", name)
+            for alias, thermostat in room.thermostats.items():
+                self._claim(owners, thermostat.zigbee, (*place, "thermostats", alias))
             for alias, lamp in room.lamps.items():
                 self._claim(owners, lamp.hue, (*place, "lamps", alias))
                 self._check_spot(room, (*place, "lamps", alias, "spot"), lamp.spot)
@@ -256,10 +276,45 @@ class _Resolver:
                     "location: {latitude: 52.52, longitude: 13.405}.",
                 )
 
-    def _room(self, name: str) -> Room | None:
+    def _heating(self, place: Place, room: HomeRoom) -> HeatingPolicy | None:
+        plan = room.heating
+        starts: dict[Start, float] = {}
+        phases = self._home.phases
+        if plan is not None:
+            for key, value in plan.schedule.items():
+                where = self._origin(place, "heating", "schedule", key)
+                if not is_clock(key) and key not in phases:
+                    self._mistakes.add(
+                        where, suggest(f'Unknown phase "{key}".', key, phases)
+                    )
+                    continue
+                if value == _SKIP:
+                    continue
+                raw = phases[key].at if key in phases else key
+                start = start_of(raw)
+                if start in starts:
+                    self._mistakes.add(where, f"Another heating entry starts at {raw}.")
+                starts[start] = value
+        fixed, calendar = schedules(starts, self._home)
+        if plan is None or not fixed:
+            self._mistakes.add(
+                (*place, "heating", "schedule"),
+                "Heating needs at least one fixed start time.",
+            )
+            return None
+        return HeatingPolicy(
+            thermostats=frozenset(item.zigbee for item in room.thermostats.values()),
+            schedule=fixed,
+            calendar=calendar,
+            away_temperature=plan.away,
+            away_after_seconds=self._home.presence.away_after,
+            manual_seconds=plan.manual_override,
+            lower_early_seconds=plan.lower_early,
+        )
+
+    def _room(self, name: str, room: HomeRoom) -> Room | None:
         place = ("rooms", name)
         self._check_phase_lights(place, self._home.rooms[name])
-        room = _inherited(self._home, name)
         scenes = self._scenes(place, room)
         missing = None
         if not room.lamps:
@@ -267,9 +322,10 @@ class _Resolver:
         elif all(sensor.detects == "daylight" for sensor in room.sensors.values()):
             missing = "motion or presence sensor"
         if missing is not None:
-            self._hints.add(
-                place, f"Circadia leaves this room alone. It has no {missing}."
-            )
+            message = f"Circadia leaves this room alone. It has no {missing}."
+            if room.thermostats or self._home.rooms[name].heating is not None:
+                message = f"Heating only. This room has no {missing}."
+            self._hints.add(place, message)
             return None
         for scene, lights in room.scenes.items():
             off = [lamp for lamp in room.lamps if lamp not in lights]

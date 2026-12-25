@@ -30,6 +30,7 @@ interface Arrival {
 }
 
 export class Simulation {
+  isAway = false;
   doorSensorState: DoorSensorState = "ok";
   pulses: Pulse[] = [];
   readonly resident: Person;
@@ -45,6 +46,11 @@ export class Simulation {
 
   get isDoorSensorDown() {
     return this.doorSensorState === "dead" || this.doorSensorState === "waiting";
+  }
+
+  toggleAway() {
+    this.isAway = !this.isAway;
+    this.studio.changed();
   }
 
   lateVisitsIn(room: Room) {

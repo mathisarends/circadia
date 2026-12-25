@@ -22,3 +22,13 @@ class HueSettings(BaseSettings):
 
     bridge_ip: Annotated[str, Field(min_length=1)]
     app_key: Annotated[SecretStr, Field(min_length=1)]
+
+
+class FritzSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="FRITZ_", frozen=True, hide_input_in_errors=True
+    )
+
+    host: str = Field(default="fritz.box", min_length=1)
+    username: Annotated[str, Field(min_length=1)]
+    password: Annotated[SecretStr, Field(min_length=1)]
