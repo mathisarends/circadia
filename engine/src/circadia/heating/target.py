@@ -4,9 +4,11 @@ from enum import StrEnum
 
 from circadia.heating.policy import Policy
 from circadia.heating.state import State
+from circadia.heating.window import AIRING_TEMPERATURE
 
 
 class Reason(StrEnum):
+    AIRING = "airing"
     SCHEDULE = "schedule"
     AWAY = "away"
     EARLY = "early"
@@ -20,9 +22,10 @@ class Target:
 
 
 def target_at(policy: Policy, state: State, local: datetime) -> Target:
-    if state.hold is not None:
-        return Target(state.hold.temperature, Reason.MANUAL)
-    return automatic_target(policy, state, local)
+    target = _normal_target(policy, state, local)
+    if policy.window_detection and state.airing:
+        return Target(min(target.temperature, AIRING_TEMPERATURE), Reason.AIRING)
+    return target
 
 
 def automatic_target(policy: Policy, state: State, local: datetime) -> Target:
@@ -36,3 +39,9 @@ def automatic_target(policy: Policy, state: State, local: datetime) -> Target:
     if state.early is not None:
         return Target(state.early.temperature, Reason.EARLY)
     return Target(scheduled, Reason.SCHEDULE)
+
+
+def _normal_target(policy: Policy, state: State, local: datetime) -> Target:
+    if state.hold is not None:
+        return Target(state.hold.temperature, Reason.MANUAL)
+    return automatic_target(policy, state, local)

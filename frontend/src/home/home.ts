@@ -40,7 +40,14 @@ const SENSOR_STATE_KEYS = ["roomId", ...SENSOR_PLACE_KEYS] as const;
 
 export type SavedRoom = Pick<Room, (typeof SAVED_ROOM_KEYS)[number]>;
 
+interface RoomClimate {
+  temperature: number | null;
+  humidity: number | null;
+  advice: string;
+}
+
 export interface SavedHome {
+  climate?: Record<string, RoomClimate>;
   heating?: Record<string, HeatingStep[]>;
   phases: Phase[];
   rooms: SavedRoom[];
@@ -74,6 +81,7 @@ function rememberEach<T extends object>(things: readonly T[], stateOf: (thing: T
 }
 
 export class Home implements FloorPlan {
+  climate: Map<string, RoomClimate>;
   heating: Map<string, HeatingStep[]>;
   rooms: Room[];
   doors: Door[];
@@ -84,6 +92,7 @@ export class Home implements FloorPlan {
   occupiedRoom: Room;
 
   constructor(saved: SavedHome) {
+    this.climate = new Map(Object.entries(saved.climate ?? {}));
     const { phases, rooms, occupiedRoomId, doors, spare, waitingRooms, heating } = structuredClone(saved);
     this.heating = new Map(Object.entries(heating ?? {}));
     this.rooms = rooms.map(createRoom);
@@ -128,7 +137,8 @@ export class Home implements FloorPlan {
     return step ? (away ? step.away : step.home) : null;
   }
 
-  adopt({ phases, rooms, doors, spare, waitingRooms, heating }: SavedHome) {
+  adopt({ phases, rooms, doors, spare, waitingRooms, heating, climate }: SavedHome) {
+    this.climate = new Map(Object.entries(climate ?? {}));
     this.heating = new Map(Object.entries(heating ?? {}));
     const devices = byId([...this.rooms.flatMap(devicesOf), ...this.spare]);
     const roomsBefore = byId(this.rooms);

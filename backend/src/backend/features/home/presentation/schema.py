@@ -121,7 +121,17 @@ class HeatingStepSchema(Schema):
     away: float
 
 
+class RoomClimateSchema(Schema):
+    temperature: float | None
+    humidity: _Percent | None
+    advice: str
+
+
 class HomeSchema(Schema):
+    climate: dict[_Id, RoomClimateSchema] = Field(
+        default_factory=dict,
+        description="Live room measurements and airing advice, independent of playback",
+    )
     heating: dict[_Id, list[HeatingStepSchema]] = Field(
         default_factory=dict,
         description="Today's scheduled room targets in Celsius at home and while away",

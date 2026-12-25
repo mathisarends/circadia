@@ -286,6 +286,18 @@
         "lower_early": {
           "$ref": "#/$defs/Duration",
           "default": "0s"
+        },
+        "window_detection": {
+          "default": false,
+          "description": "Infer airing from radiator temperature changes.",
+          "title": "Window Detection",
+          "type": "boolean"
+        },
+        "use_room_temperature": {
+          "default": false,
+          "description": "Supply fresh room readings to a TRVZB.",
+          "title": "Use Room Temperature",
+          "type": "boolean"
         }
       },
       "title": "Heating",
@@ -393,6 +405,17 @@
           },
           "title": "Thermostats",
           "type": "object"
+        },
+        "ventilation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ventilation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "sensors": {
           "oneOf": [
@@ -966,7 +989,8 @@
           "enum": [
             "motion",
             "presence",
-            "daylight"
+            "daylight",
+            "climate"
           ],
           "title": "Detects",
           "type": "string"
@@ -1056,6 +1080,52 @@
       "title": "Thermostat",
       "type": "object"
     },
+    "Ventilation": {
+      "additionalProperties": false,
+      "description": "Compare indoor moisture with current Open-Meteo conditions at location.",
+      "properties": {
+        "outdoor": {
+          "const": "open_meteo",
+          "title": "Outdoor",
+          "type": "string"
+        },
+        "humidity_above": {
+          "default": 60,
+          "exclusiveMaximum": 100,
+          "exclusiveMinimum": 0,
+          "title": "Humidity Above",
+          "type": "number"
+        },
+        "humidity_below": {
+          "default": 55,
+          "exclusiveMaximum": 100,
+          "exclusiveMinimum": 0,
+          "title": "Humidity Below",
+          "type": "number"
+        },
+        "after": {
+          "$ref": "#/$defs/Wait",
+          "default": "10m"
+        },
+        "remind_after": {
+          "$ref": "#/$defs/Wait",
+          "default": "1h"
+        },
+        "min_difference": {
+          "default": 1,
+          "description": "Drying margin in g/m³.",
+          "exclusiveMinimum": 0,
+          "maximum": 50,
+          "title": "Min Difference",
+          "type": "number"
+        }
+      },
+      "required": [
+        "outdoor"
+      ],
+      "title": "Ventilation",
+      "type": "object"
+    },
     "Wait": {
       "pattern": "^([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)$",
       "type": "string"
@@ -1119,7 +1189,8 @@
           "enum": [
             "motion",
             "presence",
-            "daylight"
+            "daylight",
+            "climate"
           ],
           "title": "Detects",
           "type": "string"
@@ -1210,7 +1281,7 @@
         }
       ],
       "default": null,
-      "description": "For sunrise and sunset."
+      "description": "For solar phases and optional Open-Meteo weather."
     },
     "phases": {
       "additionalProperties": {

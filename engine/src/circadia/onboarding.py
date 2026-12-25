@@ -121,5 +121,5 @@ def _equipment_first(room: dict[str, JsonValue]) -> dict[str, JsonValue]:
 def _is_complete(room: dict[str, Any]) -> bool:
     sensors = room.get("sensors", {}).values()
     return "lamps" in room and any(
-        sensor["detects"] != "daylight" for sensor in sensors
+        sensor["detects"] in ("motion", "presence") for sensor in sensors
     )

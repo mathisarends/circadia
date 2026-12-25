@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=circadia.schema.json
+# Fictitious devices. Only the run command contacts Open-Meteo.
+timezone: Europe/Berlin
+location: {latitude: 52.52, longitude: 13.405}
+
+scenes:
+  warm: {brightness: 80, warmth: 60}
+  dim: {brightness: 5, warmth: 90}
+
+rooms:
+  wohnzimmer:
+    lamps:
+      decke: {hue: Wohnzimmer Decke}
+    sensors:
+      tuer: {zigbee: wohnzimmer/tuer, detects: motion}
+      klima: {zigbee: wohnzimmer/klima, detects: climate}
+    schedule: {"07:00": warm, "23:00": dim}
+    turn_off_after: 30s
+    ventilation:
+      outdoor: open_meteo
+      humidity_above: 60
+      humidity_below: 55
+      after: 10m
+      remind_after: 1h
+      min_difference: 1
+    thermostats:
+      heizung: {zigbee: wohnzimmer/heizung}
+    heating:
+      schedule: {"07:00": 21, "23:00": 18}
+      # For a SONOFF TRVZB reporting local_temperature. Leave its own open_window
+      # switch off if Circadia manages the setback. No contact sensor is needed.
+      # A drop of more than 1.5 °C in 4.5 minutes caps this room at 12 °C.
+      # A rise of more than 1.5 °C within 4.5 minutes or a 30-minute timeout
+      # restores the current target. Closed windows cannot be confirmed.
+      # Writes require run --control-heating and explicit thermostat assignments.
+      window_detection: true
+      # Opt in separately to supplying external_temperature_input. Check what
+      # local_temperature reports on your firmware when using the remote sensor.
+      # Offline or stale room readings switch the valve back to its own sensor.
+      use_room_temperature: false
+
+ids:
+  hue_lamps:
+    Wohnzimmer Decke: 00000000-0000-4000-8000-000000000001
+  zigbee:
+    wohnzimmer/tuer: "0x0000000000000001"
+    wohnzimmer/klima: "0x0000000000000002"
+    wohnzimmer/heizung: "0x0000000000000003"

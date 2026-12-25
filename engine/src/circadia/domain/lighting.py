@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, time
 
+from circadia.domain.climate import ClimatePlan
 from circadia.domain.controls import AdaptivePlan, Levels, Source
 
 _MIRED = 1_000_000
@@ -87,6 +88,7 @@ class RoomRules:
     adaptive: AdaptivePlan | None = None
     phase_at: Callable[[time | datetime], str | None] | None = None
     wake_up: WakeUp | None = None
+    climate: ClimatePlan | None = None
 
 
 @dataclass(frozen=True, slots=True)

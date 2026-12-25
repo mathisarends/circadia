@@ -56,7 +56,7 @@ class Lamp(Model):
 
 
 class SensorSettings(Model):
-    detects: Literal["motion", "presence", "daylight"] = Field(
+    detects: Literal["motion", "presence", "daylight", "climate"] = Field(
         description="A daylight sensor must not see the lamps of its room."
     )
     spot: Name | None = Field(
@@ -77,6 +77,29 @@ class SensorSettings(Model):
 
 class Sensor(SensorSettings):
     zigbee: ZigbeeId = Field(description="The name of the device in Zigbee2MQTT.")
+
+    @property
+    def activity(self) -> bool:
+        return self.detects in ("motion", "presence")
+
+
+class Ventilation(Model):
+    """Compare indoor moisture with current Open-Meteo conditions at location."""
+
+    outdoor: Literal["open_meteo"]
+    humidity_above: float = Field(default=60, gt=0, lt=100, strict=True)
+    humidity_below: float = Field(default=55, gt=0, lt=100, strict=True)
+    after: Wait = 600
+    remind_after: Wait = 3600
+    min_difference: float = Field(
+        default=1, gt=0, le=50, strict=True, description="Drying margin in g/m³."
+    )
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.humidity_below >= self.humidity_above:
+            raise advise("Set humidity_below lower than humidity_above.")
+        return self
 
 
 class Thermostat(Model):
@@ -133,6 +156,7 @@ class Equipment(Model):
     )
     lamps: dict[Name, Lamp] = Field(default_factory=dict)
     thermostats: dict[Name, Thermostat] = Field(default_factory=dict)
+    ventilation: Ventilation | None = None
     sensors: dict[Name, Sensor] = Field(default_factory=dict)
     hue_scenes: dict[Name, HueId] = Field(
         default_factory=dict,
@@ -144,6 +168,12 @@ class Equipment(Model):
 
 class HomeRoom(Behavior, Equipment):
     """A room with its lamps and sensors, and where it differs from the defaults."""
+
+    @property
+    def climate_sensor(self) -> str | None:
+        return next(
+            (s.zigbee for s in self.sensors.values() if s.detects == "climate"), None
+        )
 
     profile: (
         Literal["hallway", "living", "bedroom", "bathroom", "kitchen", "office"] | None
@@ -212,7 +242,7 @@ class Home(Model):
     presence: Presence = Field(default_factory=Presence)
     timezone: str = Field(description="IANA name, for example Europe/Berlin.")
     location: Location | None = Field(
-        default=None, description="For sunrise and sunset."
+        default=None, description="For solar phases and optional Open-Meteo weather."
     )
     phases: dict[Name, Annotated[Phase, Shorthand("at")]] = Field(
         default_factory=dict,

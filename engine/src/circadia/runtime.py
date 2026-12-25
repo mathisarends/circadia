@@ -15,9 +15,11 @@ from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
+from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
 from circadia.config import Config, HueSettings, MqttSettings, parse, read_text
+from circadia.domain import AiringEvent
 from circadia.wiring import assemble
 
 _CONFIG_POLL_SECONDS = 1
@@ -91,13 +93,15 @@ async def serve(
     ) as lights:
         log = JsonLog(clock)
         gateway = MqttGateway(config, clock, log)
-        heat = _Heating(config, clock, log, control=control_heating)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
             inbox = RoomInbox(engine)
+            heat = _Heating(config, clock, log, inbox, control=control_heating)
+            weather = Weather(clock, log, inbox.put)
+            weather.rebind(config)
             zigbee = ZigbeeLink(config, inbox.put, log, radiators=heat.radiators)
 
             async def adopt(active: Config, candidate: Config) -> None:
@@ -109,10 +113,12 @@ async def serve(
                 lights.rebind(candidate)
                 heat.rebind(candidate)
                 zigbee.rebind(candidate)
+                weather.rebind(candidate)
                 await gateway.rebind(candidate)
 
             background = [
                 inbox.run(),
+                weather.run(),
                 zigbee.run(mqtt_transport(settings), heat.with_ticks(inbox)),
                 heat.run(),
                 lights.follow(inbox.put),
@@ -124,13 +130,24 @@ async def serve(
 
 class _Heating:
     def __init__(
-        self, config: Config, clock: SystemClock, log: JsonLog, *, control: bool
+        self,
+        config: Config,
+        clock: SystemClock,
+        log: JsonLog,
+        lights: RoomInbox,
+        *,
+        control: bool,
     ) -> None:
         self._inbox = thermostats.Inbox()
         self.radiators = Radiators(config, self._inbox, log, control=control)
         self._engine = thermostats.HeatingEngine(
-            config.heating, clock, self.radiators, log
+            config.heating,
+            clock,
+            self.radiators,
+            log,
+            airing=lambda room, active: lights.put(room, AiringEvent(active=active)),
         )
+        self._clock = clock
         self._phones = PhoneWatch(config.home.presence.devices, self._inbox, log)
 
     def rebind(self, config: Config) -> None:
@@ -148,6 +165,7 @@ class _Heating:
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
             group.create_task(self._phones.run())
+            group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
 
 

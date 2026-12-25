@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Literal
 
+from circadia.domain.climate import RoomClimate
 from circadia.domain.commands import LightCommand
 from circadia.domain.controls import DaylightControl, Inputs
 from circadia.domain.lighting import Waking, ZoneState
@@ -58,6 +59,7 @@ class Context:  # pylint: disable=too-many-instance-attributes # one flat snapsh
     zones: ZoneState = field(default_factory=ZoneState)
     hands_off: bool = False
     waking: Waking = field(default_factory=Waking)
+    climate: RoomClimate = field(default_factory=RoomClimate)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +84,10 @@ class State:
 
     def with_context(self, **changes: object) -> State:
         return replace(self, context=replace(self.context, **changes))
+
+    @property
+    def climate(self) -> RoomClimate:
+        return self.context.climate
 
     @property
     def lux(self) -> float | None:

@@ -33,6 +33,21 @@ test("the heating preview follows the clock and leaves the saved home alone", as
   expect(await readConfig()).toBe(saved);
 });
 
+test("the climate label distinguishes live air from the scheduled temperature", async ({ home }) => {
+  const saved = await readConfig();
+  await home.showTime(600);
+  await home.app.evaluate(({ studio }) => {
+    studio.home.climate.set("arbeitszimmer", { temperature: 20.5, humidity: 65, advice: "ventilate" });
+    studio.changed();
+  });
+  const office = home.label("Arbeitszimmer").locator(".climate");
+  await expect(office).toContainText("20,5 °C · 65 %");
+  await expect(office).toContainText("Soll 21 °C · Jetzt lüften");
+  await home.showTime(1380);
+  await expect(office).toContainText("Soll 18 °C · Jetzt lüften");
+  expect(await readConfig()).toBe(saved);
+});
+
 test("a lamp that is switched off elsewhere goes out in the picture", async ({ home }) => {
   await expect.poll(() => home.lampLight(READING_LAMP)).toMatchObject({ isOn: true });
 
@@ -68,7 +83,9 @@ test("changes are saved in the YAML file and reach a second window", async ({ ho
   await expect.poll(readConfig).toContain("abend: {brightness: 33");
   await second.page.bringToFront();
   await expect.poll(() => second.roomNames()).toContain("Gästezimmer");
-  expect((await second.room("schlafzimmer")).draft.abend).toEqual({ brightness: 33, warmth: 66 });
+  await expect
+    .poll(async () => (await second.room("schlafzimmer")).draft.abend)
+    .toEqual({ brightness: 33, warmth: 66 });
   expect((await home.state()).hasUnappliedChanges).toBe(false);
 });
 

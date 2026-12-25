@@ -16,6 +16,7 @@ from circadia.domain import (
     Policy,
     Recovery,
     RestoreManual,
+    RoomClimate,
     State,
     TickEvent,
     TurnOff,
@@ -244,6 +245,13 @@ class Engine:
                     scene_override=override,
                 )
             case TurnOff():
+                if command.temporary:
+                    return replace(
+                        state,
+                        light_on=False,
+                        applied_scene=None,
+                        schedule_scene_at_last_write=None,
+                    )
                 until = (
                     self._clock.elapsed() + command.transition_seconds
                     if command.transition_seconds
@@ -266,6 +274,11 @@ class Engine:
 def _adopt(policy: Policy, previous: Policy, state: State) -> State:
     if policy is previous:
         return state
+    if policy.climate != previous.climate:
+        pulse = state.climate.pulse if policy.lights == previous.lights else None
+        state = state.with_context(
+            climate=RoomClimate(airing=state.climate.airing, pulse=pulse)
+        )
     if (policy.lights, policy.sensors, policy.presence) != (
         previous.lights,
         previous.sensors,

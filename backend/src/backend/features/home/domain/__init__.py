@@ -1,6 +1,6 @@
 from .devices import Device, Lamp, LampId, LampKind, Sensor, SensorId
 from .errors import DeviceNotFoundError, HomeRejectedError, PreviewNotHeldError
-from .home import HeatingStep, Home, HomeChange
+from .home import HeatingStep, Home, HomeChange, RoomClimate
 from .light import (
     MINUTES_PER_DAY,
     Light,
@@ -35,6 +35,7 @@ __all__ = [
     "Point",
     "PreviewNotHeldError",
     "Room",
+    "RoomClimate",
     "RoomId",
     "RoomLight",
     "RoomType",

@@ -13,4 +13,5 @@ engine/**
 !config/circadia.schema.json
 !config/circadia.yml
 !config/ambient.yml
+!config/climate.yml
 **/__pycache__/

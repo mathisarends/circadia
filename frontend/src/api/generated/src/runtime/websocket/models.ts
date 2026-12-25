@@ -20,6 +20,7 @@ export type PreviewHeldEvent = import("../../models.js").PreviewHeldEvent;
 export type PreviewHoldParams = import("../../models.js").PreviewHoldParams;
 export type PreviewNotHeldProblemEmbedded = import("../../models.js").PreviewNotHeldProblemEmbedded;
 export type PreviewShowParams = import("../../models.js").PreviewShowParams;
+export type RoomClimateSchema = import("../../models.js").RoomClimateSchema;
 export type RoomLightSchema = import("../../models.js").RoomLightSchema;
 export type RoomSchema = import("../../models.js").RoomSchema;
 export type RoomType = import("../../models.js").RoomType;

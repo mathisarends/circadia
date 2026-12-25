@@ -1,0 +1,7 @@
+{"at":0,"topic":"zigbee2mqtt/bridge/devices","payload":[{"friendly_name":"door","ieee_address":"0x0000000000000001","definition":{"exposes":[{"type":"binary","name":"occupancy","property":"occupancy","access":1,"value_on":true,"value_off":false}]}},{"friendly_name":"air","ieee_address":"0x0000000000000002","definition":{"exposes":[{"type":"numeric","name":"temperature","property":"temperature","access":1,"unit":"°C"},{"type":"numeric","name":"humidity","property":"humidity","access":1,"unit":"%"}]}}],"retained":true}
+{"at":0,"topic":"zigbee2mqtt/bridge/state","payload":{"state":"online"},"retained":true}
+{"at":0,"topic":"zigbee2mqtt/door/availability","payload":{"state":"online"},"retained":true}
+{"at":0,"topic":"zigbee2mqtt/air","payload":{"temperature":21,"humidity":65}}
+{"at":600,"outdoor":{"temperature":3,"humidity":90}}
+{"at":610,"topic":"zigbee2mqtt/door","payload":{"occupancy":true}}
+{"at":616}

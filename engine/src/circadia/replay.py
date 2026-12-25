@@ -15,6 +15,7 @@ from circadia.adapters.zigbee import ZigbeeSensors, muted_z2mify_logs
 from circadia.application import Delivery, Engine, Journal
 from circadia.config import Config
 from circadia.domain import (
+    AirReportEvent,
     Event,
     LightAvailabilityEvent,
     ManualLightChangeEvent,
@@ -74,6 +75,13 @@ class _TraceWorld:
         self._sensors = ZigbeeSensors(config, self._collect, journal, self._decoder)
 
     def play(self, frame: TraceFrame) -> list[Delivery]:
+        if frame.outdoor:
+            weather = AirReportEvent(
+                None,
+                temperature=frame.outdoor.temperature,
+                humidity=frame.outdoor.humidity,
+            )
+            return [(room, weather) for room in self._config.rooms]
         if frame.topic is not None:
             data = json.dumps(frame.payload).encode()
             if frame.topic.startswith(MqttTopic.ROOM_PREFIX):

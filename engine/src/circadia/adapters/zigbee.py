@@ -20,6 +20,7 @@ from z2mify import (
     Device,
     DeviceAdded,
     DeviceRemoved,
+    Humidity,
     Illuminance,
     MessageSkipped,
     Occupancy,
@@ -27,6 +28,7 @@ from z2mify import (
     Resynced,
     StateReported,
     SyncTimeout,
+    Temperature,
     Z2MError,
 )
 from z2mify.transport import BrokerAddress, MqttTransport, Transport
@@ -35,6 +37,7 @@ from circadia.adapters.radiators import Radiators
 from circadia.application import Journal
 from circadia.config import Config, MqttSettings, Sensor
 from circadia.domain import (
+    AirReportEvent,
     Event,
     SensorAvailabilityEvent,
     SensorReportEvent,
@@ -115,7 +118,9 @@ class ZigbeeSensors:
             self._held_reports.append(report)
             return
         room, sensor = found
+        self._decode(room, sensor, report)
 
+    def _decode(self, room: str, sensor: Sensor, report: StateReported) -> None:
         def read[T](decode: Callable[[], T]) -> T | None:
             try:
                 return decode()
@@ -125,6 +130,23 @@ class ZigbeeSensors:
                 )
                 return None
 
+        if sensor.detects == "climate":
+            if report.device.available is not False and self._zigbee.bridge_online:
+                temperature = read(lambda: _air_value(report, Temperature))
+                humidity = read(lambda: _air_value(report, Humidity))
+                battery = read(lambda: _number(report, Battery, sensor.battery_field))
+                self._deliver(
+                    room,
+                    AirReportEvent(
+                        report.device.ieee,
+                        temperature=temperature,
+                        humidity=humidity,
+                        temperature_age=_age(report, Temperature),
+                        humidity_age=_age(report, Humidity),
+                        battery=battery,
+                    ),
+                )
+            return
         active = (
             None
             if sensor.detects == "daylight"
@@ -173,7 +195,9 @@ class ZigbeeSensors:
         if found is None:
             return
         room, sensor = found
-        if sensor.detects == "daylight":
+        if sensor.detects == "climate":
+            missing = not device.has(Temperature) or not device.has(Humidity)
+        elif sensor.detects == "daylight":
             missing = sensor.lux_field is None and not device.has(Illuminance)
         else:
             missing = sensor.field is None and not device.has(
@@ -323,6 +347,25 @@ def _activity_kind(sensor: Sensor, device: Device) -> type[BinarySensor]:
     if not device.has(Presence) and device.has(Occupancy):
         return Occupancy
     return Presence
+
+
+def _age(report: StateReported, kind: type[Temperature | Humidity]) -> float:
+    if not report.contains(kind):
+        return 0
+    at = report.value_updated_at(kind)
+    return max(0, (report.at - at).total_seconds()) if at else 0
+
+
+def _air_value(
+    report: StateReported, kind: type[Temperature | Humidity]
+) -> float | None:
+    if not report.contains(kind):
+        return None
+    value = report.reading(kind)
+    low, high = (0, 100) if kind is Humidity else (-50, 80)
+    if value is None or not low <= value <= high:
+        raise ValueError(f"Invalid {kind.__name__} reading")
+    return float(value)
 
 
 def _number(

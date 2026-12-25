@@ -83,6 +83,12 @@ A room state includes `observed_at`, `occupied`, `light_on`, `scene`, `lux` and 
 
 For compatibility, the state also includes `ready`, `off_at` and `override_until`. They report Zigbee readiness, the vacancy deadline or switch-off retry, and the automatic scene pause, respectively. Check `circadia/status` before relying on a retained room state.
 
+Rooms with a climate sensor also publish `climate`. Its `temperature` (°C),
+`humidity` (%), `indoor_g_m3` and `outdoor_g_m3` are null when unavailable.
+`advice` is one of `unknown`, `normal`, `wait`, `outside_humid`, `ventilate`
+or `airing`. The latter means a rapid drop at a radiator suggests an open
+window. It cannot confirm the position of the window.
+
 ## Logs
 
 A broker disconnect includes the connection error in

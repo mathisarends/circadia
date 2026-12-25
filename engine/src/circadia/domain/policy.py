@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
 
+from circadia.domain.climate import ClimatePlan
 from circadia.domain.lighting import RoomRules
 
 OFF = "off"
@@ -81,6 +82,10 @@ class Policy:
     calendar: Callable[[date], Schedule] | None = None
     lights: tuple[str, ...] = ()
     rules: RoomRules = field(default_factory=RoomRules)
+
+    @property
+    def climate(self) -> ClimatePlan | None:
+        return self.rules.climate
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)

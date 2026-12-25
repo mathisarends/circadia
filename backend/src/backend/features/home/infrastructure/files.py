@@ -46,6 +46,14 @@ class HomeFiles(HomeStore, DayPreview):
         self._last_seen: _Texts | None = None
         self._config: Config | None = None
 
+    @property
+    def climate_rooms(self) -> tuple[str, ...]:
+        if self._config is None:
+            return ()
+        return tuple(
+            key for key, room in self._config.rooms.items() if room.policy.climate
+        )
+
     async def load(self) -> Home:
         return await asyncio.to_thread(self._load)
 

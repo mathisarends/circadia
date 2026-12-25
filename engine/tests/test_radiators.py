@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -98,6 +99,118 @@ async def test_one_link_for_motion_and_only_explicitly_controlled_radiators(
     expected = [("bad/valve", "set", {"occupied_heating_setpoint": 22})]
     assert writes == expected * writes_expected
     assert bool(fake.commands) == control
+
+
+@pytest.mark.parametrize(
+    ("control", "expected"), [(True, "remote_temperature"), (False, None)]
+)
+async def test_temperature_source_returns_to_local_when_stale(
+    expected: str | None, *, control: bool
+) -> None:
+    text = await asyncio.to_thread(
+        Path("config/climate.yml").read_text, encoding="utf-8"
+    )
+    config = parse(
+        text.replace("use_room_temperature: false", "use_room_temperature: true")
+    )
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=ZoneInfo("UTC")), ZoneInfo("UTC")
+    )
+    fake = FakeZ2M(cache_state=False)
+    valve = "0x0000000000000003"
+    selector = "temperature_sensor_select"
+    external = "external_temperature_input"
+    fake.add_device(
+        "air",
+        ieee=SENSOR,
+        exposes=[numeric("temperature", unit="°C"), numeric("humidity", unit="%")],
+    )
+    fake.add_device(
+        "valve",
+        ieee=valve,
+        exposes=[
+            CLIMATE,
+            numeric(external, unit="°C", access=7),
+            {
+                "type": "enum",
+                "name": selector,
+                "property": selector,
+                "access": 7,
+                "values": ["remote_temperature", "local_temperature"],
+            },
+        ],
+    )
+    radiators = Radiators(config, thermostats.Inbox(), SilentJournal(), control=control)
+    client = fake.client(clock=clock.local)
+    radiators.attach(client)
+    async with asyncio.timeout(5), client:
+        await fake.report("air", {"temperature": 20.4})
+        await radiators.sync_temperatures(clock)
+        await fake.settle()
+        assert fake.state("valve").get(external) == (20.4 if control else None)
+        assert fake.state("valve").get(selector) == expected
+        clock.seconds = 4501
+        await fake.report("air", {"humidity": 68})
+        await radiators.sync_temperatures(clock)
+        await fake.settle()
+        assert fake.state("valve").get(selector) == (
+            "local_temperature" if control else None
+        )
+        assert bool(fake.commands) == control
+
+
+async def test_local_temperature_detects_airing_without_a_contact() -> None:
+    config = parse(
+        HOME.replace(
+            "heating: {schedule:", "heating: {window_detection: true, schedule:"
+        )
+    )
+    clock = VirtualClock(
+        datetime(2026, 1, 1, 12, tzinfo=ZoneInfo("UTC")), ZoneInfo("UTC")
+    )
+    fake = FakeZ2M(cache_state=False)
+    valve = {
+        **CLIMATE,
+        "features": [
+            *CLIMATE["features"],
+            numeric("local_temperature", unit="°C", access=5),
+        ],
+    }
+    fake.add_device("valve", ieee=ADDRESS, exposes=[valve])
+    inbox = thermostats.Inbox()
+    journal = SilentJournal()
+    radiators = Radiators(config, inbox, journal, control=True)
+    notices: asyncio.Queue[bool] = asyncio.Queue()
+    engine = thermostats.HeatingEngine(
+        config.heating,
+        clock,
+        radiators,
+        journal,
+        airing=lambda _room, active: notices.put_nowait(active),
+    )
+    client = fake.client(clock=clock.local)
+    radiators.attach(client)
+    async with asyncio.timeout(5), client, asyncio.TaskGroup() as tasks:
+        worker = tasks.create_task(inbox.run(engine))
+        await fake.report(
+            "valve",
+            {
+                "local_temperature": 23,
+                "system_mode": "heat",
+                "occupied_heating_setpoint": 22,
+            },
+        )
+        clock.seconds = 120
+        await fake.report("valve", {"local_temperature": 20})
+        assert await notices.get()
+        await fake.settle()
+        assert fake.state("valve")["occupied_heating_setpoint"] == 12
+        clock.seconds = 240
+        await fake.report("valve", {"local_temperature": 22})
+        assert not await notices.get()
+        await fake.settle()
+        assert fake.state("valve")["occupied_heating_setpoint"] == 22
+        worker.cancel()
 
 
 async def test_reload_drops_previous_device_permission() -> None:

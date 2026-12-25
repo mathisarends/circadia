@@ -14,6 +14,8 @@ class Policy:
     manual_seconds: float | None
     lower_early_seconds: float = 0
     calendar: Callable[[date], Schedule] | None = None
+    window_detection: bool = False
+    room_sensor: str | None = None
 
     def schedule_on(self, day: date) -> Schedule:
         return self.schedule if self.calendar is None else self.calendar(day)

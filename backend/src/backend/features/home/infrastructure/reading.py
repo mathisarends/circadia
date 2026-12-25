@@ -106,6 +106,8 @@ class HomeReader:
         self, name: str, settings: HomeRoom, plan: RoomPlan
     ) -> Iterator[Sensor]:
         for alias, sensor in settings.sensors.items():
+            if sensor.detects == "climate":
+                continue
             place = plan.sensors.get(alias)
             if place is not None:
                 label = self._label(sensor.zigbee)
@@ -126,7 +128,7 @@ class HomeReader:
                     label = self._lamp_label(settings, str(lamp.hue))
                     yield Lamp(str(lamp.hue), label, name, LampKind.FLOOR, 0, 0)
             for alias, sensor in settings.sensors.items():
-                if alias not in plan.sensors:
+                if alias not in plan.sensors and sensor.detects != "climate":
                     yield Sensor(
                         sensor.zigbee, self._label(sensor.zigbee), name, 0, 0, 0, 0, 0
                     )
@@ -138,7 +140,7 @@ class HomeReader:
             known |= {sensor.zigbee for sensor in room.sensors.values()}
             known |= {valve.zigbee for valve in room.thermostats.values()}
         for sensor in self.found.devices:
-            if sensor.ieee not in known:
+            if sensor.ieee not in known and sensor.detects != "climate":
                 yield Sensor(sensor.ieee, sensor.name, None, 0, 0, 0, 0, 0)
 
     def _lamp_label(self, settings: HomeRoom, identifier: str) -> str:

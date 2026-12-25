@@ -12,6 +12,7 @@ from circadia.heating.events import (
 from circadia.heating.policy import Policy, seconds_between
 from circadia.heating.state import Early, Hold, State, Thermostat
 from circadia.heating.target import automatic_target, target_at
+from circadia.heating.window import AIRING_TEMPERATURE, Window
 
 _ANSWER_SECONDS = 30
 _TURNING_SECONDS = 10
@@ -39,6 +40,7 @@ def decide(
 
 
 def _expire(policy: Policy, state: State, now: float, local: datetime) -> State:
+    state = _expire_windows(policy, state, now)
     hold = state.hold
     if hold is not None:
         expired = (
@@ -55,6 +57,16 @@ def _expire(policy: Policy, state: State, now: float, local: datetime) -> State:
     return state
 
 
+def _expire_windows(policy: Policy, state: State, now: float) -> State:
+    for address, valve in state.thermostats.items():
+        window = valve.window
+        if not window.history:
+            continue
+        if not policy.window_detection or (window.until and now >= window.until):
+            state = state.with_thermostat(address, replace(valve, window=Window()))
+    return state
+
+
 def _report(
     policy: Policy,
     state: State,
@@ -65,11 +77,18 @@ def _report(
     known = state.thermostat(report.thermostat)
     if report.switched_off is not None:
         known = replace(known, switched_off=report.switched_off)
+    if known.switched_off:
+        known = replace(known, window=Window())
+    elif policy.window_detection and report.local_temperature is not None:
+        window = known.window.observe(now, report.local_temperature)
+        known = replace(known, window=window)
     turned = False
     if report.temperature is not None:
         known, turned = _observe(known, report.temperature)
     state = state.with_thermostat(report.thermostat, known)
     if not turned or known.switched_off or report.temperature is None:
+        return state
+    if state.airing and report.temperature == AIRING_TEMPERATURE:
         return state
     if report.temperature == automatic_target(policy, state, local).temperature:
         return replace(state, hold=None)

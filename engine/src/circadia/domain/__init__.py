@@ -1,4 +1,12 @@
 from circadia.domain.availability import LIGHT_RECOVERY_SECONDS, rebind, zigbee_ready
+from circadia.domain.climate import (
+    INDOOR_MAX_AGE,
+    OUTDOOR_MAX_AGE,
+    Advice,
+    ClimatePlan,
+    RoomClimate,
+    WeatherSite,
+)
 from circadia.domain.commands import (
     ApplyScene,
     Dim,
@@ -17,6 +25,8 @@ from circadia.domain.controls import (
 )
 from circadia.domain.decision import decide, reason
 from circadia.domain.events import (
+    AiringEvent,
+    AirReportEvent,
     ContextEvent,
     Event,
     EventKind,
@@ -58,12 +68,18 @@ from circadia.domain.state import (
 
 __all__ = [
     "HANDS_OFF",
+    "INDOOR_MAX_AGE",
     "LIGHT_RECOVERY_SECONDS",
     "OFF",
+    "OUTDOOR_MAX_AGE",
     "AdaptivePlan",
+    "Advice",
+    "AirReportEvent",
+    "AiringEvent",
     "AmbientReading",
     "ApplyScene",
     "Bounds",
+    "ClimatePlan",
     "Context",
     "ContextEvent",
     "Daylight",
@@ -86,6 +102,7 @@ __all__ = [
     "Recovery",
     "RestoreManual",
     "ResumeAutomaticScenesEvent",
+    "RoomClimate",
     "RoomRules",
     "SceneRequest",
     "SceneRequestedEvent",
@@ -100,6 +117,7 @@ __all__ = [
     "TurnOff",
     "Undim",
     "WakeUp",
+    "WeatherSite",
     "ZigbeeBridgeAvailabilityEvent",
     "ZoneRule",
     "active_scene",

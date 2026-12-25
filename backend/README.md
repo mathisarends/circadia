@@ -21,6 +21,12 @@ The first start copies a [sample home](src/backend/features/home/infrastructure/
 | `BACKEND_HOME_DIRECTORY` | `local/simulated-home`, relative to the current folder |
 | `BACKEND_FRONTEND_BASE_URL` | `http://localhost:5173`, the only origin a browser may connect from |
 | `BACKEND_LOG_LEVEL` | `INFO` |
+| `BACKEND_LIVE_CLIMATE` | `false` |
+
+Set `BACKEND_LIVE_CLIMATE=true` to read live climate reports from the running
+engine every 30 seconds. Configure the same home and MQTT credentials as the
+engine. The room labels show live readings alongside the scheduled temperature.
+Playback only changes the preview. Unavailable readings disappear.
 
 The API has no login. Keep it on `127.0.0.1` or in a network you trust.
 

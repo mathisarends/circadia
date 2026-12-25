@@ -35,6 +35,7 @@ from circadia.domain import (
     OFF,
     AdaptivePlan,
     Bounds,
+    ClimatePlan,
     Daylight,
     Levels,
     ModeScene,
@@ -43,6 +44,7 @@ from circadia.domain import (
     Source,
     Transitions,
     WakeUp,
+    WeatherSite,
     ZoneRule,
 )
 from circadia.heating import Policy as HeatingPolicy
@@ -198,6 +200,7 @@ class _Resolver:
         heating = {}
         for name, original in self._home.rooms.items():
             settings = _inherited(self._home, name)
+            self._check_climate(name, settings)
             if original.heating is not None or original.thermostats:
                 policy = self._heating(("rooms", name), settings)
                 if policy is not None:
@@ -215,6 +218,29 @@ class _Resolver:
             raise ConfigError(self._mistakes.problems)
         hints = sorted(self._hints.problems, key=lambda hint: hint.line)
         return Config(self._home, rooms, tuple(hints), heating)
+
+    def _check_climate(self, name: str, room: HomeRoom) -> None:
+        place = ("rooms", name)
+        sensors = [s for s in room.sensors.values() if s.detects == "climate"]
+        active = room.thermostats or self._home.rooms[name].heating is not None
+        external = active and room.heating and room.heating.use_room_temperature
+        if len(sensors) > 1:
+            self._mistakes.add(
+                (*place, "sensors"), "Choose one climate sensor per room."
+            )
+        if not sensors and (room.ventilation or external):
+            self._mistakes.add(
+                (*place, "sensors"), "Add a sensor with detects: climate."
+            )
+        if room.ventilation is None:
+            return
+        if self._home.location is None:
+            self._mistakes.add((*place, "ventilation"), "Open-Meteo needs a location.")
+        if not room.lamps or not any(s.activity for s in room.sensors.values()):
+            self._mistakes.add(
+                (*place, "ventilation"),
+                "The signal needs a lamp and a motion or presence sensor.",
+            )
 
     def _check_equipment(self) -> None:
         owners: dict[object, str] = {}
@@ -310,6 +336,8 @@ class _Resolver:
             away_after_seconds=self._home.presence.away_after,
             manual_seconds=plan.manual_override,
             lower_early_seconds=plan.lower_early,
+            window_detection=plan.window_detection,
+            room_sensor=room.climate_sensor if plan.use_room_temperature else None,
         )
 
     def _room(self, name: str, room: HomeRoom) -> Room | None:
@@ -319,7 +347,7 @@ class _Resolver:
         missing = None
         if not room.lamps:
             missing = "lamps"
-        elif all(sensor.detects == "daylight" for sensor in room.sensors.values()):
+        elif not any(sensor.activity for sensor in room.sensors.values()):
             missing = "motion or presence sensor"
         if missing is not None:
             message = f"Circadia leaves this room alone. It has no {missing}."
@@ -452,9 +480,7 @@ class _Resolver:
             phase_at = self._phase_at
         return Policy(
             lights=tuple(str(lamp.hue) for lamp in room.lamps.values()),
-            sensors=frozenset(
-                item.zigbee for item in sensors if item.detects != "daylight"
-            ),
+            sensors=frozenset(item.zigbee for item in sensors if item.activity),
             presence=frozenset(
                 item.zigbee for item in sensors if item.detects == "presence"
             ),
@@ -475,6 +501,7 @@ class _Resolver:
                 self._fade_clock(room),
             ),
             rules=RoomRules(
+                climate=_climate_plan(room, self._home),
                 zones=rules,
                 sources=tuple(
                     Source(name, tuple(item.states.items()), item.debounce, item.ttl)
@@ -591,7 +618,7 @@ class _Resolver:
             sensors = frozenset(
                 sensor.zigbee
                 for sensor in room.sensors.values()
-                if sensor.spot == rule.at and sensor.detects != "daylight"
+                if sensor.spot == rule.at and sensor.activity
             )
             if not sensors:
                 self._mistakes.add(
@@ -730,6 +757,24 @@ class _Resolver:
                 "name the lamps in a scene of this room.",
             )
         return lamps_at_spot
+
+
+def _climate_plan(room: HomeRoom, home: Home) -> ClimatePlan | None:
+    sensor = room.climate_sensor
+    if sensor is None:
+        return None
+    rule, site = room.ventilation, home.location
+    if rule is None or site is None:
+        return ClimatePlan(sensor)
+    return ClimatePlan(
+        sensor,
+        location=WeatherSite(site.latitude, site.longitude),
+        above=rule.humidity_above,
+        below=rule.humidity_below,
+        after=rule.after,
+        remind_after=rule.remind_after,
+        margin=rule.min_difference,
+    )
 
 
 def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
