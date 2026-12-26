@@ -1,23 +1,25 @@
+from __future__ import annotations
+
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
+from importlib.util import find_spec
 from ipaddress import IPv4Address
 from pathlib import Path
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from circadia import heating, thermostats
 from circadia.adapters.clock import SystemClock
 from circadia.adapters.diagnostics import Discovery, inventory, read_room
-from circadia.adapters.fritz import PhoneWatch
 from circadia.adapters.hue import HueLights, connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
-from circadia.adapters.sonos import Playback, list_speakers
 from circadia.adapters.timeline import Capture, Profiles, recording
 from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
@@ -27,6 +29,16 @@ from circadia.domain import AiringEvent
 from circadia.wiring import assemble
 
 _CONFIG_POLL_SECONDS = 1
+
+if TYPE_CHECKING or find_spec("fritzconnection") is not None:
+    from circadia.adapters import fritz as FRITZBOX
+else:
+    FRITZBOX = None
+
+if TYPE_CHECKING or find_spec("sonosify") is not None:
+    from circadia.adapters import sonos as SONOS
+else:
+    SONOS = None
 
 
 class Explanation(RoomReport):
@@ -44,7 +56,9 @@ async def discover(*, include_hue: bool) -> Discovery:
 
 
 async def sonos_rooms(speaker_ip: IPv4Address | None) -> list[dict[str, str]]:
-    return await list_speakers(speaker_ip)
+    if SONOS is None:
+        raise ValueError("Install circadia[sonos] to discover speakers.")
+    return await SONOS.list_speakers(speaker_ip)
 
 
 async def explain(config: Config, room: str) -> Explanation:
@@ -94,6 +108,7 @@ async def serve(
     control_sonos: bool = False,
     path: Path | None = None,
 ) -> None:
+    _check_integrations(config, control_sonos=control_sonos)
     clock = SystemClock(ZoneInfo(config.timezone))
     log = JsonLog(clock)
     async with recording(config, clock, log, simulated=simulate_lights) as capture:
@@ -112,6 +127,13 @@ class _Controls:
     sonos: bool
     simulate_lights: bool
     capture: Capture | None
+
+    def playback(
+        self, config: Config, clock: SystemClock, log: JsonLog
+    ) -> SONOS.Playback | None:
+        if SONOS is None:
+            return None
+        return SONOS.Playback(config, clock, log, control=self.sonos)
 
 
 async def _operate(
@@ -198,23 +220,29 @@ class _Household:
         self._clock = clock
         self._weather = Weather(clock, log, lights.put)
         self._weather.rebind(config)
-        self._music = Playback(config, clock, log, control=controls.sonos)
+        self._music = controls.playback(config, clock, log)
         self._capture = controls.capture
-        self._phones = PhoneWatch(
-            config.home.presence.devices,
-            self._presence,
-            log,
-            profiles=self._profiles(),
+        self._phones = (
+            FRITZBOX.PhoneWatch(
+                config.home.presence.devices,
+                self._presence,
+                log,
+                profiles=self._profiles(),
+            )
+            if FRITZBOX is not None
+            else None
         )
 
     def rebind(self, config: Config) -> None:
         self._engine.update_policies(config.heating)
         self._weather.rebind(config)
-        self._music.rebind(config)
-        self._phones.rebind(
-            config.home.presence.devices,
-            profiles=self._profiles(),
-        )
+        if self._music is not None:
+            self._music.rebind(config)
+        if self._phones is not None:
+            self._phones.rebind(
+                config.home.presence.devices,
+                profiles=self._profiles(),
+            )
 
     def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
         def tick() -> None:
@@ -226,9 +254,11 @@ class _Household:
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
-            group.create_task(self._phones.run())
+            if self._phones is not None:
+                group.create_task(self._phones.run())
             group.create_task(self._weather.run())
-            group.create_task(self._music.run())
+            if self._music is not None:
+                group.create_task(self._music.run())
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
 
@@ -239,7 +269,8 @@ class _Household:
 
     def _presence(self, event: heating.PresenceEvent) -> None:
         self._inbox.put(None, event)
-        self._music.observe(home=event.home)
+        if self._music is not None:
+            self._music.observe(home=event.home)
 
 
 async def _run_alongside(
@@ -270,6 +301,7 @@ async def _follow_file(
                 continue
             last_text = text
             candidate = parse(text, path.name)
+            _check_integrations(candidate)
             if candidate.timezone != active.timezone:
                 raise ValueError("Restart to change the timezone")
         except (OSError, ValueError) as exc:
@@ -287,6 +319,19 @@ async def _follow_file(
         await adopt(active, candidate)
         active = candidate
         log.record("config_reloaded", "", path=str(path))
+
+
+def _check_integrations(config: Config, *, control_sonos: bool = False) -> None:
+    missing = []
+    presence = config.home.presence
+    if FRITZBOX is None and (presence.devices or presence.personal_devices()):
+        missing.append("fritzbox")
+    if (config.home.sonos or control_sonos) and SONOS is None:
+        missing.append("sonos")
+    if missing:
+        raise ValueError(
+            f"Install circadia[{','.join(missing)}] for this configuration."
+        )
 
 
 def _changed_scenes(active: Config, candidate: Config) -> dict[str, set[str]]:

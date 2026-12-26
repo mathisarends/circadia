@@ -1,8 +1,12 @@
 [tool.uv.workspace]
 members = ["backend", "engine"]
 
+[tool.uv.sources]
+circadia = { workspace = true }
+
 [dependency-groups]
 dev = [
+    "circadia[fritzbox,sonos]",
     "pytest>=9,<10",
     "pytest-asyncio>=1",
     "pylint>=3.3",

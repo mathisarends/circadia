@@ -29,10 +29,40 @@ jobs:
       - run: uv run --locked fastapi-canon check errors
       - run: uv run --locked fastapi-canon generate --check --diff
       - run: uv build --all-packages
+      - name: Test the installed engine wheel without workspace dependencies
+        shell: bash
+        run: |
+          wheel=(dist/circadia-*.whl)
+          for extras in '' '[fritzbox]' '[sonos]' '[fritzbox,sonos]'; do
+            venv=$(mktemp -d)
+            uv venv --python 3.13 "$venv"
+            uv pip install --python "$venv/bin/python" "${wheel[0]}$extras"
+            "$venv/bin/python" -I - "$extras" <<'PY'
+          import sys
+          from importlib.util import find_spec
+
+          assert (find_spec("fritzconnection") is not None) == ("fritzbox" in sys.argv[1])
+          assert (find_spec("sonosify") is not None) == ("sonos" in sys.argv[1])
+          PY
+            "$venv/bin/circadia" --version
+            "$venv/bin/circadia" simulate study --presence --at 12:00 --lux 20 | grep -q bright
+          done
       - run: uv build client
       - run: uv run --locked --with ./client pytest client/tests
       - run: docker compose config --quiet && docker compose build ambient-engine
       - run: docker compose run --rm --no-deps ambient-engine check
+      - name: Check the default and minimal images
+        run: |
+          docker compose run --rm --no-deps --entrypoint python ambient-engine \
+            -c 'import fritzconnection, sonosify'
+          docker build --build-arg CIRCADIA_EXTRAS= -t circadia-minimal .
+          docker run --rm circadia-minimal check
+          docker run --rm -i --entrypoint python circadia-minimal - <<'PY'
+          from importlib.util import find_spec
+
+          assert find_spec("fritzconnection") is None
+          assert find_spec("sonosify") is None
+          PY
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -30,6 +30,24 @@ The room is occupied. Follow the schedule.
 
 Try `--at 23:30` for the night light or `--lux 200` to see the lamps stay off.
 
+## Install in another Python project
+
+The base package includes Hue lighting and room occupancy from motion and
+presence sensors. Circadia isn't published on PyPI yet. From a Python 3.13
+project next to the `circadia` checkout, choose one command.
+
+```sh
+uv add ../circadia/engine                                # circadia
+uv add ../circadia/engine --extra fritzbox               # circadia[fritzbox]
+uv add ../circadia/engine --extra sonos                  # circadia[sonos]
+uv add ../circadia/engine --extra fritzbox --extra sonos # circadia[fritzbox,sonos]
+```
+
+Use `fritzbox` to track phones on the home network and `sonos` to discover
+speakers with `uv run circadia sonos`. [Pausing music when everyone leaves](docs/sonos.md)
+needs both. If you're upgrading from `ambient-light-engine`, run
+`uv remove ambient-light-engine` first. The CLI and Python imports stay the same.
+
 ## Set a schedule
 
 Each scene sets brightness and warmth on a scale of 0 to 100. Rooms share
