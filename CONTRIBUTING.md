@@ -74,6 +74,8 @@ uv run --locked fastapi-canon check composition --fail-on warning --require-comp
 uv run --locked fastapi-canon check errors
 uv run --locked fastapi-canon generate --check --diff
 uv build --all-packages
+uv build client
+uv run --locked --with ./client pytest client/tests
 ```
 
 Run Pylint from the package directory so it identifies local imports consistently

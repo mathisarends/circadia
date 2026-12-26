@@ -1,0 +1,42 @@
+{
+  "files": [
+    "circadia_client/.canon-app-sdk.json",
+    "circadia_client/__init__.py",
+    "circadia_client/auth.py",
+    "circadia_client/client.py",
+    "circadia_client/formats.py",
+    "circadia_client/http.py",
+    "circadia_client/http_errors.py",
+    "circadia_client/models.py",
+    "circadia_client/namespaces/__init__.py",
+    "circadia_client/namespaces/timeline.py",
+    "circadia_client/problem.py",
+    "circadia_client/py.typed"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.47.0",
+    "schema_sha256": "68b4f07340f135c237c604b1a0c17940ab8dabf462eef08b978d0aaf63a30bd2",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx2"
+  },
+  "operations": {
+    "http:timeline.events": {
+      "route": "GET /api/v1/timeline/events",
+      "client": "timeline.events"
+    },
+    "http:timeline.periods": {
+      "route": "GET /api/v1/timeline/periods",
+      "client": "timeline.periods"
+    },
+    "http:timeline.request": {
+      "route": "POST /api/v1/timeline/rooms/{room}/intent",
+      "client": "timeline.request"
+    },
+    "http:timeline.state": {
+      "route": "GET /api/v1/timeline/state",
+      "client": "timeline.state"
+    }
+  }
+}

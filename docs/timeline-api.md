@@ -31,6 +31,37 @@ curl -H "Authorization: Bearer $BACKEND_TIMELINE_READ_TOKEN" "$api/periods?metri
 
 For both histories, filter by `room`, `device`, `since` (inclusive) and `until` (exclusive) using ISO timestamps with offsets. The window uses observation time. Pages default to 100 entries with a maximum of 500. The [OpenAPI contract](../schema/openapi.json) describes all fields. Unknown values can be null. Check freshness before acting on a snapshot.
 
+## Python client
+
+Install the [standalone package](../client/pyproject.toml) with `uv add ./client` from your own project, using the path to this checkout's client folder. It only needs HTTP and validation libraries. Supply the reader token through your own secret store.
+
+```python
+import asyncio
+import os
+
+from circadia_client import AuthContext, CircadiaClient, ClientAuth, Metric
+
+
+async def credentials(context: AuthContext) -> dict[str, str]:
+    return {"Authorization": f"Bearer {os.environ['CIRCADIA_READER_TOKEN']}"}
+
+
+async def main():
+    auth = ClientAuth(get_credentials=credentials)
+    async with CircadiaClient("http://127.0.0.1:8000", auth=auth) as client:
+        home = await client.timeline.state()
+        visits = await client.timeline.periods(metric=Metric.ROOM_VISIT, limit=5)
+        changes = await client.timeline.events(after=home.cursor)
+        print(home.status, visits, changes.events)
+
+
+asyncio.run(main())
+```
+
+Clients that support token rotation can supply an async `on_credentials_expired` callback to `ClientAuth`. After a 401, load a replacement from your secret store and return true to retry a read once. The SDK raises `TimelineUnauthenticatedError` on a rejected write and leaves the decision to resubmit to the caller. A 403 raises `TimelineForbiddenError` without renewal. Keep separate clients for separate permissions.
+
+The Python SDK is generated from the timeline endpoints in the shared OpenAPI contract. Run `uv run --locked fastapi-canon generate` at the repository root after changing endpoints. The generator verifies the files in `client/src/circadia_client`. CI builds the package and exercises the installed client against the ASGI app.
+
 ## Follow changes
 
 1. Read `/state` for current context. Save its `cursor`. To read all retained history, start at zero instead.
