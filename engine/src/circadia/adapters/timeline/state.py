@@ -68,7 +68,10 @@ def snapshot(db: sqlite3.Connection, now: datetime, room: str | None) -> Snapsho
         if event.room is not None:
             grouped.setdefault(event.room, []).append(event)
     cursor = db.execute("SELECT sequence FROM checkpoint").fetchone()[0]
-    rooms = tuple(_status(db, name, grouped[name], now=now) for name in sorted(grouped))
+    through = observation_limit(db, now)
+    rooms = tuple(
+        _status(db, name, grouped[name], now=through) for name in sorted(grouped)
+    )
     updated = _last_update(db)
     return Snapshot(
         cursor=cursor,
@@ -80,8 +83,13 @@ def snapshot(db: sqlite3.Connection, now: datetime, room: str | None) -> Snapsho
 
 def observation_limit(db: sqlite3.Connection, now: datetime) -> datetime:
     updated = _last_update(db)
-    if updated is not None and _status_at(db, now, updated) == Status.STALE:
+    if updated is None:
+        return now
+    status = _status_at(db, now, updated)
+    if status == Status.STALE:
         return updated
+    if status == Status.OFFLINE:
+        return max(now, updated)
     return now
 
 

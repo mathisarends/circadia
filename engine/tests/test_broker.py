@@ -21,11 +21,12 @@ from hue_bridge import FakeBridge, until
 from z2mify.testing import binary, numeric
 
 from circadia import runtime
+from circadia.adapters.diagnostics import send_intent
 from circadia.adapters.hue import HueLights
 from circadia.adapters.timeline import EventFilter, Kind, Light, Origin, Timeline
 from circadia.application import Clock
 from circadia.calibration import calibrate
-from circadia.config import Config, HueScene, load
+from circadia.config import Config, HueScene, MqttSettings, load
 from circadia.onboarding import draft
 from circadia.runtime import Explanation, discover, explain, serve
 
@@ -178,6 +179,7 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
 ) -> None:
     database = tmp_path / "home.db"
     monkeypatch.setenv("CIRCADIA_TIMELINE", str(database))
+    monkeypatch.setenv("CIRCADIA_PUBLISH_EVENTS", "true")
     for key, value in {
         "HOST": "127.0.0.1",
         "PORT": str(broker),
@@ -197,8 +199,12 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
     monkeypatch.setattr(runtime, "connect_hue", connect)
 
     async def probe() -> None:
-        async with aiomqtt.Client("127.0.0.1", broker) as device:
+        async with (
+            aiomqtt.Client("127.0.0.1", broker) as device,
+            aiomqtt.Client("127.0.0.1", broker) as observer,
+        ):
             await device.subscribe(HALLWAY_STATE)
+            await observer.subscribe("circadia/events", qos=1)
             for line in (
                 await asyncio.to_thread(Path("examples/hallway.jsonl").read_text)
             ).splitlines()[:3]:
@@ -218,10 +224,11 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
                         "zigbee2mqtt/hall_pir", '{"occupancy":true}', qos=1
                     )
                 await until(lambda: len(bridge.writes) == 1)
-                await device.publish(
-                    "circadia/rooms/hallway/intent",
-                    '{"action":"off","correlation_id":"screen-42"}',
-                    qos=1,
+                await send_intent(
+                    home,
+                    "hallway",
+                    b'{"action":"off","correlation_id":"screen-42"}',
+                    settings=MqttSettings(),
                 )
                 await hallway_state(
                     device, lambda state: state["reason"] == "manual_off"
@@ -230,6 +237,7 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
                 bridge.report("light", lamp, on={"on": True})
                 await bridge.settle()
                 await hallway_state(device, lambda state: state["reason"] == "manual")
+                await _observed_request(observer, database)
             finally:
                 service.cancel()
                 with suppress(asyncio.CancelledError):
@@ -245,6 +253,10 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
     assert [state["event"]["light"] for state in manual] == [lamp]
     commands = [record["reason"] for record in log if record["kind"] == "command"]
     assert commands[-1] == "manual_off"
+    _check_light_history(database)
+
+
+def _check_light_history(database: Path) -> None:
     timeline = Timeline(database)
     lights = timeline.events(EventFilter(kind=Kind.LIGHT, room="hallway"))
     updates = [item.event.payload for item in lights.events]
@@ -255,11 +267,14 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
     ]
     assert changes == [
         (Origin.AUTOMATIC, True),
-        (Origin.AUTOMATIC, False),
+        (Origin.REQUESTED, False),
         (Origin.MANUAL, True),
     ]
     activity = timeline.events(EventFilter(kind=Kind.ACTIVITY))
     assert len(activity.events) == 2
+    assert [
+        row.event.correlation_id for row in lights.events if row.event.correlation_id
+    ] == ["screen-42"]
 
 
 @pytest.mark.broker
@@ -457,6 +472,21 @@ def test_hue_inventory_to_plan_and_live_calibration(
     with _runner_with_socket_callbacks() as runner:
         runner.run(asyncio.wait_for(exercise_setup(), 15))
     assert load(path).policies()["flur"].daylight == 35
+
+
+async def _observed_request(observer: aiomqtt.Client, database: Path) -> None:
+    async for message in observer.messages:
+        assert isinstance(message.payload, bytes | bytearray)
+        record = json.loads(message.payload)
+        event = record["event"]
+        if event["payload"]["kind"] != "light.changed" or not event["correlation_id"]:
+            continue
+        assert not message.retain
+        timeline = Timeline(database)
+        page = await asyncio.to_thread(timeline.events, after=record["sequence"] - 1)
+        assert page.events[0].event.model_dump(mode="json") == event
+        return
+    raise AssertionError("Closed event stream")
 
 
 def _runner_with_socket_callbacks() -> asyncio.Runner:

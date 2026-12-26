@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Callable, KeysView, Mapping, Set
-from dataclasses import replace
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
@@ -29,6 +30,8 @@ from circadia.domain import (
 )
 
 type Delivery = tuple[str, Event]
+
+REQUEST_ID = ContextVar[str | None]("request_id", default=None)
 
 _LIGHT_RETRY_DELAY_SECONDS = 5
 
@@ -311,10 +314,16 @@ def _adopt(policy: Policy, previous: Policy, state: State) -> State:
     return state
 
 
+@dataclass(frozen=True, slots=True)
+class _Queued:
+    event: Event
+    request_id: str | None = None
+
+
 class RoomInbox:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._queues: dict[str, asyncio.Queue[Event]] = {
+        self._queues: dict[str, asyncio.Queue[_Queued]] = {
             room: asyncio.Queue() for room in engine.rooms
         }
         self._busy: set[str] = set()
@@ -324,14 +333,14 @@ class RoomInbox:
         for room in self._queues:
             self.put(room, event)
 
-    def put(self, room: str, event: Event) -> None:
+    def put(self, room: str, event: Event, *, request_id: str | None = None) -> None:
         if room in self._queues:
-            self._queues[room].put_nowait(event)
+            self._queues[room].put_nowait(_Queued(event, request_id))
 
     def follow_rooms(self) -> None:
         for room in self._queues.keys() - self._engine.rooms:
             retired = self._queues.pop(room)
-            retired.put_nowait(TickEvent())
+            retired.put_nowait(_Queued(TickEvent()))
         for room in self._engine.rooms - self._queues.keys():
             self._queues[room] = asyncio.Queue()
             if self._workers is not None:
@@ -341,7 +350,7 @@ class RoomInbox:
         for room, queue in self._queues.items():
             idle = queue.empty() and room not in self._busy
             if idle:
-                queue.put_nowait(TickEvent())
+                queue.put_nowait(_Queued(TickEvent()))
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as workers:
@@ -349,14 +358,16 @@ class RoomInbox:
             for room, queue in self._queues.items():
                 workers.create_task(self._work(room, queue))
 
-    async def _work(self, room: str, queue: asyncio.Queue[Event]) -> None:
+    async def _work(self, room: str, queue: asyncio.Queue[_Queued]) -> None:
         while True:
-            event = await queue.get()
+            item = await queue.get()
             retired = self._queues.get(room) is not queue
             if retired:
                 return
             self._busy.add(room)
+            token = REQUEST_ID.set(item.request_id)
             try:
-                await self._engine.handle(room, event)
+                await self._engine.handle(room, item.event)
             finally:
+                REQUEST_ID.reset(token)
                 self._busy.discard(room)

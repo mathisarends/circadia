@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import NotRequired, TypedDict
@@ -87,6 +88,13 @@ class RoomReport(_StateFields):
     online: list[str]
 
 
+@dataclass(frozen=True, slots=True)
+class Request:
+    room: str
+    event: Event
+    correlation_id: str | None
+
+
 class RequestDecoder:
     def __init__(self, config: Config) -> None:
         self._config = config
@@ -99,13 +107,27 @@ class RequestDecoder:
         retained: bool = False,
         received_at: float | None = None,
     ) -> list[Delivery]:
+        request = self.request(topic, data, retained=retained, received_at=received_at)
+        if request is None:
+            return []
+        return [(request.room, request.event)]
+
+    def request(
+        self,
+        topic: str,
+        data: bytes,
+        *,
+        retained: bool = False,
+        received_at: float | None = None,
+    ) -> Request | None:
         room = _addressed_room(topic)
         if retained or room is None:
-            return []
+            return None
         if room not in self._config.rooms:
             raise ValueError(f"Unknown room {room}")
         request = _IntentRequest.model_validate_json(data)
-        return [(room, self._event(room, request, received_at))]
+        event = self._event(room, request, received_at)
+        return Request(room, event, request.correlation_id)
 
     def _event(
         self, room: str, request: _IntentRequest, received_at: float | None

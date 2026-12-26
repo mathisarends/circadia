@@ -135,6 +135,7 @@ async def _operate(
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
             if capture is not None:
+                capture.publish_to(gateway.notify)
                 engine.observe_input = capture.observe
                 engine.observe_state = capture.state
                 if isinstance(lights, HueLights):
