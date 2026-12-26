@@ -26,12 +26,13 @@ async def home_lifespan(live: Inject[LiveHome]) -> AsyncGenerator[None]:
     yield
 
 
-@home_background.every(seconds=30)
-async def _climate(
-    live: Inject[LiveHome], files: Inject[HomeFiles], settings: Inject[EnvSettings]
-) -> None:
-    if settings.live_climate:
-        rooms = files.climate_rooms
-        climate = await read_climate(rooms)
-        if rooms == files.climate_rooms:
-            live.report(replace(live.home, climate=climate))
+def _climate_interval(settings: Inject[EnvSettings]) -> float | None:
+    return 30 if settings.live_climate else None
+
+
+@home_background.every(seconds=_climate_interval)
+async def _climate(live: Inject[LiveHome], files: Inject[HomeFiles]) -> None:
+    rooms = files.climate_rooms
+    climate = await read_climate(rooms)
+    if rooms == files.climate_rooms:
+        live.report(replace(live.home, climate=climate))
