@@ -13,6 +13,7 @@ from backend.features.home.domain import (
     Light,
     Phase,
     Room,
+    RoomId,
     RoomLight,
 )
 from circadia.config import Config, HueVariant, duration
@@ -101,7 +102,7 @@ class HomeWriter:
             if phase in room.schedule:
                 self.changes["rooms", name, "schedule", phase] = None
 
-    def _copy_light(self, phase: str, known: str | None, sent: set[str]) -> None:
+    def _copy_light(self, phase: str, known: str | None, sent: set[RoomId]) -> None:
         for room in self.before.waiting_rooms:
             if known is not None and room.id not in sent:
                 self._write_light(room.id, phase, room.applied[known])

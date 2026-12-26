@@ -15,7 +15,7 @@ export interface Client extends AsyncDisposable {
 }
 
 export function createClient(config: ClientOptions): Client {
-  const ctx = makeContext(config);
+  const ctx = makeContext(config, createClient);
   return {
     health: new HealthApi(ctx),
     home: new HomeApi(ctx),

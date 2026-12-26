@@ -1,5 +1,10 @@
+import { LampId, RoomId, SensorId } from "../api/generated/src";
 import type { SavedHome } from "../home/home";
 import type { Light, LightByPhase } from "../home/types";
+
+const OFFICE = RoomId.parse("arbeitszimmer");
+const HALLWAY = RoomId.parse("flur");
+const BEDROOM = RoomId.parse("schlafzimmer");
 
 const light = (brightness: number, warmth: number): Light => ({ brightness, warmth });
 
@@ -19,7 +24,7 @@ export const SAMPLE_HOME: SavedHome = {
   ],
   rooms: [
     {
-      id: "arbeitszimmer",
+      id: OFFICE,
       name: "Arbeitszimmer",
       type: "buero",
       x: 0,
@@ -30,15 +35,15 @@ export const SAMPLE_HOME: SavedHome = {
       viewAngle: [0.3, 0.72],
       holdSeconds: 900,
       lamps: [
-        { id: "a1", name: "Deckenlampe", roomId: "arbeitszimmer", kind: "ceiling", x: 1.55, z: 6.8 },
-        { id: "a2", name: "Schreibtisch", roomId: "arbeitszimmer", kind: "table", x: 0.6, z: 8 },
-        { id: "a3", name: "Leselampe", roomId: "arbeitszimmer", kind: "floor", x: 0.45, z: 5.6 },
+        { id: LampId.parse("a1"), name: "Deckenlampe", roomId: OFFICE, kind: "ceiling", x: 1.55, z: 6.8 },
+        { id: LampId.parse("a2"), name: "Schreibtisch", roomId: OFFICE, kind: "table", x: 0.6, z: 8 },
+        { id: LampId.parse("a3"), name: "Leselampe", roomId: OFFICE, kind: "floor", x: 0.45, z: 5.6 },
       ],
       sensors: [
         {
-          id: "s1",
+          id: SensorId.parse("s1"),
           name: "Präsenzsensor",
-          roomId: "arbeitszimmer",
+          roomId: OFFICE,
           x: 2.98,
           y: 1.45,
           z: 5.3,
@@ -51,7 +56,7 @@ export const SAMPLE_HOME: SavedHome = {
       wantsDoor: false,
     },
     {
-      id: "flur",
+      id: HALLWAY,
       name: "Flur",
       type: "flur",
       x: 0,
@@ -62,14 +67,14 @@ export const SAMPLE_HOME: SavedHome = {
       viewAngle: [1.12, 0.78],
       holdSeconds: 90,
       lamps: [
-        { id: "f1", name: "Hinten", roomId: "flur", kind: "ceiling", x: 1.32, z: 4.3 },
-        { id: "f2", name: "Vorn", roomId: "flur", kind: "ceiling", x: 3.98, z: 4.3 },
+        { id: LampId.parse("f1"), name: "Hinten", roomId: HALLWAY, kind: "ceiling", x: 1.32, z: 4.3 },
+        { id: LampId.parse("f2"), name: "Vorn", roomId: HALLWAY, kind: "ceiling", x: 3.98, z: 4.3 },
       ],
       sensors: [
         {
-          id: "s2",
+          id: SensorId.parse("s2"),
           name: "Türsensor",
-          roomId: "flur",
+          roomId: HALLWAY,
           atDoor: true,
           x: 5.1,
           y: 1.45,
@@ -78,13 +83,23 @@ export const SAMPLE_HOME: SavedHome = {
           nz: 1,
           battery: 12,
         },
-        { id: "s3", name: "Flursensor", roomId: "flur", x: 0.12, y: 1.45, z: 4.3, nx: 1, nz: 0, battery: 84 },
+        {
+          id: SensorId.parse("s3"),
+          name: "Flursensor",
+          roomId: HALLWAY,
+          x: 0.12,
+          y: 1.45,
+          z: 4.3,
+          nx: 1,
+          nz: 0,
+          battery: 84,
+        },
       ],
       applied: lights(light(35, 63), light(85, 20), light(34, 72), light(10, 87)),
       wantsDoor: false,
     },
     {
-      id: "schlafzimmer",
+      id: BEDROOM,
       name: "Schlafzimmer",
       type: "schlafen",
       x: 0,
@@ -95,25 +110,35 @@ export const SAMPLE_HOME: SavedHome = {
       viewAngle: [0.82, 0.72],
       holdSeconds: 300,
       lamps: [
-        { id: "b1", name: "Deckenlampe", roomId: "schlafzimmer", kind: "ceiling", x: 1.95, z: 1.8 },
-        { id: "b2", name: "Links", roomId: "schlafzimmer", kind: "table", x: 0.5, z: 2.5 },
-        { id: "b3", name: "Rechts", roomId: "schlafzimmer", kind: "table", x: 2.7, z: 0.45 },
-        { id: "b4", name: "Kommode", roomId: "schlafzimmer", kind: "table", x: 3.45, z: 2.4 },
+        { id: LampId.parse("b1"), name: "Deckenlampe", roomId: BEDROOM, kind: "ceiling", x: 1.95, z: 1.8 },
+        { id: LampId.parse("b2"), name: "Links", roomId: BEDROOM, kind: "table", x: 0.5, z: 2.5 },
+        { id: LampId.parse("b3"), name: "Rechts", roomId: BEDROOM, kind: "table", x: 2.7, z: 0.45 },
+        { id: LampId.parse("b4"), name: "Kommode", roomId: BEDROOM, kind: "table", x: 3.45, z: 2.4 },
       ],
       sensors: [],
       applied: lights(light(40, 62), light(65, 36), light(28, 82), light(5, 95)),
       wantsDoor: false,
     },
   ],
-  occupiedRoomId: "arbeitszimmer",
+  occupiedRoomId: OFFICE,
   doors: [
     { id: "haustuer", x: 5.3, z: 4.3, horizontal: false, width: 0.9 },
     { id: "tuer-arbeitszimmer", x: 1.55, z: 5, horizontal: true, width: 0.9 },
     { id: "tuer-schlafzimmer", x: 1.95, z: 3.6, horizontal: true, width: 0.9 },
   ],
   spare: [
-    { id: "n1", name: "Stehlampe", roomId: "schlafzimmer", kind: "floor", x: 0, z: 0 },
-    { id: "n2", name: "Neuer Sensor", roomId: null, battery: 100, x: 0, y: 0, z: 0, nx: 0, nz: 0 },
+    { id: LampId.parse("n1"), name: "Stehlampe", roomId: BEDROOM, kind: "floor", x: 0, z: 0 },
+    {
+      id: SensorId.parse("n2"),
+      name: "Neuer Sensor",
+      roomId: null,
+      battery: 100,
+      x: 0,
+      y: 0,
+      z: 0,
+      nx: 0,
+      nz: 0,
+    },
   ],
   waitingRooms: [],
 };

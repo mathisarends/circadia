@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from fastapi_canon import Inject, Router
 
 from backend.features.home.application import PreviewSession
-from backend.features.home.domain import Light
+from backend.features.home.domain import LampId, Light, RoomId
 
 from .errors import (
     DEVICE_NOT_FOUND_ERROR,
@@ -19,7 +19,7 @@ router = Router(namespace="preview", raises=[DEVICE_NOT_FOUND_ERROR])
     summary="Keep the lamps of a room for this screen until the stream ends."
 )
 async def hold(
-    room_id: str, session: Inject[PreviewSession]
+    room_id: RoomId, session: Inject[PreviewSession]
 ) -> AsyncIterator[PreviewHeldEvent]:
     async with session.hold(room_id):
         yield PreviewHeldEvent(room_id=room_id)
@@ -33,7 +33,7 @@ async def hold(
     idempotent=True,
 )
 async def show(
-    room_id: str, lights: dict[str, LightSchema], session: Inject[PreviewSession]
+    room_id: RoomId, lights: dict[LampId, LightSchema], session: Inject[PreviewSession]
 ) -> None:
     lamps = {
         lamp: Light(light.brightness, light.warmth) for lamp, light in lights.items()

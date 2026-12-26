@@ -7,7 +7,6 @@ import type { SwitchedLight } from "../studio/lights";
 import type { Studio } from "../studio/studio";
 import {
   createClient,
-  problemFrom,
   TransportError,
   type Client,
   type HomeEventSchema,
@@ -22,11 +21,11 @@ import { changeBetween, planOf, savedHomeFrom, type Plan } from "./wire";
 const RETRY_AFTER_MS = 1000;
 const OFFLINE_IS_SHOWN_AFTER_MS = 1500;
 const LONGEST_RECONNECT_DELAY_MS = 2000;
+const HTTP_CALLS_TIME_OUT_AFTER_MS = 5000;
 
 const pause = (milliseconds: number) => new Promise((resume) => setTimeout(resume, milliseconds));
 
-const refusalIn = (error: unknown) =>
-  problemFrom(error, "home_rejected")?.reason ?? (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class LiveLink implements HomeLink {
   readonly isDemo = false;
@@ -46,6 +45,7 @@ export class LiveLink implements HomeLink {
   constructor() {
     this.api = createClient({
       baseUrl: "/",
+      timeoutMs: HTTP_CALLS_TIME_OUT_AFTER_MS,
       websocket: {
         reconnect: true,
         reconnectMaxDelayMs: LONGEST_RECONNECT_DELAY_MS,
@@ -160,7 +160,10 @@ export class LiveLink implements HomeLink {
         if (error instanceof TransportError) {
           this.isDirty = true;
           await pause(RETRY_AFTER_MS);
-        } else studio.notices.warn("Nicht gespeichert", refusalIn(error));
+        } else {
+          const refusal = this.api.home.change.problemFrom(error);
+          studio.notices.warn("Nicht gespeichert", refusal?.reason ?? messageOf(error));
+        }
       }
     }
     this.isSaving = false;
