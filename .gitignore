@@ -16,3 +16,9 @@ node_modules/
 local/
 .agents/skills/smelt/
 *.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
