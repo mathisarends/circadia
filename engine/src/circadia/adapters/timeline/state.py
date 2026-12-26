@@ -48,10 +48,14 @@ class Status(StrEnum):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Snapshot:
+class Head:
     status: Status
     updated_at: datetime | None
     cursor: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Snapshot(Head):
     rooms: tuple[RoomStatus, ...]
 
 
@@ -67,18 +71,23 @@ def snapshot(db: sqlite3.Connection, now: datetime, room: str | None) -> Snapsho
         event = Observation.model_validate_json(row["body"])
         if event.room is not None:
             grouped.setdefault(event.room, []).append(event)
-    cursor = db.execute("SELECT sequence FROM checkpoint").fetchone()[0]
+    info = head(db, now)
     through = observation_limit(db, now)
     rooms = tuple(
         _status(db, name, grouped[name], now=through) for name in sorted(grouped)
     )
-    updated = _last_update(db)
     return Snapshot(
-        cursor=cursor,
+        cursor=info.cursor,
         rooms=rooms,
-        status=_status_at(db, now, updated),
-        updated_at=updated,
+        status=info.status,
+        updated_at=info.updated_at,
     )
+
+
+def head(db: sqlite3.Connection, now: datetime) -> Head:
+    cursor = db.execute("SELECT sequence FROM checkpoint").fetchone()[0]
+    updated = _last_update(db)
+    return Head(status=_status_at(db, now, updated), updated_at=updated, cursor=cursor)
 
 
 def observation_limit(db: sqlite3.Connection, now: datetime) -> datetime:

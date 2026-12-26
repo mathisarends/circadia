@@ -1,4 +1,5 @@
 from circadia.adapters.timeline.events import (
+    PERSONAL_KINDS,
     Activity,
     Availability,
     Boundary,
@@ -11,27 +12,45 @@ from circadia.adapters.timeline.events import (
     Lighting,
     Observation,
     Origin,
+    PersonPresence,
+    Recognition,
     Recording,
     Thermostat,
 )
 from circadia.adapters.timeline.periods import Ending, Metric, Period, PeriodFilter
-from circadia.adapters.timeline.queries import EventFilter, Page, Timeline
+from circadia.adapters.timeline.phones import Profiles
+from circadia.adapters.timeline.queries import Audience, EventFilter, Page, Timeline
 from circadia.adapters.timeline.recording import Capture, recording
+from circadia.adapters.timeline.speech import SpeakerReport
 from circadia.adapters.timeline.state import LampStatus, RoomStatus, Snapshot, Status
+from circadia.adapters.timeline.stays import (
+    Doubt,
+    Evidence,
+    Household,
+    PersonStatus,
+    Place,
+    Stay,
+    StayFilter,
+)
 from circadia.adapters.timeline.store import EventStore
 from circadia.adapters.timeline.writer import Writer
 
 __all__ = [
+    "PERSONAL_KINDS",
     "Activity",
+    "Audience",
     "Availability",
     "Boundary",
     "Capture",
     "Climate",
+    "Doubt",
     "Ending",
     "Entry",
     "EventFilter",
     "EventStore",
+    "Evidence",
     "Heating",
+    "Household",
     "Intent",
     "Kind",
     "LampStatus",
@@ -43,10 +62,18 @@ __all__ = [
     "Page",
     "Period",
     "PeriodFilter",
+    "PersonPresence",
+    "PersonStatus",
+    "Place",
+    "Profiles",
+    "Recognition",
     "Recording",
     "RoomStatus",
     "Snapshot",
+    "SpeakerReport",
     "Status",
+    "Stay",
+    "StayFilter",
     "Thermostat",
     "Timeline",
     "Writer",

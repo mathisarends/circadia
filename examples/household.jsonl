@@ -1,0 +1,12 @@
+{"id":"51000000-0000-4000-8000-000000000001","occurred_at":"2026-12-26T17:00:00Z","source":"simulation","payload":{"kind":"person.presence","person":"alex","home":true,"infer_room":true}}
+{"id":"51000000-0000-4000-8000-000000000002","occurred_at":"2026-12-26T17:00:01Z","source":"simulation","payload":{"kind":"person.presence","person":"sam","home":false,"infer_room":true}}
+{"id":"51000000-0000-4000-8000-000000000003","occurred_at":"2026-12-26T17:00:02Z","source":"simulation","room":"kitchen","device":"door","payload":{"kind":"sensor.activity","detector":"motion","active":true}}
+{"id":"51000000-0000-4000-8000-000000000004","occurred_at":"2026-12-26T17:00:03Z","source":"simulation","room":"kitchen","device":"radar","payload":{"kind":"sensor.activity","detector":"presence","active":true}}
+{"id":"51000000-0000-4000-8000-000000000005","occurred_at":"2026-12-26T17:00:25Z","source":"simulation","payload":{"kind":"person.presence","person":"sam","home":true,"infer_room":true}}
+{"id":"51000000-0000-4000-8000-000000000006","occurred_at":"2026-12-26T17:00:30Z","source":"simulation","room":"hall","payload":{"kind":"speaker.recognized","person":"sam","confidence":0.55}}
+{"id":"51000000-0000-4000-8000-000000000007","occurred_at":"2026-12-26T17:00:35Z","source":"simulation","room":"kitchen","payload":{"kind":"speaker.recognized","person":"alex","confidence":0.96}}
+{"id":"51000000-0000-4000-8000-000000000008","occurred_at":"2026-12-26T17:00:40Z","source":"simulation","room":"kitchen","payload":{"kind":"speaker.recognized","person":"sam","confidence":0.91}}
+{"id":"51000000-0000-4000-8000-000000000009","occurred_at":"2026-12-26T17:01:55Z","source":"simulation","room":"living","payload":{"kind":"speaker.recognized","person":"alex","confidence":0.95}}
+{"id":"51000000-0000-4000-8000-000000000010","occurred_at":"2026-12-26T17:02:10Z","source":"simulation","room":"kitchen","device":"radar","payload":{"kind":"sensor.activity","detector":"presence","active":false}}
+{"id":"51000000-0000-4000-8000-000000000011","occurred_at":"2026-12-26T17:03:00Z","source":"simulation","payload":{"kind":"person.presence","person":"alex","home":false,"infer_room":true}}
+{"id":"51000000-0000-4000-8000-000000000012","occurred_at":"2026-12-26T17:03:30Z","source":"simulation","payload":{"kind":"person.presence","person":"sam","home":false,"infer_room":true}}

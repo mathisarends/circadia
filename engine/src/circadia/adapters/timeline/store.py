@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from circadia.adapters.timeline import projection
-from circadia.adapters.timeline.events import Entry, Observation, stamp
+from circadia.adapters.timeline.events import Entry, Observation, Recognition, stamp
 
 _APPLICATION = 0x43495243
 _SCHEMA = 1
@@ -97,9 +97,16 @@ def _insert(db: sqlite3.Connection, event: Observation, recorded: str) -> int | 
         "SELECT body FROM events WHERE id = ?", (identifier,)
     ).fetchone()
     if previous:
-        if Observation.model_validate_json(previous[0]) != event:
-            raise ValueError("Event ID already belongs to a different observation")
-        return None
+        original = Observation.model_validate_json(previous[0])
+        if original == event:
+            return None
+        if (
+            event.source == original.source == "speaker"
+            and isinstance(original.payload, Recognition)
+            and isinstance(event.payload, Recognition)
+        ):
+            return None
+        raise ValueError("Event ID already belongs to a different observation")
     cursor = db.execute(
         "INSERT INTO events(id, recorded_at, occurred_at, kind, room, device, body) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",

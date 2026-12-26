@@ -174,7 +174,10 @@ async def test_missing_integrations_leave_the_live_lighting_plan_intact(
 ) -> None:
     monkeypatch.setattr(runtime, "FRITZBOX", None)
     monkeypatch.setattr(runtime, "SONOS", None)
-    service = OfflineService(write_example(tmp_path, "circadia"), monkeypatch)
+    voice_only = {"presence": {"people": {"alex": {}}, "accept_speakers": True}}
+    service = OfflineService(
+        write_example(tmp_path, "circadia", voice_only), monkeypatch
+    )
 
     async def drive(engine: Engine) -> None:
         rejected = await service.reload(
@@ -194,11 +197,18 @@ async def test_missing_integrations_leave_the_live_lighting_plan_intact(
     assert service.commands == [ApplyScene("bright")]
 
 
+@pytest.mark.parametrize(
+    "presence",
+    [
+        pytest.param({"devices": ["phone"]}, id="automation"),
+        pytest.param({"people": {"alex": {"devices": ["phone"]}}}, id="profile"),
+    ],
+)
 async def test_phone_tracking_requires_the_router_extra_before_startup(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, presence: dict[str, object]
 ) -> None:
     monkeypatch.setattr(runtime, "FRITZBOX", None)
-    config = example("circadia", {"presence": {"devices": ["phone"]}})
+    config = example("circadia", {"presence": presence})
     with pytest.raises(ValueError, match=r"circadia\[fritzbox\]"):
         await serve(config)
 

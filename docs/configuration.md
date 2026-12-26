@@ -291,6 +291,10 @@ Light levels describe a sensor in its place. You rarely write them by hand, see
 | `bright_above_lux` | | Where [adaptive lamps](#follow-the-daylight) reach their bright end. |
 | `adaptive_step_lux` | 5 | Smaller changes leave adaptive lamps alone. |
 
+## People
+
+For individual phone profiles, external voice reports and private histories, see [presence tracking](people.md).
+
 ## Sonos
 
 See [pause music when everyone leaves](sonos.md) to configure `presence.devices`

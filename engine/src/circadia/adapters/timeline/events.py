@@ -23,6 +23,11 @@ class Kind(StrEnum):
     HEATING = "heating.target"
     THERMOSTAT = "thermostat.reported"
     INTENT = "intent.received"
+    PERSON = "person.presence"
+    SPEAKER = "speaker.recognized"
+
+
+PERSONAL_KINDS = (Kind.PERSON, Kind.SPEAKER)
 
 
 class Boundary(StrEnum):
@@ -105,6 +110,19 @@ class Intent(_Record):
     action: str
 
 
+class PersonPresence(_Record):
+    kind: Literal[Kind.PERSON] = Kind.PERSON
+    person: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    home: bool | None
+    infer_room: bool = False
+
+
+class Recognition(_Record):
+    kind: Literal[Kind.SPEAKER] = Kind.SPEAKER
+    person: str = Field(pattern=r"^[a-z][a-z0-9_-]*$")
+    confidence: float = Field(ge=0, le=1, strict=True)
+
+
 type Payload = Annotated[
     Recording
     | Activity
@@ -114,7 +132,9 @@ type Payload = Annotated[
     | Climate
     | Heating
     | Thermostat
-    | Intent,
+    | Intent
+    | PersonPresence
+    | Recognition,
     Field(discriminator="kind"),
 ]
 
@@ -136,6 +156,10 @@ class Observation(_Record):
 
     @model_validator(mode="after")
     def check_address(self) -> Self:
+        if isinstance(self.payload, PersonPresence):
+            if self.room is not None or self.device is not None:
+                raise ValueError("A phone observation only identifies a person")
+            return self
         if not isinstance(self.payload, Recording) and self.room is None:
             raise ValueError("This observation needs a room")
         if (

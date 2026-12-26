@@ -1,9 +1,14 @@
 import sqlite3
 
-from circadia.adapters.timeline import periods, rooms
-from circadia.adapters.timeline.events import Entry, Observation, Recording
+from circadia.adapters.timeline import people, periods, rooms
+from circadia.adapters.timeline.events import (
+    PERSONAL_KINDS,
+    Entry,
+    Observation,
+    Recording,
+)
 
-_REVISION = 3
+_REVISION = 4
 
 SCHEMA = """
         CREATE TABLE IF NOT EXISTS checkpoint (
@@ -39,6 +44,7 @@ def advance(db: sqlite3.Connection, *, rebuild: bool = False) -> None:
         )
         periods.reset(db)
         rooms.reset(db)
+        people.reset(db)
         sequence = 0
     rows = db.execute(
         "SELECT sequence, recorded_at, body FROM events NOT INDEXED WHERE sequence > ? "
@@ -72,12 +78,16 @@ def _apply(db: sqlite3.Connection, entry: Entry) -> None:
         db.execute(
             "INSERT OR REPLACE INTO recorder VALUES(1, ?)", (event.payload.state,)
         )
-        periods.interrupt(db, entry)
+        stopped = periods.interrupt(db, entry)
+        people.interrupt(db, entry, stopped)
         rooms.clear(db)
         db.execute("DELETE FROM latest")
     else:
         periods.advance(db, entry)
         rooms.apply(db, entry)
+        people.apply(db, entry)
+        if event.payload.kind in PERSONAL_KINDS:
+            return
     db.execute(
         "INSERT OR REPLACE INTO latest VALUES (?, ?, ?, ?)",
         (event.payload.kind, event.room or "", event.device or "", entry.sequence),

@@ -4,14 +4,30 @@ from fastapi import Query
 from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.timeline.application import Records
-from circadia.adapters.timeline import Page, Period, Snapshot
+from circadia.adapters.timeline import (
+    Household,
+    Page,
+    Period,
+    Snapshot,
+    SpeakerReport,
+    Stay,
+)
 
 from . import security
-from .errors import INVALID, UNAVAILABLE
-from .schema import EventQuery, IntentSchema, PeriodQuery, ReceiptSchema
+from .errors import INVALID, REPORT_REJECTED, UNAVAILABLE
+from .schema import (
+    EventQuery,
+    IntentSchema,
+    PeriodQuery,
+    PersonalQuery,
+    ReceiptSchema,
+    StayQuery,
+)
 
 readers = Router(namespace="timeline", requires=security.read_home)
 controllers = Router(namespace="timeline", requires=security.control_rooms)
+personal = Router(namespace="timeline", requires=security.read_people)
+observers = Router(namespace="timeline", requires=security.report_speakers)
 
 
 @readers.get("/state", summary="Read the last known room states and their event cursor")
@@ -36,6 +52,41 @@ async def periods(
     return list(rows)
 
 
+@personal.get(
+    "/people", summary="Read private home and room evidence with a people token"
+)
+async def people(records: Inject[Records]) -> Household:
+    return await records.people()
+
+
+@personal.get("/people/events", summary="Catch up on private phone and voice reports")
+async def reports(
+    query: Annotated[PersonalQuery, Query()], records: Inject[Records]
+) -> Page:
+    return await records.events(query.filters(), after=query.after, limit=query.limit)
+
+
+@personal.get(
+    "/people/stays", summary="List individual home and room stays, newest first"
+)
+async def stays(
+    query: Annotated[StayQuery, Query()], records: Inject[Records]
+) -> list[Stay]:
+    rows = await records.stays(query.filters(), offset=query.offset, limit=query.limit)
+    return list(rows)
+
+
+@observers.post(
+    "/observations/speaker",
+    summary="Submit recent voice recognition metadata with an observation token",
+    response=CanonResponse.json(status=202),
+    raises=[REPORT_REJECTED],
+)
+async def recognize(body: SpeakerReport, records: Inject[Records]) -> ReceiptSchema:
+    await records.speaker(body)
+    return ReceiptSchema(correlation_id=str(body.id))
+
+
 @controllers.post(
     "/rooms/{room}/intent",
     summary="Publish a non-retained request to the engine",
@@ -55,5 +106,5 @@ router = Router(
     prefix="/timeline",
     tags=["timeline"],
     raises=[UNAVAILABLE],
-    include=[readers, controllers],
+    include=[readers, controllers, personal, observers],
 )

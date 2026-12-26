@@ -2,7 +2,13 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
-from circadia.adapters.timeline import EventStore, Observation, Timeline
+from circadia.adapters.timeline import (
+    Audience,
+    EventFilter,
+    EventStore,
+    Observation,
+    Timeline,
+)
 
 
 def inspect_timeline(
@@ -17,8 +23,9 @@ def inspect_timeline(
                 raise ValueError("Timeline database not found")
             store.rebuild()
         timeline = Timeline(database)
+        full = EventFilter(audience=Audience.ALL)
         while True:
-            page = timeline.events(after=after, limit=500)
+            page = timeline.events(full, after=after, limit=500)
             for entry in page.events:
                 yield entry.model_dump_json()
             if not page.has_more:

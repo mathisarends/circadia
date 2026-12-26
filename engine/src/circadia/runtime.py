@@ -20,7 +20,7 @@ from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
-from circadia.adapters.timeline import Capture, recording
+from circadia.adapters.timeline import Capture, Profiles, recording
 from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
@@ -150,7 +150,7 @@ async def _operate(
         if controls.simulate_lights or not config.rooms
         else connect_hue(config, clock)
     ) as lights:
-        gateway = MqttGateway(config, clock, log)
+        gateway = MqttGateway(config, clock, log, capture=capture)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
@@ -221,8 +221,14 @@ class _Household:
         self._weather = Weather(clock, log, lights.put)
         self._weather.rebind(config)
         self._music = controls.playback(config, clock, log)
+        self._capture = controls.capture
         self._phones = (
-            FRITZBOX.PhoneWatch(config.home.presence.devices, self._presence, log)
+            FRITZBOX.PhoneWatch(
+                config.home.presence.devices,
+                self._presence,
+                log,
+                profiles=self._profiles(),
+            )
             if FRITZBOX is not None
             else None
         )
@@ -233,7 +239,10 @@ class _Household:
         if self._music is not None:
             self._music.rebind(config)
         if self._phones is not None:
-            self._phones.rebind(config.home.presence.devices)
+            self._phones.rebind(
+                config.home.presence.devices,
+                profiles=self._profiles(),
+            )
 
     def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
         def tick() -> None:
@@ -252,6 +261,11 @@ class _Household:
                 group.create_task(self._music.run())
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
+
+    def _profiles(self) -> Profiles | None:
+        if self._capture is None:
+            return None
+        return self._capture.profiles(self._clock)
 
     def _presence(self, event: heating.PresenceEvent) -> None:
         self._inbox.put(None, event)
@@ -309,7 +323,8 @@ async def _follow_file(
 
 def _check_integrations(config: Config, *, control_sonos: bool = False) -> None:
     missing = []
-    if config.home.presence.devices and FRITZBOX is None:
+    presence = config.home.presence
+    if FRITZBOX is None and (presence.devices or presence.personal_devices()):
         missing.append("fritzbox")
     if (config.home.sonos or control_sonos) and SONOS is None:
         missing.append("sonos")

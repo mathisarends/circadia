@@ -15,6 +15,8 @@ from circadia_client import (
     Kind,
     Light,
     Metric,
+    Place,
+    Recognition,
     TimelineForbiddenError,
     TimelineUnauthenticatedError,
 )
@@ -24,6 +26,7 @@ from circadia.history import inspect_timeline
 
 _ROOT = Path(__file__).resolve().parents[2]
 _TOKEN = "test-a-standalone-reader-client"
+_PEOPLE = "test-private-observation-permission"
 
 
 @dataclass(slots=True)
@@ -48,14 +51,18 @@ def reader() -> _Reader:
 
 @pytest.fixture
 async def sdk(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: _Reader
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reader: _Reader,
+    request: pytest.FixtureRequest,
 ) -> AsyncIterator[CircadiaClient]:
-    trace = _ROOT / "examples" / "kitchen.jsonl"
+    trace = _ROOT / "examples" / getattr(request, "param", "kitchen.jsonl")
     database = tmp_path / "home.db"
     list(inspect_timeline(database, after=0, simulate=trace, rebuild=False))
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path / "preview"))
     monkeypatch.setenv("BACKEND_TIMELINE", str(database))
     monkeypatch.setenv("BACKEND_TIMELINE_READ_TOKEN", _TOKEN)
+    monkeypatch.setenv("BACKEND_TIMELINE_PEOPLE_TOKEN", _PEOPLE)
     app = create_app()
     transport = httpx2.ASGITransport(app=app)
     async with (
@@ -92,6 +99,27 @@ async def test_typed_times_and_durations(sdk: CircadiaClient) -> None:
     assert visit.duration_seconds == 720
     assert visit.started_at < since
     assert visit.ended_at is not None and visit.ended_at > since
+
+
+@pytest.mark.parametrize("sdk", ["household.jsonl"], indirect=True)
+async def test_personal_history_needs_a_separate_credential(
+    sdk: CircadiaClient,
+) -> None:
+    with pytest.raises(TimelineForbiddenError):
+        await sdk.timeline.people()
+    headers = {"Authorization": f"Bearer {_PEOPLE}"}
+    people = await sdk.timeline.people(headers=headers)
+    assert all(person.home is False for person in people.people)
+    visits = await sdk.timeline.stays(
+        person="alex", metric=Place.PERSON_VISIT, headers=headers
+    )
+    assert [stay.room for stay in visits] == ["living", "kitchen", "kitchen"]
+    private = await sdk.timeline.reports(
+        kind=Kind.SPEAKER_RECOGNIZED, person="sam", headers=headers
+    )
+    assert len(private.events) == 2
+    assert isinstance(private.events[0].event.payload, Recognition)
+    assert not (await sdk.timeline.events(kind=Kind.SPEAKER_RECOGNIZED)).events
 
 
 async def test_reader_retries_after_renewing_an_unknown_token(

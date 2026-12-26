@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from fritzconnection.core.exceptions import FritzConnectionException
 from fritzconnection.lib.fritzhosts import FritzHosts
 
+from circadia.adapters.timeline import Profiles
 from circadia.application import Journal
 from circadia.config.settings import FritzSettings
 from circadia.heating import PresenceEvent
@@ -28,43 +29,83 @@ class _Phone:
     active: bool | None
 
 
+class _Poll:
+    def __init__(self, names: tuple[str, ...]) -> None:
+        self.names = names
+        self._changed = asyncio.Event()
+
+    def rebind(self, names: tuple[str, ...]) -> None:
+        self.names = names
+        self._changed.set()
+
+    async def run(self, report: Callable[[Mapping[str, bool | None]], None]) -> None:
+        router = _FritzBox()
+        while True:
+            self._changed.clear()
+            if not self.names:
+                await self._changed.wait()
+                continue
+            readings = await asyncio.to_thread(router.presence, self.names)
+            if self._changed.is_set():
+                continue
+            report(readings)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._changed.wait(), _POLL_SECONDS)
+
+
 class PhoneWatch:
     def __init__(
         self,
         devices: tuple[str, ...],
         report: Callable[[PresenceEvent], None],
         journal: Journal,
+        *,
+        profiles: Profiles | None = None,
     ) -> None:
-        self._devices = devices
+        self._profiles = profiles
+        self._automation = _Poll(devices)
+        self._personal = _Poll(_separate_devices(devices, profiles))
         self._report = report
         self._journal = journal
-        self._changed = asyncio.Event()
 
-    def rebind(self, devices: tuple[str, ...]) -> None:
-        if devices != self._devices:
-            self._devices = devices
+    def rebind(
+        self, devices: tuple[str, ...], *, profiles: Profiles | None = None
+    ) -> None:
+        if self._automation.names != devices:
             self._report(PresenceEvent(None if devices else True))
-            self._changed.set()
+        elif self._profiles is profiles:
+            return
+        self._profiles = profiles
+        self._automation.rebind(devices)
+        self._personal.rebind(_separate_devices(devices, profiles))
 
     async def run(self) -> None:
-        router = _FritzBox()
-        while True:
-            self._changed.clear()
-            if not self._devices:
-                await self._changed.wait()
-                continue
-            readings = await asyncio.to_thread(router.presence, self._devices)
-            if self._changed.is_set():
-                continue
-            home: bool | None = any(readings)
-            if not home and None in readings:
-                home = None
-                self._journal.record(
-                    "presence_unknown", "", check="FRITZ!Box access and device names"
-                )
-            self._report(PresenceEvent(home))
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._changed.wait(), _POLL_SECONDS)
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(self._automation.run(self._aggregate))
+            tasks.create_task(self._personal.run(self._observe))
+
+    def _aggregate(self, readings: Mapping[str, bool | None]) -> None:
+        home: bool | None = any(readings.values())
+        if not home and None in readings.values():
+            home = None
+            self._journal.record(
+                "presence_unknown", "", check="FRITZ!Box access and device names"
+            )
+        self._report(PresenceEvent(home))
+        if not self._personal.names:
+            self._observe(readings)
+
+    def _observe(self, readings: Mapping[str, bool | None]) -> None:
+        if self._profiles is not None:
+            self._profiles.observe(readings)
+
+
+def _separate_devices(
+    devices: tuple[str, ...], profiles: Profiles | None
+) -> tuple[str, ...]:
+    if profiles is None or set(profiles.names).issubset(map(str.casefold, devices)):
+        return ()
+    return profiles.names
 
 
 class _FritzBox:
@@ -72,25 +113,26 @@ class _FritzBox:
         self._hosts: FritzHosts | None = None
         self._known: dict[str, _Phone] = {}
 
-    def presence(self, names: tuple[str, ...]) -> list[bool | None]:
+    def presence(self, names: tuple[str, ...]) -> dict[str, bool | None]:
         keys = [name.casefold() for name in names]
         try:
             if any(key not in self._known for key in keys):
                 self._known = _unique(self._connect().get_hosts_info())
-                return [
-                    self._known[key].active if key in self._known else None
+                return {
+                    key: self._known[key].active if key in self._known else None
                     for key in keys
-                ]
+                }
             hosts = self._connect()
-            answers = [
-                _status(hosts.get_host_status(self._known[key].mac)) for key in keys
-            ]
-            if None in answers:
+            answers = {
+                key: _status(hosts.get_host_status(self._known[key].mac))
+                for key in keys
+            }
+            if None in answers.values():
                 self._known.clear()
             return answers
         except _ERRORS:
             self._hosts = None
-            return [None] * len(names)
+            return dict.fromkeys(keys)
 
     def _connect(self) -> FritzHosts:
         if self._hosts is None:

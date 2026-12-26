@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Self
 from uuid import UUID
@@ -12,24 +13,39 @@ from fastapi_canon import Composition, inspect_app
 
 from backend.env import EnvSettings
 from backend.features.timeline.feature import feature
+from circadia.adapters import diagnostics
 from circadia.history import inspect_timeline
 
 _ROOT = Path(__file__).resolve().parents[6]
 _READ = "read-timeline-without-sending-commands"
 _CONTROL = "send-commands-without-reading-history"
+_PEOPLE = "people-traces-have-their-own-permission"
+_OBSERVE = "report-recognition-without-access-to-history"
+_PRIVATE = {"Authorization": f"Bearer {_PEOPLE}"}
+_OBSERVER = {"Authorization": f"Bearer {_OBSERVE}"}
 _READER = {"Authorization": f"Bearer {_READ}"}
 _CONTROLLER = {"Authorization": f"Bearer {_CONTROL}"}
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Iterator[TestClient]:
     database = tmp_path / "home.db"
-    trace = _ROOT / "examples" / "kitchen.jsonl"
+    trace = _ROOT / "examples" / getattr(request, "param", "kitchen.jsonl")
     list(inspect_timeline(database, after=0, simulate=trace, rebuild=False))
     monkeypatch.setenv("BACKEND_TIMELINE", str(database))
     monkeypatch.setenv("BACKEND_TIMELINE_READ_TOKEN", _READ)
     monkeypatch.setenv("BACKEND_TIMELINE_CONTROL_TOKEN", _CONTROL)
-    monkeypatch.setenv("BACKEND_ENGINE_CONFIG", str(_ROOT / "config" / "circadia.yml"))
+    monkeypatch.setenv("BACKEND_TIMELINE_PEOPLE_TOKEN", _PEOPLE)
+    monkeypatch.setenv("BACKEND_TIMELINE_OBSERVE_TOKEN", _OBSERVE)
+    config = tmp_path / "home.yml"
+    content = (_ROOT / "config" / "circadia.yml").read_text(encoding="utf-8")
+    config.write_text(
+        content + "\npresence: {accept_speakers: true, people: {alex: {}}}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("BACKEND_ENGINE_CONFIG", str(config))
     monkeypatch.setenv("MQTT_USERNAME", "api")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     app = Composition(features=[feature]).build(FastAPI())
@@ -56,6 +72,10 @@ def test_every_operation_requires_its_own_permission() -> None:
         "timeline.events": ("identify", "read_home"),
         "timeline.periods": ("identify", "read_home"),
         "timeline.request": ("identify", "control_rooms"),
+        "timeline.people": ("identify", "read_people"),
+        "timeline.reports": ("identify", "read_people"),
+        "timeline.stays": ("identify", "read_people"),
+        "timeline.recognize": ("identify", "report_speakers"),
     }
     for methods in app.openapi()["paths"].values():
         for operation in methods.values():
@@ -182,6 +202,84 @@ def test_missing_database_does_not_create_one(
         response = session.get("/timeline/state", headers=_READER)
     assert response.status_code == 503
     assert not missing.exists()
+
+
+@pytest.mark.parametrize("client", ["household.jsonl"], indirect=True)
+def test_people_data_stays_out_of_public_views(client: TestClient) -> None:
+    for resource in ("state", "events", "periods", "events?kind=speaker.recognized"):
+        response = client.get(f"/timeline/{resource}", headers=_READER)
+        assert response.status_code == 200
+        assert "alex" not in response.text and "sam" not in response.text
+    for resource in ("people", "people/events", "people/stays"):
+        for headers in (_READER, _OBSERVER, _CONTROLLER):
+            assert (
+                client.get(f"/timeline/{resource}", headers=headers).status_code == 403
+            )
+    response = client.get("/timeline/events?audience=people", headers=_READER)
+    assert response.status_code == 422
+    assert client.get("/timeline/state", headers=_PRIVATE).status_code == 403
+
+
+@pytest.mark.parametrize("client", ["household.jsonl"], indirect=True)
+def test_private_timeline_includes_home_and_room_stays(client: TestClient) -> None:
+    current = client.get("/timeline/people", headers=_PRIVATE).json()
+    assert [p["person"] for p in current["people"]] == ["alex", "sam"]
+    assert current["cursor"] == 12
+    params = {"person": "alex", "metric": "person.visit", "room": "living"}
+    stays = client.get("/timeline/people/stays", headers=_PRIVATE, params=params)
+    assert stays.status_code == 200 and stays.headers["Cache-Control"] == "no-store"
+    (living,) = stays.json()
+    assert living["duration_seconds"] == 65 and living["evidence"] == "voice"
+    reports = client.get(
+        "/timeline/people/events?person=alex&after=7&kind=speaker.recognized",
+        headers=_PRIVATE,
+    ).json()
+    assert reports["cursor"] == 12
+    assert [e["sequence"] for e in reports["events"]] == [9]
+
+
+def test_observers_can_only_report_configured_recent_evidence(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broker = _Publisher()
+    monkeypatch.setattr(aiomqtt, "Client", broker)
+    monkeypatch.setattr(diagnostics, "datetime", _Clock)
+    report = {
+        "id": str(UUID(int=9)),
+        "person": "alex",
+        "room": "hallway",
+        "occurred_at": "2026-12-26T17:00:00Z",
+        "confidence": 0.97,
+    }
+    path = "/timeline/observations/speaker"
+    for headers in (_READER, _PRIVATE, _CONTROLLER):
+        assert client.post(path, headers=headers, json=report).status_code == 403
+    assert (
+        client.post(
+            "/timeline/rooms/hallway/intent", headers=_OBSERVER, json={"action": "off"}
+        ).status_code
+        == 403
+    )
+    invalid = client.post(path, headers=_OBSERVER, json={**report, "person": "other"})
+    assert (
+        invalid.status_code == 422 and invalid.json()["code"] == "observation_rejected"
+    )
+    assert (
+        client.post(path, headers=_OBSERVER, json={**report, "audio": "x"}).status_code
+        == 422
+    )
+    result = client.post(path, headers=_OBSERVER, json=report)
+    assert result.status_code == 202 and result.json()["correlationId"] == report["id"]
+    (published,) = broker.sent
+    topic, message, retain = published
+    assert topic == "circadia/observations/speaker" and not retain
+    assert json.loads(message) == report
+
+
+class _Clock(datetime):
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> Self:
+        return cls(2026, 12, 26, 17, 0, 10, tzinfo=UTC).astimezone(tz)
 
 
 class _Publisher:

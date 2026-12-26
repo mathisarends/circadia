@@ -27,11 +27,20 @@ class Boundary(StrEnum):
     STARTED = 'started'
     STOPPED = 'stopped'
 
+class Doubt(StrEnum):
+    CONFLICTING_SIGNALS = 'conflicting_signals'
+    LOW_CONFIDENCE = 'low_confidence'
+
 class Ending(StrEnum):
     CHANGED = 'changed'
     CLEARED = 'cleared'
     EXPIRED = 'expired'
     INTERRUPTED = 'interrupted'
+
+class Evidence(StrEnum):
+    INFERRED = 'inferred'
+    PHONE = 'phone'
+    VOICE = 'voice'
 
 class Kind(StrEnum):
     CLIMATE_MEASURED = 'climate.measured'
@@ -39,9 +48,11 @@ class Kind(StrEnum):
     INTENT_RECEIVED = 'intent.received'
     LIGHT_CHANGED = 'light.changed'
     LIGHTING_CHANGED = 'lighting.changed'
+    PERSON_PRESENCE = 'person.presence'
     RECORDING = 'recording'
     SENSOR_ACTIVITY = 'sensor.activity'
     SENSOR_AVAILABILITY = 'sensor.availability'
+    SPEAKER_RECOGNIZED = 'speaker.recognized'
     THERMOSTAT_REPORTED = 'thermostat.reported'
 
 class Metric(StrEnum):
@@ -61,10 +72,16 @@ class PayloadKind(StrEnum):
     INTENT_RECEIVED = 'intent.received'
     LIGHT_CHANGED = 'light.changed'
     LIGHTING_CHANGED = 'lighting.changed'
+    PERSON_PRESENCE = 'person.presence'
     RECORDING = 'recording'
     SENSOR_ACTIVITY = 'sensor.activity'
     SENSOR_AVAILABILITY = 'sensor.availability'
+    SPEAKER_RECOGNIZED = 'speaker.recognized'
     THERMOSTAT_REPORTED = 'thermostat.reported'
+
+class Place(StrEnum):
+    PERSON_HOME = 'person.home'
+    PERSON_VISIT = 'person.visit'
 
 class Status(StrEnum):
     LIVE = 'live'
@@ -108,6 +125,13 @@ class Heating(BaseModel):
     kind: Literal[PayloadKind.HEATING_TARGET]
     reason: str
     temperature: float
+
+class Household(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    cursor: int
+    people: list[PersonStatus]
+    status: Status
+    updated_at: (_formats.DateTime | None)
 
 class Intent(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
@@ -211,6 +235,23 @@ class Observation(BaseModel):
             raise ValueError('Field may be omitted but cannot be null')
         return value
 
+class ObservationRejectedProblem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
+    code: Literal['observation_rejected']
+    detail: str | None = None
+    instance: str | None = None
+    status: Literal[422]
+    title: str
+    type: Literal['https://github.com/mathisarends/circadia/problems/observation_rejected']
+    __pydantic_extra__: dict[str, JsonValue] = Field(init=False)  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    @field_validator('detail', 'instance', mode='before')
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError('Field may be omitted but cannot be null')
+        return value
+
 class Page(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     cursor: int
@@ -218,7 +259,7 @@ class Page(BaseModel):
     events: list[Entry]
     has_more: bool
 
-type Payload = Annotated[Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent, Field(discriminator='kind')]
+type Payload = Annotated[Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent | PersonPresence | Recognition, Field(discriminator='kind')]
 
 class Period(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -233,9 +274,41 @@ class Period(BaseModel):
     start_sequence: int
     started_at: _formats.DateTime
 
+class PersonPresence(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    home: (bool | None)
+    infer_room: bool | None = None
+    kind: Literal[PayloadKind.PERSON_PRESENCE]
+    person: Annotated[str, Field(pattern='^[a-z][a-z0-9_-]*$')]
+
+    @field_validator('infer_room', mode='before')
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError('Field may be omitted but cannot be null')
+        return value
+
+class PersonStatus(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    confidence: (float | None)
+    doubt: (Doubt | None)
+    evidence: (Evidence | None)
+    home: (bool | None)
+    home_changed_at: (_formats.DateTime | None)
+    observed_at: _formats.DateTime
+    person: str
+    room: (str | None)
+    room_since: (_formats.DateTime | None)
+
 class ReceiptSchema(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     correlation_id: str = Field(default=..., alias='correlationId')
+
+class Recognition(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    confidence: Annotated[float, Field(le=1.0, ge=0.0)]
+    kind: Literal[PayloadKind.SPEAKER_RECOGNIZED]
+    person: Annotated[str, Field(pattern='^[a-z][a-z0-9_-]*$')]
 
 class Recording(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
@@ -294,6 +367,28 @@ class Snapshot(BaseModel):
     status: Status
     updated_at: (_formats.DateTime | None)
 
+class SpeakerReport(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    confidence: Annotated[float, Field(le=1.0, ge=0.0)]
+    id: _formats.UUID
+    occurred_at: _formats.DateTime
+    person: Annotated[str, Field(max_length=128, pattern='^[a-z][a-z0-9_-]*$')]
+    room: Annotated[str, Field(max_length=128, min_length=1)]
+
+class Stay(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    confidence: (float | None)
+    duration_seconds: float
+    end_sequence: (int | None)
+    ended_at: (_formats.DateTime | None)
+    ending: (Ending | None)
+    evidence: Evidence
+    metric: Place
+    person: str
+    room: (str | None)
+    start_sequence: int
+    started_at: _formats.DateTime
+
 class Thermostat(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     kind: Literal[PayloadKind.THERMOSTAT_REPORTED]
@@ -348,7 +443,37 @@ type TimelinePeriodsSince = (_formats.DateTime | None)
 
 type TimelinePeriodsUntil = (_formats.DateTime | None)
 
+type TimelineReportsAfter = Annotated[int, Field(lt=9223372036854775808, ge=0)]
+
+type TimelineReportsKind = (Kind | None)
+
+type TimelineReportsLimit = Annotated[int, Field(le=500, ge=1)]
+
+type TimelineReportsPerson = (str | None)
+
+type TimelineReportsRoom = (str | None)
+
+type TimelineReportsSince = (_formats.DateTime | None)
+
+type TimelineReportsUntil = (_formats.DateTime | None)
+
 type TimelineStateRoom = (str | None)
+
+type TimelineStaysLimit = Annotated[int, Field(le=500, ge=1)]
+
+type TimelineStaysMetric = (Place | None)
+
+type TimelineStaysOffset = Annotated[int, Field(lt=9223372036854775808, ge=0)]
+
+type TimelineStaysPerson = (str | None)
+
+type TimelineStaysResponse = list[Stay]
+
+type TimelineStaysRoom = (str | None)
+
+type TimelineStaysSince = (_formats.DateTime | None)
+
+type TimelineStaysUntil = (_formats.DateTime | None)
 
 class TimelineUnauthenticatedProblem(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="allow")
@@ -394,6 +519,8 @@ Entry.model_rebuild()
 
 Heating.model_rebuild()
 
+Household.model_rebuild()
+
 Intent.model_rebuild()
 
 IntentRejectedProblem.model_rebuild()
@@ -410,11 +537,19 @@ Lighting.model_rebuild()
 
 Observation.model_rebuild()
 
+ObservationRejectedProblem.model_rebuild()
+
 Page.model_rebuild()
 
 Period.model_rebuild()
 
+PersonPresence.model_rebuild()
+
+PersonStatus.model_rebuild()
+
 ReceiptSchema.model_rebuild()
+
+Recognition.model_rebuild()
 
 Recording.model_rebuild()
 
@@ -425,6 +560,10 @@ RequestValidationProblemIssuesItem.model_rebuild()
 RoomStatus.model_rebuild()
 
 Snapshot.model_rebuild()
+
+SpeakerReport.model_rebuild()
+
+Stay.model_rebuild()
 
 Thermostat.model_rebuild()
 

@@ -62,12 +62,14 @@ def advance(db: sqlite3.Connection, entry: Entry) -> None:
     _expire(db, stamp(entry.event.occurred_at))
 
 
-def interrupt(db: sqlite3.Connection, entry: Entry) -> None:
+def interrupt(db: sqlite3.Connection, entry: Entry) -> str:
     at = stamp(entry.event.occurred_at)
     payload = entry.event.payload
     if isinstance(payload, Recording) and payload.state == Boundary.START:
         previous = db.execute(
-            "SELECT max(occurred_at) FROM latest JOIN events USING (sequence)"
+            "SELECT max(occurred_at) FROM events WHERE occurred_at < ? OR "
+            "(occurred_at = ? AND sequence < ?)",
+            (at, at, entry.sequence),
         ).fetchone()[0]
         if previous is not None:
             at = previous
@@ -76,6 +78,7 @@ def interrupt(db: sqlite3.Connection, entry: Entry) -> None:
         "UPDATE periods SET ended=?, ending=?, end_seq=? WHERE ended IS NULL",
         (at, Ending.INTERRUPTED, entry.sequence),
     )
+    return at
 
 
 class Interval:
