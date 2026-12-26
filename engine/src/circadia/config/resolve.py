@@ -193,6 +193,10 @@ class _Resolver:
     def resolve(self) -> Config:
         self._check_equipment()
         self._check_schedules()
+        if self._home.sonos and not self._home.presence.devices:
+            self._mistakes.add(
+                ("sonos",), "List the FRITZ!Box phone names in presence.devices."
+            )
         for name, light in self._home.scenes.items():
             self._check_scene_name(("scenes", name))
             self._check_light(("scenes", name), light)

@@ -20,7 +20,7 @@ architecture:
     adapters:
       modules: [circadia.adapters]
       may_depend_on: [application, configuration, domain]
-      third_party: {allow: [aiomqtt, fritzconnection, httpx2, hueify, pydantic, z2mify]}
+      third_party: {allow: [aiomqtt, fritzconnection, httpx2, hueify, pydantic, sonosify, z2mify]}
     offline:
       modules: [circadia.adapters.offline, circadia.traces]
       may_depend_on: [application, domain]

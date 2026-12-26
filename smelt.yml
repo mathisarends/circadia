@@ -21,6 +21,7 @@ docs:
     docs/mqtt.md: 1500
     docs/raspberry-pi.md: 1200
     docs/replay.md: 1000
+    docs/sonos.md: 500
 
 architecture:
   members:
@@ -45,6 +46,9 @@ architecture:
     pydantic_settings:
       only: [circadia.config.settings, backend.env]
       reason: Settings are read from the environment in dedicated modules.
+    sonosify:
+      only: [circadia.adapters.sonos]
+      reason: The Sonos adapter discovers groups and controls their playback.
     yaml:
       only: [circadia.config.documents]
       reason: One module reads and edits the YAML file, keeping comments and line numbers.

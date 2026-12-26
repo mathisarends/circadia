@@ -24,6 +24,7 @@ from circadia.domain.controls import (
     Source,
 )
 from circadia.domain.decision import decide, reason
+from circadia.domain.departure import Departure
 from circadia.domain.events import (
     AiringEvent,
     AirReportEvent,
@@ -85,6 +86,7 @@ __all__ = [
     "Daylight",
     "DaylightControl",
     "Decision",
+    "Departure",
     "Dim",
     "Event",
     "EventKind",

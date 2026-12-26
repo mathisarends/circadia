@@ -48,6 +48,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
+    { name = "sonosify" },
     { name = "tzdata" },
     { name = "z2mify" },
 ]
@@ -63,6 +64,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pydantic-settings", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "sonosify", specifier = ">=0.7,<0.8" },
     { name = "tzdata", specifier = ">=2025.2" },
     { name = "z2mify", specifier = ">=0.10,<0.11" },
 ]
@@ -1053,6 +1055,20 @@ wheels = [
 [package.optional-dependencies]
 policy = [
     { name = "ruff" },
+]
+
+[[package]]
+name = "sonosify"
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pydantic" },
+    { name = "websockets" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d8/bf/c7cf338459fe98784d32d6931f13c1c224d437c55f0a5d90174c560a42da/sonosify-0.7.0.tar.gz", hash = "sha256:92ac8b3b8134639733e50c7299c234b1205a2fd6c8d76972d6e386a0bf36fe50", size = 151705, upload-time = "2026-12-24T12:01:53.674Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e1/c5/7244e03b1ab87aaa03212948273f3e78f5221b9d7a4224321a8b81ade0d7/sonosify-0.7.0-py3-none-any.whl", hash = "sha256:a617ac5f5681cebb8ad0d2a4771d4e9bc3ecb2738df3821044ba3f36c0ba28bc", size = 49860, upload-time = "2026-12-24T12:01:52.402Z" },
 ]
 
 [[package]]

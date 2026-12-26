@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Collection, Mapping
+from ipaddress import IPv4Address
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
@@ -116,6 +117,25 @@ class Presence(Model):
     def unique_devices(self) -> Self:
         if len(set(map(str.casefold, self.devices))) != len(self.devices):
             raise advise("Use each FRITZ!Box device name only once.")
+        return self
+
+
+class Sonos(Model):
+    """Pause active groups when all tracked phones have left."""
+
+    pause_on_leave: tuple[Label, ...] = Field(
+        min_length=1, description="Exact room names from the Sonos app."
+    )
+    after: Wait = Field(default=120, description="How long all phones must be away.")
+    speaker_ip: IPv4Address | None = Field(
+        default=None,
+        description="Ask this speaker for groups instead of using multicast.",
+    )
+
+    @model_validator(mode="after")
+    def unique_rooms(self) -> Self:
+        if len(set(map(str.casefold, self.pause_on_leave))) != len(self.pause_on_leave):
+            raise advise("Use each Sonos room name only once.")
         return self
 
 
@@ -240,6 +260,7 @@ class Ids(Model):
 
 class Home(Model):
     presence: Presence = Field(default_factory=Presence)
+    sonos: Sonos | None = None
     timezone: str = Field(description="IANA name, for example Europe/Berlin.")
     location: Location | None = Field(
         default=None, description="For solar phases and optional Open-Meteo weather."
