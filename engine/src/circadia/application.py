@@ -134,7 +134,9 @@ class Engine:
                     else event
                 )
                 command = with_transition(command, policy, state, trigger, local)
-                state = await self._write_light(room, policy, state, command, now=now)
+                state = await self._write_light(
+                    room, policy, state, command=command, now=now
+                )
                 if room not in self.states:
                     return
             self._decided_with[room] = policy
@@ -160,8 +162,8 @@ class Engine:
         room: str,
         policy: Policy,
         state: State,
-        command: LightCommand,
         *,
+        command: LightCommand,
         now: float,
     ) -> State:
         self._journal.record(

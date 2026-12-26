@@ -71,7 +71,7 @@ def _project(
         raise ValueError("Expected a mapping of rooms.")
     updated = compact_rooms(rooms)
     for section, entries in updated.items():
-        _diff((section,), document.data[section], entries, result)
+        _diff((section,), document.data[section], entries, result=result)
     return result
 
 
@@ -79,6 +79,7 @@ def _diff(
     place: tuple[str, ...],
     before: object,
     after: object,
+    *,
     result: dict[tuple[str, ...], object],
 ) -> None:
     if before == after:
@@ -87,6 +88,6 @@ def _diff(
         for key in before.keys() - after.keys():
             result[(*place, key)] = None
         for key, value in after.items():
-            _diff((*place, key), before.get(key), value, result)
+            _diff((*place, key), before.get(key), value, result=result)
     else:
         result[place] = after

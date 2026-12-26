@@ -62,13 +62,13 @@ def schedules[T](
 
     @lru_cache(maxsize=3)
     def schedule_on(day: date) -> _Daily[T]:
-        return _solar_schedule(day, home.timezone, location, starts)
+        return _solar_schedule(day, home.timezone, location, starts=starts)
 
     return fixed, schedule_on
 
 
 def _solar_schedule[T](
-    day: date, zone: str, location: Location, starts: Mapping[Start, T]
+    day: date, zone: str, location: Location, *, starts: Mapping[Start, T]
 ) -> _Daily[T]:
     observer = Observer(location.latitude, location.longitude)
     result = {}

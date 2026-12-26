@@ -53,11 +53,13 @@ style:
 
 rules:
   complexity/excess-module-imports: {state: "off", reason: "The decision, the runtime and the CLI each bring many small modules together."}
-  complexity/excess-positional-parameters: {max: 5, reason: The engine has always allowed five.}
   idioms/prefer-callable-instance: {state: "off", reason: Engine classes name their one operation.}
   pydantic/prefer-model: {state: "off", reason: Domain types are dataclasses. The traces turn the rule on below.}
 
 overrides:
+  - match: [circadia.domain, circadia.heating]
+    rules:
+      complexity/excess-positional-parameters: {max: 5, reason: "The decision functions all take policy, state, event and the two times in this order."}
   - match: circadia.traces
     rules:
       pydantic/prefer-model: on

@@ -583,7 +583,7 @@ class _Resolver:
     ) -> None:
         for mode, scene in room.modes.items():
             self._check_scene(
-                self._origin(place, "modes", mode), scene, scenes, {HANDS_OFF}
+                self._origin(place, "modes", mode), scene, scenes, reserved={HANDS_OFF}
             )
         for name, context in room.contexts.items():
             for state, mode in context.states.items():
@@ -605,7 +605,7 @@ class _Resolver:
                 self._mistakes.add(where, suggest(message, key, phases))
                 clear = False
                 continue
-            self._check_scene(where, scene, scenes, {HANDS_OFF, _SKIP})
+            self._check_scene(where, scene, scenes, reserved={HANDS_OFF, _SKIP})
             if scene == _SKIP:
                 continue
             written_start = phases[key].at if key in phases else key
@@ -690,7 +690,7 @@ class _Resolver:
                     "room.",
                 )
                 continue
-            self._check_scene((*where, "scene"), rule.scene, scenes, set())
+            self._check_scene((*where, "scene"), rule.scene, scenes, reserved=set())
             compiled = ZoneRule(
                 name=f"{rule.at}.{rule.scene}",
                 sensors=sensors,
@@ -705,7 +705,12 @@ class _Resolver:
         return previous
 
     def _check_scene(
-        self, place: Place, scene: str, scenes: Mapping[str, object], reserved: set[str]
+        self,
+        place: Place,
+        scene: str,
+        scenes: Mapping[str, object],
+        *,
+        reserved: set[str],
     ) -> None:
         if scene in scenes or scene in reserved:
             return

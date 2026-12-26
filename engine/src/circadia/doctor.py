@@ -30,7 +30,7 @@ def diagnose(config: Config, inventory: Inventory) -> Diagnosis:
             excluded.update(str(light) for light in found.lights)
     reports = []
     for key, room in home.rooms.items():
-        health = _room_health(key, config, inventory, names)
+        health = _room_health(key, config, inventory, names=names)
         reports.append(health)
         excluded.add(str(room.hue_room))
         excluded.update(str(lamp.hue) for lamp in room.lamps.values())
@@ -56,7 +56,7 @@ def diagnose(config: Config, inventory: Inventory) -> Diagnosis:
 
 
 def _room_health(
-    key: str, config: Config, inventory: Inventory, names: dict[str, str]
+    key: str, config: Config, inventory: Inventory, *, names: dict[str, str]
 ) -> RoomHealth:
     room = config.home.rooms[key]
     issues = []
@@ -83,7 +83,7 @@ def _room_health(
             issues.append(f"{lights[name]}_lamp: {name}")
         elif hue and lamp.hue not in hue.lights:
             issues.append(f"moved_lamp: {name}")
-    states = _zigbee_health(room, inventory, names, issues)
+    states = _zigbee_health(room, inventory, names=names, issues=issues)
     return RoomHealth(
         room=key,
         automated=key in config.room_names,
@@ -96,7 +96,7 @@ def _room_health(
 
 
 def _zigbee_health(
-    room: HomeRoom, inventory: Inventory, names: dict[str, str], issues: list[str]
+    room: HomeRoom, inventory: Inventory, *, names: dict[str, str], issues: list[str]
 ) -> dict[str, str]:
     devices = {item.ieee: item.available for item in inventory.devices}
     states = {}

@@ -95,7 +95,7 @@ def validate[T: Model](
 
     def complain(place: Place, message: str) -> None:
         problems.append(Problem(source.file, source.line(place), place, message))
-        _repair(repaired, schema, place, len(problems))
+        _repair(repaired, schema, place, number=len(problems))
 
     for place in _empty_entries(source.data):
         complain(place, _explain_empty(schema, place))
@@ -190,7 +190,7 @@ def _allowed(schema: JsonSchemaValue, parent: Iterable[str | int]) -> Iterable[s
 
 
 def _repair(
-    content: dict[str, JsonValue], schema: JsonSchemaValue, place: Place, number: int
+    content: dict[str, JsonValue], schema: JsonSchemaValue, place: Place, *, number: int
 ) -> None:
     identifier = f"00000000-0000-0000-0000-{number:012d}"
     models: dict[str, object] = {

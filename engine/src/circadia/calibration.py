@@ -43,7 +43,9 @@ async def calibrate(
     previous = file.config.rooms[room].settings.dark_below_lux
     if readings is None:
         policy = file.config.rooms[room].policy
-        readings = await _measure(room, policy, samples, timeout_seconds)
+        readings = await _measure(
+            room, policy, count=samples, timeout_seconds=timeout_seconds
+        )
     if not readings or any(not isfinite(lux) or lux < 0 for lux in readings):
         raise ValueError("Use finite, non-negative lux readings")
     level = median(readings)
@@ -58,7 +60,7 @@ async def calibrate(
     threshold = int(level) + 1
     buffer = ceil(max(1, level * 0.10, 3 * deviation))
     if apply:
-        file.change(_daylight(file, room, threshold, buffer))
+        file.change(_daylight(file, room, below=threshold, buffer=buffer))
         await asyncio.to_thread(file.save)
     return {
         "room": room,
@@ -72,7 +74,7 @@ async def calibrate(
 
 
 async def _measure(
-    room: str, policy: Policy, count: int, timeout_seconds: float
+    room: str, policy: Policy, *, count: int, timeout_seconds: float
 ) -> list[float]:
     source = policy.ambient.sensor
     values: list[float] = []
@@ -140,7 +142,7 @@ def _sample(state: RoomReport, max_age_seconds: float) -> tuple[datetime, float]
 
 
 def _daylight(
-    file: HomeFile, room: str, below: int, buffer: int
+    file: HomeFile, room: str, *, below: int, buffer: int
 ) -> Mapping[tuple[str, ...], object]:
     settings = file.config.rooms[room].settings
     changes: dict[tuple[str, ...], object] = {}

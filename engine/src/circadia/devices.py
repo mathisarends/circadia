@@ -26,7 +26,7 @@ class _Binding(NamedTuple):
 
 
 def assignment(
-    home: Home, inventory: SensorInventory, command: str, name: str, room: str | None
+    home: Home, inventory: SensorInventory, *, command: str, name: str, room: str | None
 ) -> Assignment:
     device = _find(home, inventory, name)
     address = device.ieee
@@ -52,7 +52,7 @@ def assignment(
     else:
         for key in ignored:
             changes["ignored", key] = None
-        changes.update(_attach(home, room, device, binding))
+        changes.update(_attach(home, room, device, binding=binding))
     return Assignment(address, previous, changes)
 
 
@@ -96,7 +96,7 @@ def _binding(home: Home, address: str) -> _Binding | None:
 
 
 def _attach(
-    home: Home, key: str, device: FoundSensor, binding: _Binding | None
+    home: Home, key: str, device: FoundSensor, *, binding: _Binding | None
 ) -> Changes:
     room = home.rooms[key]
     label = home.ids.names().get(device.ieee, device.name)

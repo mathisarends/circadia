@@ -65,7 +65,7 @@ async def simulate_day(
         raise InvalidDay("Choose a day with a preceding and a following year.")
     zone = ZoneInfo(config.timezone)
     clock = VirtualClock(datetime.combine(day, time(), zone), zone)
-    timeline = _timeline(config, day, events, clock)
+    timeline = _timeline(config, day, events, clock=clock)
     world = _Home(config, clock)
     await world.start()
     result = []
@@ -86,7 +86,7 @@ async def simulate_day(
 
 
 def _timeline(
-    config: Config, day: date, events: Iterable[DayEvent], clock: VirtualClock
+    config: Config, day: date, events: Iterable[DayEvent], *, clock: VirtualClock
 ) -> dict[float, list[DayEvent]]:
 
     def elapsed(at: time) -> float:
