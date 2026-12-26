@@ -1,6 +1,6 @@
 import asyncio
 import contextlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from fritzconnection.core.exceptions import FritzConnectionException
@@ -9,7 +9,6 @@ from fritzconnection.lib.fritzhosts import FritzHosts
 from circadia.application import Journal
 from circadia.config.settings import FritzSettings
 from circadia.heating import PresenceEvent
-from circadia.thermostats import Inbox
 
 _TIMEOUT_SECONDS = 5
 _POLL_SECONDS = 30
@@ -31,17 +30,20 @@ class _Phone:
 
 class PhoneWatch:
     def __init__(
-        self, devices: tuple[str, ...], inbox: Inbox, journal: Journal
+        self,
+        devices: tuple[str, ...],
+        report: Callable[[PresenceEvent], None],
+        journal: Journal,
     ) -> None:
         self._devices = devices
-        self._inbox = inbox
+        self._report = report
         self._journal = journal
         self._changed = asyncio.Event()
 
     def rebind(self, devices: tuple[str, ...]) -> None:
         if devices != self._devices:
             self._devices = devices
-            self._inbox.put(None, PresenceEvent(None if devices else True))
+            self._report(PresenceEvent(None if devices else True))
             self._changed.set()
 
     async def run(self) -> None:
@@ -60,7 +62,7 @@ class PhoneWatch:
                 self._journal.record(
                     "presence_unknown", "", check="FRITZ!Box access and device names"
                 )
-            self._inbox.put(None, PresenceEvent(home))
+            self._report(PresenceEvent(home))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._changed.wait(), _POLL_SECONDS)
 

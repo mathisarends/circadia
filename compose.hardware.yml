@@ -4,6 +4,9 @@ services:
     environment:
       HUE_BRIDGE_IP: ${HUE_BRIDGE_IP:?set Hue bridge IP}
       HUE_APP_KEY: ${HUE_APP_KEY:?set Hue application key}
+      FRITZ_HOST: ${FRITZ_HOST:-fritz.box}
+      FRITZ_USERNAME: ${FRITZ_USERNAME:-}
+      FRITZ_PASSWORD: ${FRITZ_PASSWORD:-}
   zigbee2mqtt:
     image: ghcr.io/koenkk/zigbee2mqtt:2.14.3
     restart: unless-stopped

@@ -70,6 +70,12 @@ uv run --locked circadia --config config/climate.yml replay examples/climate.jso
 See [room climate](docs/configuration.md#room-climate) for weather access,
 the optional radiator settings and the limits of temperature-based detection.
 
+## Pause music when everyone leaves
+
+[Connect Sonos](docs/sonos.md) to pause music once all tracked phones have
+left the FRITZ!Box network. Run `uv run circadia sonos` to see the rooms and
+their groups. Returning home leaves playback paused.
+
 ## Connect your lights
 
 Circadia runs on your home network. You'll need a Hue Bridge, Zigbee2MQTT

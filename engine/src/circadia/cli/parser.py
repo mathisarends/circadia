@@ -2,6 +2,7 @@ import argparse
 from datetime import date, datetime, time
 from enum import StrEnum
 from importlib.metadata import version
+from ipaddress import IPv4Address
 from pathlib import Path
 
 
@@ -9,6 +10,7 @@ class Command(StrEnum):
     SCHEMA = "schema"
     CHECK = "check"
     DISCOVER = "discover"
+    SONOS = "sonos"
     INIT = "init"
     SYNC = "sync"
     ASSIGN = "assign"
@@ -55,6 +57,15 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument(
         "--hue", action="store_true", help="also read Hue lights and scenes"
     )
+    sonos = commands.add_parser(
+        Command.SONOS, help="list Sonos rooms and their group coordinators"
+    )
+    sonos.add_argument(
+        "--speaker-ip",
+        type=IPv4Address,
+        help="ask one speaker instead of using multicast",
+    )
+    sonos.add_argument("--json", action="store_true", help="emit structured JSON")
     setup = commands.add_parser(
         Command.INIT, help="draft the YAML file from Zigbee and Hue"
     )
@@ -103,6 +114,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--control-heating",
         action="store_true",
         help="allow writes to explicitly configured thermostats (otherwise simulated)",
+    )
+    live.add_argument(
+        "--control-sonos",
+        action="store_true",
+        help="allow pausing configured Sonos groups on departure (otherwise simulated)",
     )
     live.add_argument(
         "--simulate-lights",

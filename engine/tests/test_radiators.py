@@ -245,15 +245,11 @@ async def test_presence_requires_every_phone_to_be_known_before_departure(
                 for i, value in enumerate(readings)
             ]
 
-    class Mailbox(thermostats.Inbox):
-        def put(self, room: str | None, event: heating.Event) -> None:
-            observed.put_nowait(event)
-
     monkeypatch.setattr(fritz, "FritzHosts", Router)
     monkeypatch.setenv("FRITZ_USERNAME", "fake")
     monkeypatch.setenv("FRITZ_PASSWORD", "fake")
-    observed: asyncio.Queue[heating.Event] = asyncio.Queue()
-    watch = fritz.PhoneWatch(("0", "1"), Mailbox(), SilentJournal())
+    observed: asyncio.Queue[heating.PresenceEvent] = asyncio.Queue()
+    watch = fritz.PhoneWatch(("0", "1"), observed.put_nowait, SilentJournal())
     async with asyncio.TaskGroup() as tasks:
         worker = tasks.create_task(watch.run())
         event = await asyncio.wait_for(observed.get(), 4)

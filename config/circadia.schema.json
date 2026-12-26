@@ -1061,6 +1061,45 @@
       "title": "Sensor",
       "type": "object"
     },
+    "Sonos": {
+      "additionalProperties": false,
+      "description": "Pause active groups when all tracked phones have left.",
+      "properties": {
+        "pause_on_leave": {
+          "description": "Exact room names from the Sonos app.",
+          "items": {
+            "$ref": "#/$defs/Label"
+          },
+          "minItems": 1,
+          "title": "Pause On Leave",
+          "type": "array"
+        },
+        "after": {
+          "$ref": "#/$defs/Wait",
+          "default": "2m",
+          "description": "How long all phones must be away."
+        },
+        "speaker_ip": {
+          "anyOf": [
+            {
+              "format": "ipv4",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ask this speaker for groups instead of using multicast.",
+          "title": "Speaker Ip"
+        }
+      },
+      "required": [
+        "pause_on_leave"
+      ],
+      "title": "Sonos",
+      "type": "object"
+    },
     "Temperature": {
       "maximum": 30,
       "minimum": 5,
@@ -1265,6 +1304,17 @@
   "properties": {
     "presence": {
       "$ref": "#/$defs/Presence"
+    },
+    "sonos": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Sonos"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "timezone": {
       "description": "IANA name, for example Europe/Berlin.",

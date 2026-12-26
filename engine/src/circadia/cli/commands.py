@@ -15,7 +15,7 @@ from circadia.devices import AmbiguousSensorError
 from circadia.overview import overview
 from circadia.preview import Arrival, Visit, simulate
 from circadia.replay import replay
-from circadia.runtime import Explanation, discover, explain, serve
+from circadia.runtime import Explanation, discover, explain, serve, sonos_rooms
 
 
 def main() -> None:
@@ -55,6 +55,9 @@ def _run_command(args: argparse.Namespace) -> None:
             print(json.dumps(home_schema(), indent=2, ensure_ascii=False))
         case Command.DISCOVER:
             print_report(run(discover(include_hue=args.hue)), as_json=args.json)
+        case Command.SONOS:
+            rooms = run(sonos_rooms(args.speaker_ip))
+            print_report({"speakers": rooms}, as_json=args.json)
         case Command.INIT:
             init(args)
         case Command.SYNC:
@@ -100,6 +103,7 @@ def _execute(config: Config, args: argparse.Namespace) -> None:
                     config,
                     simulate_lights=args.simulate_lights,
                     control_heating=args.control_heating,
+                    control_sonos=args.control_sonos,
                     path=args.config,
                 )
             )

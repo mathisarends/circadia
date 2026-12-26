@@ -291,6 +291,11 @@ Light levels describe a sensor in its place. You rarely write them by hand, see
 | `bright_above_lux` | | Where [adaptive lamps](#follow-the-daylight) reach their bright end. |
 | `adaptive_step_lux` | 5 | Smaller changes leave adaptive lamps alone. |
 
+## Sonos
+
+See [pause music when everyone leaves](sonos.md) to configure `presence.devices`
+and `sonos.pause_on_leave`.
+
 ## Room climate
 
 Assign one [SNZB-02P](https://www.zigbee2mqtt.io/devices/SNZB-02P.html) or

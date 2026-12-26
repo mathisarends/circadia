@@ -1,7 +1,9 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import datetime
+from ipaddress import IPv4Address
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -15,6 +17,7 @@ from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
+from circadia.adapters.sonos import Playback, list_speakers
 from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
@@ -37,6 +40,10 @@ class Explanation(RoomReport):
 
 async def discover(*, include_hue: bool) -> Discovery:
     return await inventory(MqttSettings(), HueSettings() if include_hue else None)
+
+
+async def sonos_rooms(speaker_ip: IPv4Address | None) -> list[dict[str, str]]:
+    return await list_speakers(speaker_ip)
 
 
 async def explain(config: Config, room: str) -> Explanation:
@@ -83,6 +90,7 @@ async def serve(
     *,
     simulate_lights: bool = False,
     control_heating: bool = False,
+    control_sonos: bool = False,
     path: Path | None = None,
 ) -> None:
     clock = SystemClock(ZoneInfo(config.timezone))
@@ -99,10 +107,14 @@ async def serve(
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
             inbox = RoomInbox(engine)
-            heat = _Heating(config, clock, log, inbox, control=control_heating)
-            weather = Weather(clock, log, inbox.put)
-            weather.rebind(config)
-            zigbee = ZigbeeLink(config, inbox.put, log, radiators=heat.radiators)
+            household = _Household(
+                config,
+                clock,
+                log,
+                inbox,
+                _Controls(heating=control_heating, sonos=control_sonos),
+            )
+            zigbee = ZigbeeLink(config, inbox.put, log, radiators=household.radiators)
 
             async def adopt(active: Config, candidate: Config) -> None:
                 engine.update_policies(
@@ -111,16 +123,14 @@ async def serve(
                 )
                 inbox.follow_rooms()
                 lights.rebind(candidate)
-                heat.rebind(candidate)
+                household.rebind(candidate)
                 zigbee.rebind(candidate)
-                weather.rebind(candidate)
                 await gateway.rebind(candidate)
 
             background = [
                 inbox.run(),
-                weather.run(),
-                zigbee.run(mqtt_transport(settings), heat.with_ticks(inbox)),
-                heat.run(),
+                zigbee.run(mqtt_transport(settings), household.with_ticks(inbox)),
+                household.run(),
                 lights.follow(inbox.put),
             ]
             if path is not None:
@@ -128,18 +138,23 @@ async def serve(
             await _run_alongside(background, gateway.run(engine, inbox, settings))
 
 
-class _Heating:
+@dataclass(frozen=True, slots=True)
+class _Controls:
+    heating: bool
+    sonos: bool
+
+
+class _Household:
     def __init__(
         self,
         config: Config,
         clock: SystemClock,
         log: JsonLog,
         lights: RoomInbox,
-        *,
-        control: bool,
+        controls: _Controls,
     ) -> None:
         self._inbox = thermostats.Inbox()
-        self.radiators = Radiators(config, self._inbox, log, control=control)
+        self.radiators = Radiators(config, self._inbox, log, control=controls.heating)
         self._engine = thermostats.HeatingEngine(
             config.heating,
             clock,
@@ -148,10 +163,15 @@ class _Heating:
             airing=lambda room, active: lights.put(room, AiringEvent(active=active)),
         )
         self._clock = clock
-        self._phones = PhoneWatch(config.home.presence.devices, self._inbox, log)
+        self._weather = Weather(clock, log, lights.put)
+        self._weather.rebind(config)
+        self._music = Playback(config, clock, log, control=controls.sonos)
+        self._phones = PhoneWatch(config.home.presence.devices, self._presence, log)
 
     def rebind(self, config: Config) -> None:
         self._engine.update_policies(config.heating)
+        self._weather.rebind(config)
+        self._music.rebind(config)
         self._phones.rebind(config.home.presence.devices)
 
     def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
@@ -165,8 +185,14 @@ class _Heating:
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
             group.create_task(self._phones.run())
+            group.create_task(self._weather.run())
+            group.create_task(self._music.run())
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
+
+    def _presence(self, event: heating.PresenceEvent) -> None:
+        self._inbox.put(None, event)
+        self._music.observe(home=event.home)
 
 
 async def _run_alongside(
