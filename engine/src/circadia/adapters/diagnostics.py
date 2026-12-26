@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
+from datetime import UTC, datetime
 from typing import NotRequired, TypedDict
 
 import aiomqtt
@@ -12,6 +13,7 @@ from z2mify import Z2M, Z2MError
 
 from circadia.adapters.mqtt import broker_client
 from circadia.adapters.room_api import RequestDecoder, RoomReport
+from circadia.adapters.timeline import SpeakerReport
 from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import mqtt_transport
 from circadia.config import Config, HueSettings, MqttSettings
@@ -62,11 +64,14 @@ async def send_intent(
     decoder = RequestDecoder(config)
     if decoder.request(topic, body) is None:
         raise ValueError("Invalid intent address")
-    try:
-        async with asyncio.timeout(_TIMEOUT_SECONDS), broker_client(settings) as client:
-            await client.publish(topic, body, qos=1, retain=False)
-    except (aiomqtt.MqttError, TimeoutError) as exc:
-        raise ConnectionError("Could not publish the intent") from exc
+    await _publish(topic, body, settings)
+
+
+async def send_speaker(
+    config: Config, report: SpeakerReport, settings: MqttSettings
+) -> None:
+    report.observation(config, datetime.now(UTC))
+    await _publish(MqttTopic.SPEAKER, report.model_dump_json().encode(), settings)
 
 
 async def read_room(room: str, settings: MqttSettings) -> RoomReport:
@@ -80,6 +85,14 @@ async def read_room(room: str, settings: MqttSettings) -> RoomReport:
         raise ValueError(
             f"No live status and state for {room}. Check MQTT access."
         ) from exc
+
+
+async def _publish(topic: str, body: bytes, settings: MqttSettings) -> None:
+    try:
+        async with asyncio.timeout(_TIMEOUT_SECONDS), broker_client(settings) as client:
+            await client.publish(topic, body, qos=1, retain=False)
+    except (aiomqtt.MqttError, TimeoutError) as exc:
+        raise ConnectionError("Could not publish to the broker") from exc
 
 
 async def room_reports(room: str, settings: MqttSettings) -> AsyncGenerator[RoomReport]:

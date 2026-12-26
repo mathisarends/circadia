@@ -33,3 +33,13 @@ async def read_home(permission: Inject[Permission]) -> bool:
 @gate(requires=identify, denied=DENIED)
 async def control_rooms(permission: Inject[Permission]) -> bool:
     return permission is Permission.CONTROL
+
+
+@gate(requires=identify, denied=DENIED)
+async def read_people(permission: Inject[Permission]) -> bool:
+    return permission is Permission.PEOPLE
+
+
+@gate(requires=identify, denied=DENIED)
+async def report_speakers(permission: Inject[Permission]) -> bool:
+    return permission is Permission.OBSERVE

@@ -35,7 +35,7 @@
   "generation": {
     "generator": "fastapi-canon",
     "generator_version": "0.47.0",
-    "schema_sha256": "e6152156e9d1deafc654d37a2c417171cb8c089dabc67d3b82917f4f0242e89d",
+    "schema_sha256": "ff8ed9e1bfa86f094cf94f409ae5e58bf5cdd489efcee75149e5d912d8fabc68",
     "schema_hash_encoding": "canonical-json-v1",
     "target": "typescript",
     "python_http_client": null
@@ -64,6 +64,22 @@
     "http:timeline.events": {
       "route": "GET /api/v1/timeline/events",
       "client": "timeline.events"
+    },
+    "http:timeline.recognize": {
+      "route": "POST /api/v1/timeline/observations/speaker",
+      "client": "timeline.recognize"
+    },
+    "http:timeline.people": {
+      "route": "GET /api/v1/timeline/people",
+      "client": "timeline.people"
+    },
+    "http:timeline.reports": {
+      "route": "GET /api/v1/timeline/people/events",
+      "client": "timeline.reports"
+    },
+    "http:timeline.stays": {
+      "route": "GET /api/v1/timeline/people/stays",
+      "client": "timeline.stays"
     },
     "http:timeline.periods": {
       "route": "GET /api/v1/timeline/periods",

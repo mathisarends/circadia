@@ -54,12 +54,14 @@ export type DoorSchema = {
   x: number;
   z: number;
 };
+export type Doubt = "low_confidence" | "conflicting_signals";
 export type Ending = "cleared" | "expired" | "interrupted" | "changed";
 export type Entry = {
   event: Observation;
   recordedAt: string;
   sequence: number;
 };
+export type Evidence = "phone" | "voice" | "inferred";
 export type ForbiddenOriginProblem = {
   code: "forbidden_origin";
   detail?: string;
@@ -119,6 +121,12 @@ export type HomeSchema = {
   /** Hue rooms without a floor plan */
   waitingRooms: WaitingRoomSchema[];
 };
+export type Household = {
+  cursor: number;
+  people: PersonStatus[];
+  status: Status;
+  updatedAt: string | null;
+};
 export type Intent = {
   action: string;
   kind: "intent.received";
@@ -149,7 +157,7 @@ export type InternalServerProblem = {
   type: "https://github.com/mathisarends/circadia/problems/internal_error";
   [key: string]: unknown;
 };
-export type Kind = "recording" | "sensor.activity" | "sensor.availability" | "light.changed" | "lighting.changed" | "climate.measured" | "heating.target" | "thermostat.reported" | "intent.received";
+export type Kind = "recording" | "sensor.activity" | "sensor.availability" | "light.changed" | "lighting.changed" | "climate.measured" | "heating.target" | "thermostat.reported" | "intent.received" | "person.presence" | "speaker.recognized";
 export type LampChangedEvent = {
   lamp: LampStateSchema;
   type: "lamp";
@@ -220,6 +228,15 @@ export type Observation = {
   source: string;
   version?: 1;
 };
+export type ObservationRejectedProblem = {
+  code: "observation_rejected";
+  detail?: string;
+  instance?: string;
+  status: 422;
+  title: string;
+  type: "https://github.com/mathisarends/circadia/problems/observation_rejected";
+  [key: string]: unknown;
+};
 export type Origin = "automatic" | "requested" | "manual" | "unknown";
 export type Page = {
   cursor: number;
@@ -227,7 +244,7 @@ export type Page = {
   events: Entry[];
   hasMore: boolean;
 };
-export type Payload = Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent;
+export type Payload = Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent | PersonPresence | Recognition;
 export type Period = {
   device: string | null;
   durationSeconds: number;
@@ -240,6 +257,23 @@ export type Period = {
   startSequence: number;
   startedAt: string;
 };
+export type PersonPresence = {
+  home: boolean | null;
+  inferRoom?: boolean;
+  kind: "person.presence";
+  person: string;
+};
+export type PersonStatus = {
+  confidence: number | null;
+  doubt: Doubt | null;
+  evidence: Evidence | null;
+  home: boolean | null;
+  homeChangedAt: string | null;
+  observedAt: string;
+  person: string;
+  room: string | null;
+  roomSince: string | null;
+};
 export type PhaseSchema = {
   /** Minutes */
   fade: number;
@@ -249,6 +283,7 @@ export type PhaseSchema = {
   start: number;
   sun?: SunEvent | null;
 };
+export type Place = "person.home" | "person.visit";
 export type Point = [number, number];
 export type PreviewHeldEvent = {
   roomId: string;
@@ -281,6 +316,11 @@ export type HttpProblem = {
 };
 export type ReceiptSchema = {
   correlationId: string;
+};
+export type Recognition = {
+  confidence: number;
+  kind: "speaker.recognized";
+  person: string;
 };
 export type Recording = {
   kind: "recording";
@@ -380,7 +420,27 @@ export type SnapshotEvent = {
   sensors: SensorStateSchema[];
   type: "snapshot";
 };
+export type SpeakerReport = {
+  confidence: number;
+  id: string;
+  occurredAt: string;
+  person: string;
+  room: string;
+};
 export type Status = "live" | "stale" | "stopped" | "offline";
+export type Stay = {
+  confidence: number | null;
+  durationSeconds: number;
+  endSequence: number | null;
+  endedAt: string | null;
+  ending: Ending | null;
+  evidence: Evidence;
+  metric: Place;
+  person: string;
+  room: string | null;
+  startSequence: number;
+  startedAt: string;
+};
 export type SunEvent = "rise" | "set";
 export type SunTimesSchema = {
   rise: number;

@@ -5,6 +5,7 @@ from backend.features.timeline.domain import (
     AccessDeniedError,
     AuthenticationError,
     InvalidIntentError,
+    InvalidReportError,
     UnavailableError,
 )
 
@@ -28,6 +29,12 @@ UNAVAILABLE = Error(
     status=status.HTTP_503_SERVICE_UNAVAILABLE,
     code="timeline_unavailable",
     detail="The requested home service is unavailable.",
+)
+REPORT_REJECTED = Error(
+    error=InvalidReportError,
+    status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+    code="observation_rejected",
+    detail="Check the configured source, person, room and timestamp.",
 )
 INVALID = Error(
     error=InvalidIntentError,

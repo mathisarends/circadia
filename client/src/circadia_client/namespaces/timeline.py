@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING
 
 from ..http import DEFAULT, Timeout, parameter
 from ..models import (
+    Household,
     IntentSchema,
     Page,
     ReceiptSchema,
     Snapshot,
+    SpeakerReport,
     TimelineEventsAfter,
     TimelineEventsDevice,
     TimelineEventsKind,
@@ -25,7 +27,22 @@ from ..models import (
     TimelinePeriodsRoom,
     TimelinePeriodsSince,
     TimelinePeriodsUntil,
+    TimelineReportsAfter,
+    TimelineReportsKind,
+    TimelineReportsLimit,
+    TimelineReportsPerson,
+    TimelineReportsRoom,
+    TimelineReportsSince,
+    TimelineReportsUntil,
     TimelineStateRoom,
+    TimelineStaysLimit,
+    TimelineStaysMetric,
+    TimelineStaysOffset,
+    TimelineStaysPerson,
+    TimelineStaysResponse,
+    TimelineStaysRoom,
+    TimelineStaysSince,
+    TimelineStaysUntil,
 )
 
 if TYPE_CHECKING:
@@ -40,10 +57,10 @@ class TimelineApi:
         self,
         *,
         room: TimelineEventsRoom | None = None,
-        device: TimelineEventsDevice | None = None,
         since: TimelineEventsSince | None = None,
         until: TimelineEventsUntil | None = None,
         limit: TimelineEventsLimit | None = None,
+        device: TimelineEventsDevice | None = None,
         kind: TimelineEventsKind | None = None,
         after: TimelineEventsAfter | None = None,
         headers: Mapping[str, str] | None = None,
@@ -53,10 +70,10 @@ class TimelineApi:
             "/api/v1/timeline/events",
             query={
                 "room": room,
-                "device": device,
                 "since": parameter(TimelineEventsSince, since),
                 "until": parameter(TimelineEventsUntil, until),
                 "limit": limit,
+                "device": device,
                 "kind": kind,
                 "after": after,
             },
@@ -65,14 +82,27 @@ class TimelineApi:
             timeout_seconds=timeout_seconds,
         )
 
+    async def people(
+        self,
+        *,
+        headers: Mapping[str, str] | None = None,
+        timeout_seconds: Timeout = DEFAULT,
+    ) -> Household:
+        return await self._http.get(
+            "/api/v1/timeline/people",
+            responses={200: Household},
+            headers=headers,
+            timeout_seconds=timeout_seconds,
+        )
+
     async def periods(
         self,
         *,
         room: TimelinePeriodsRoom | None = None,
-        device: TimelinePeriodsDevice | None = None,
         since: TimelinePeriodsSince | None = None,
         until: TimelinePeriodsUntil | None = None,
         limit: TimelinePeriodsLimit | None = None,
+        device: TimelinePeriodsDevice | None = None,
         metric: TimelinePeriodsMetric | None = None,
         offset: TimelinePeriodsOffset | None = None,
         headers: Mapping[str, str] | None = None,
@@ -82,14 +112,59 @@ class TimelineApi:
             "/api/v1/timeline/periods",
             query={
                 "room": room,
-                "device": device,
                 "since": parameter(TimelinePeriodsSince, since),
                 "until": parameter(TimelinePeriodsUntil, until),
                 "limit": limit,
+                "device": device,
                 "metric": metric,
                 "offset": offset,
             },
             responses={200: TimelinePeriodsResponse},
+            headers=headers,
+            timeout_seconds=timeout_seconds,
+        )
+
+    async def recognize(
+        self,
+        *,
+        body: SpeakerReport,
+        headers: Mapping[str, str] | None = None,
+        timeout_seconds: Timeout = DEFAULT,
+    ) -> ReceiptSchema:
+        return await self._http.post(
+            "/api/v1/timeline/observations/speaker",
+            body=body,
+            body_type=SpeakerReport,
+            responses={202: ReceiptSchema},
+            headers=headers,
+            timeout_seconds=timeout_seconds,
+        )
+
+    async def reports(
+        self,
+        *,
+        room: TimelineReportsRoom | None = None,
+        since: TimelineReportsSince | None = None,
+        until: TimelineReportsUntil | None = None,
+        limit: TimelineReportsLimit | None = None,
+        person: TimelineReportsPerson | None = None,
+        kind: TimelineReportsKind | None = None,
+        after: TimelineReportsAfter | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout_seconds: Timeout = DEFAULT,
+    ) -> Page:
+        return await self._http.get(
+            "/api/v1/timeline/people/events",
+            query={
+                "room": room,
+                "since": parameter(TimelineReportsSince, since),
+                "until": parameter(TimelineReportsUntil, until),
+                "limit": limit,
+                "person": person,
+                "kind": kind,
+                "after": after,
+            },
+            responses={200: Page},
             headers=headers,
             timeout_seconds=timeout_seconds,
         )
@@ -123,6 +198,35 @@ class TimelineApi:
             "/api/v1/timeline/state",
             query={"room": room},
             responses={200: Snapshot},
+            headers=headers,
+            timeout_seconds=timeout_seconds,
+        )
+
+    async def stays(
+        self,
+        *,
+        room: TimelineStaysRoom | None = None,
+        since: TimelineStaysSince | None = None,
+        until: TimelineStaysUntil | None = None,
+        limit: TimelineStaysLimit | None = None,
+        person: TimelineStaysPerson | None = None,
+        metric: TimelineStaysMetric | None = None,
+        offset: TimelineStaysOffset | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout_seconds: Timeout = DEFAULT,
+    ) -> TimelineStaysResponse:
+        return await self._http.get(
+            "/api/v1/timeline/people/stays",
+            query={
+                "room": room,
+                "since": parameter(TimelineStaysSince, since),
+                "until": parameter(TimelineStaysUntil, until),
+                "limit": limit,
+                "person": person,
+                "metric": metric,
+                "offset": offset,
+            },
+            responses={200: TimelineStaysResponse},
             headers=headers,
             timeout_seconds=timeout_seconds,
         )

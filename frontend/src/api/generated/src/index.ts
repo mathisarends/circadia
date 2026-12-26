@@ -52,6 +52,7 @@ export const problemCodes = {
   homeRejected: "home_rejected",
   intentRejected: "intent_rejected",
   internalError: "internal_error",
+  observationRejected: "observation_rejected",
   previewNotHeld: "preview_not_held",
   timelineForbidden: "timeline_forbidden",
   timelineUnauthenticated: "timeline_unauthenticated",
