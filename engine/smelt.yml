@@ -1,4 +1,5 @@
 architecture:
+  wiring: [circadia.wiring, circadia.runtime, circadia.replay]
   packages:
     domain-api:
       match: circadia.domain
@@ -47,31 +48,29 @@ style:
   docstring_readers:
     value: [pydantic.BaseModel]
     reason: The editor schema of the YAML file shows the docstrings of the config models.
-  type_dispatch:
-    value: {style: match, min_branches: 3}
-    reason: The engine uses match from three types on and isinstance below that.
   navigation:
     value: {namespace_types: [hueify.Hue, hueify.clip.ClipClient]}
     reason: The Hue client groups its resources in namespaces.
 
 rules:
-  complexity/excess-module-imports: {state: "off", reason: "The decision, the runtime and the CLI each bring many small modules together."}
-  complexity/excess-positional-parameters: {max: 5, reason: The engine has always allowed five.}
-  idioms/prefer-callable-instance: {state: "off", reason: Engine classes name their one operation.}
-  pydantic/prefer-model: {state: "off", reason: Domain types are dataclasses. The traces turn the rule on below.}
+  idioms/prefer-callable-instance: {state: "off", reason: "Protocol implementations, collectors with public results and stateful objects need the name of their one method."}
+  pydantic/prefer-model: {state: "off", reason: "The TypedDicts describe JSON that the engine itself writes."}
 
 overrides:
-  - match: circadia.traces
+  - match: [circadia.domain, circadia.heating]
+    rules:
+      complexity/excess-positional-parameters: {max: 5, reason: "The decision functions all take policy, state, event and the two times in this order."}
+  - match: [circadia.cli, circadia.domain, circadia.heating, circadia.traces]
     rules:
       pydantic/prefer-model: on
 
 ignore:
+  - rule: complexity/excess-module-imports
+    modules: [circadia.cli.commands, circadia.domain.decision]
+    reason: Each hands one command or event to the module that handles it, so its imports grow with the number of cases.
   - rule: meta/uncovered-package-facade
     paths: [src/circadia/adapters/__init__.py]
     reason: Callers import each adapter from its own module; the package has no facade.
   - rule: pydantic/forbidden-settings-default
     paths: [src/circadia/config/settings.py]
-    reason: A broker on the same machine and the standard MQTT port need no configuration.
-  - rule: tests/excess-patches
-    paths: [tests/test_cli.py]
-    reason: One test runs the command twice with different arguments and answers for the broker.
+    reason: localhost, the standard MQTT port and the router name fritz.box are the documented defaults of an installation at home.

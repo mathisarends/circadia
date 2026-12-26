@@ -72,7 +72,9 @@ def test_a_thermostat_with_a_light_meter_is_already_assigned() -> None:
     assert health["unassigned_sensors"] == []
     assert not reconcile(config.home, inventory).proposals
     with pytest.raises(ValueError, match="as a thermostat"):
-        assignment(config.home, inventory, "ignore", "bad/links", None)
+        assignment(
+            config.home, inventory, command="ignore", name="bad/links", room=None
+        )
 
 
 def test_saving_a_compact_home_keeps_thermostats_without_hue_rooms(

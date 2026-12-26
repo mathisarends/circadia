@@ -59,12 +59,16 @@ class ExpectedUpdate:
         if before and before.is_on is False:
             initial = 0
         target = 0 if self.desired.is_on is False else self.desired.brightness
-        return fade.passes(event.brightness, initial, target, _BRIGHTNESS_TOLERANCE)
+        return fade.passes(
+            event.brightness, initial, target, tolerance=_BRIGHTNESS_TOLERANCE
+        )
 
     def _color_matches(self, event: LightEvent, fade: _Fade) -> bool:
         before, desired = self.start, self.desired
         mirek = before.mirek if before else None
-        if not fade.passes(event.mirek, mirek, desired.mirek, _MIREK_TOLERANCE):
+        if not fade.passes(
+            event.mirek, mirek, desired.mirek, tolerance=_MIREK_TOLERANCE
+        ):
             return False
         if event.xy is None:
             return True
@@ -72,8 +76,8 @@ class ExpectedUpdate:
             return False
         origin = before.xy if before else None
         x, y = (origin.x, origin.y) if origin else (None, None)
-        x_matches = fade.passes(event.xy.x, x, desired.xy.x, _COLOR_TOLERANCE)
-        y_matches = fade.passes(event.xy.y, y, desired.xy.y, _COLOR_TOLERANCE)
+        x_matches = fade.passes(event.xy.x, x, desired.xy.x, tolerance=_COLOR_TOLERANCE)
+        y_matches = fade.passes(event.xy.y, y, desired.xy.y, tolerance=_COLOR_TOLERANCE)
         return x_matches and y_matches
 
 
@@ -87,6 +91,7 @@ class _Fade:
         value: float | None,
         start: float | None,
         end: float | None,
+        *,
         tolerance: float,
     ) -> bool:
         if value is None:

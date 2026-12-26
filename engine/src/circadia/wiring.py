@@ -19,6 +19,7 @@ class Components(Provider):
     @provide
     def engine(
         self,
+        *,
         config: Config,
         clock: Clock,
         lights: Lights,
@@ -35,7 +36,12 @@ class Components(Provider):
 
 
 def assemble(
-    config: Config, clock: Clock, lights: Lights, publisher: Publisher, journal: Journal
+    *,
+    config: Config,
+    clock: Clock,
+    lights: Lights,
+    publisher: Publisher,
+    journal: Journal,
 ) -> Container:
     return make_container(
         Components(),

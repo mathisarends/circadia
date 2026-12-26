@@ -15,19 +15,20 @@ def print_report(report: Mapping[str, object], *, as_json: bool) -> None:
         return
     for key, value in report.items():
         label = key.replace("_", " ").capitalize()
-        if isinstance(value, dict):
-            print(label)
-            for name, item in value.items():
-                print(f"  {name:<20} {item}")
-        elif isinstance(value, list):
-            print(label)
-            for record in value:
-                if isinstance(record, dict):
-                    print("  " + "   ".join(str(item) for item in record.values()))
-                else:
-                    print(f"  {record}")
-        else:
-            print(f"{label:<24} {value if value is not None else '-'}")
+        match value:
+            case dict():
+                print(label)
+                for name, item in value.items():
+                    print(f"  {name:<20} {item}")
+            case list():
+                print(label)
+                for record in value:
+                    if isinstance(record, dict):
+                        print("  " + "   ".join(str(item) for item in record.values()))
+                    else:
+                        print(f"  {record}")
+            case _:
+                print(f"{label:<24} {value if value is not None else '-'}")
 
 
 def print_calibration(result: Calibration, *, as_json: bool) -> None:

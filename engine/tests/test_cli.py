@@ -35,9 +35,8 @@ def test_version_names_the_release(
     )
 
 
-def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+@pytest.fixture
+def explain_command(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     config = load(Path("config/zones.yml"))
     floor = str(config.rooms["wohnzimmer"].settings.lamps["stehlampe"].hue)
     ceiling = str(config.rooms["wohnzimmer"].settings.lamps["decke"].hue)
@@ -62,13 +61,27 @@ def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
     monkeypatch.setenv("MQTT_USERNAME", "test")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     monkeypatch.setattr(runtime, "read_room", read)
-    args = ["circadia", "--config", "config/zones.yml", "explain", "wohnzimmer"]
-    monkeypatch.setattr(sys, "argv", args)
+    return ["circadia", "--config", "config/zones.yml", "explain", "wohnzimmer"]
+
+
+def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
+    explain_command: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", explain_command)
     main()
     text = capsys.readouterr().out
     assert "stehlampe (brightness) until vacancy or clear_override" in text
     assert "decke" in text and "esstisch.tischlicht -> tischlicht" in text
-    monkeypatch.setattr(sys, "argv", [*args, "--json"])
+
+
+def test_explain_json_names_the_lamps(
+    explain_command: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "argv", [*explain_command, "--json"])
     main()
     payload = json.loads(capsys.readouterr().out)
     assert payload["lamp_rules"]["decke"]["rule"] == "esstisch.tischlicht"

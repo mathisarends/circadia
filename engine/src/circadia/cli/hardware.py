@@ -36,7 +36,9 @@ def devices(args: argparse.Namespace) -> None:
         return
     room = getattr(args, "room", None)
     sensors = SensorInventory.model_validate(_inventory(args, include_hue=False))
-    plan = assignment(file.config.home, sensors, args.command, args.sensor, room)
+    plan = assignment(
+        file.config.home, sensors, command=args.command, name=args.sensor, room=room
+    )
     if plan.changes:
         file.change(plan.changes)
         if not args.dry_run:

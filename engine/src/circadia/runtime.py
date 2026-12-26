@@ -134,7 +134,7 @@ async def serve(
                 lights.follow(inbox.put),
             ]
             if path is not None:
-                background.append(_follow_file(path, config, adopt, log))
+                background.append(_follow_file(path, config, adopt, log=log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
 
 
@@ -210,6 +210,7 @@ async def _follow_file(
     path: Path,
     active: Config,
     adopt: Callable[[Config, Config], Awaitable[None]],
+    *,
     log: JsonLog,
 ) -> None:
     last_text = None

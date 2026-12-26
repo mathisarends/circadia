@@ -95,7 +95,7 @@ def validate[T: Model](
 
     def complain(place: Place, message: str) -> None:
         problems.append(Problem(source.file, source.line(place), place, message))
-        _repair(repaired, schema, place, len(problems))
+        _repair(repaired, schema, place, number=len(problems))
 
     for place in _empty_entries(source.data):
         complain(place, _explain_empty(schema, place))
@@ -164,10 +164,11 @@ def _explain_unknown(place: Place, schema: JsonSchemaValue) -> str:
 
 def _empty_entries(node: object, place: Place = ()) -> Iterator[Place]:
     entries: Iterable[tuple[str | int, object]] = ()
-    if isinstance(node, dict):
-        entries = node.items()
-    elif isinstance(node, list):
-        entries = enumerate(node)
+    match node:
+        case dict():
+            entries = node.items()
+        case list():
+            entries = enumerate(node)
     may_name_no_mode = place[-1:] == ("states",)
     for key, value in entries:
         if value is not None:
@@ -189,7 +190,7 @@ def _allowed(schema: JsonSchemaValue, parent: Iterable[str | int]) -> Iterable[s
 
 
 def _repair(
-    content: dict[str, JsonValue], schema: JsonSchemaValue, place: Place, number: int
+    content: dict[str, JsonValue], schema: JsonSchemaValue, place: Place, *, number: int
 ) -> None:
     identifier = f"00000000-0000-0000-0000-{number:012d}"
     models: dict[str, object] = {

@@ -98,7 +98,7 @@ class _Lookup:
 
     def _room(self, place: Place, room: dict[str, JsonValue]) -> None:
         hue_room = room.get("hue_room")
-        self._swap(room, "hue_room", place, (_HUE_ROOM.table,), _HUE_ROOM)
+        self._swap(room, "hue_room", place, table=(_HUE_ROOM.table,), kind=_HUE_ROOM)
         for group, key, kind in (
             ("lamps", "hue", _LAMP),
             ("sensors", "zigbee", _SENSOR),
@@ -106,7 +106,13 @@ class _Lookup:
         ):
             for alias, entry in _entries(room.get(group)):
                 if isinstance(entry, dict):
-                    self._swap(entry, key, (*place, group, alias), (kind.table,), kind)
+                    self._swap(
+                        entry,
+                        key,
+                        (*place, group, alias),
+                        table=(kind.table,),
+                        kind=kind,
+                    )
         scenes = room.get("hue_scenes")
         if not isinstance(scenes, dict):
             return
@@ -116,13 +122,14 @@ class _Lookup:
                     (*place, "hue_scenes", alias), "Name the Hue room in hue_room."
                 )
             table = ("hue_scenes", hue_room if isinstance(hue_room, str) else "")
-            self._swap(scenes, alias, (*place, "hue_scenes"), table, _SCENE)
+            self._swap(scenes, alias, (*place, "hue_scenes"), table=table, kind=_SCENE)
 
     def _swap(
         self,
         entry: dict[str, JsonValue],
         key: str,
         place: Place,
+        *,
         table: tuple[str, ...],
         kind: _Kind,
     ) -> None:

@@ -272,7 +272,9 @@ class ZigbeeLink:
             try:
                 with muted_z2mify_logs():
                     async with z2m:
-                        await _check_deadlines(z2m, sensors, tick, self._journal)
+                        await _check_deadlines(
+                            z2m, sensors, tick, journal=self._journal
+                        )
             except Z2MError as error:
                 self._journal.record("zigbee_disconnected", "", error=str(error))
                 sensors.handle(BridgeStateChanged(at=datetime.now(UTC), online=False))
@@ -295,7 +297,7 @@ def muted_z2mify_logs() -> Generator[None]:
 
 
 async def _check_deadlines(
-    z2m: Z2M, sensors: ZigbeeSensors, tick: Callable[[], None], journal: Journal
+    z2m: Z2M, sensors: ZigbeeSensors, tick: Callable[[], None], *, journal: Journal
 ) -> None:
     while True:
         await asyncio.sleep(_TICK_INTERVAL_SECONDS)

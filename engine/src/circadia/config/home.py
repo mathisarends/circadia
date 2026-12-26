@@ -174,11 +174,11 @@ class Equipment(Model):
     daylight_from: Name | None = Field(
         default=None, description="Which sensor to use if several report a light level."
     )
-    lamps: dict[Name, Lamp] = Field(default_factory=dict)
-    thermostats: dict[Name, Thermostat] = Field(default_factory=dict)
+    lamps: Mapping[Name, Lamp] = Field(default_factory=dict)
+    thermostats: Mapping[Name, Thermostat] = Field(default_factory=dict)
     ventilation: Ventilation | None = None
-    sensors: dict[Name, Sensor] = Field(default_factory=dict)
-    hue_scenes: dict[Name, HueId] = Field(
+    sensors: Mapping[Name, Sensor] = Field(default_factory=dict)
+    hue_scenes: Mapping[Name, HueId] = Field(
         default_factory=dict,
         description=(
             "Scenes of the Hue room by their name in Hue, for schedules and modes."
@@ -215,7 +215,7 @@ class HomeRoom(Behavior, Equipment):
         default=None,
         description="A room timeout between defaults and explicit room settings.",
     )
-    light: dict[Name, SceneChoice[PhaseLight]] = Field(
+    light: Mapping[Name, SceneChoice[PhaseLight]] = Field(
         default_factory=dict,
         description=(
             "The light of each phase. Takes the place of its entry in the schedule."
@@ -224,7 +224,7 @@ class HomeRoom(Behavior, Equipment):
     rules: tuple[Rule, ...] = Field(
         default=(), description="For each lamp the topmost matching rule wins."
     )
-    scenes: dict[Name, SceneChoice[dict[Name, Light]]] = Field(
+    scenes: Mapping[Name, SceneChoice[dict[Name, Light]]] = Field(
         default_factory=dict,
         description=(
             "A Hue variant or a map of lamp settings. Lamps missing from a map are "
@@ -249,12 +249,12 @@ class Ignored(Model):
 class Ids(Model):
     """Which device each name stands for. circadia init and sync keep this list."""
 
-    hue_rooms: dict[Label, UUID] = Field(default_factory=dict)
-    hue_lamps: dict[Label, UUID] = Field(default_factory=dict)
-    hue_scenes: dict[Label, dict[Label, UUID]] = Field(
+    hue_rooms: Mapping[Label, UUID] = Field(default_factory=dict)
+    hue_lamps: Mapping[Label, UUID] = Field(default_factory=dict)
+    hue_scenes: Mapping[Label, dict[Label, UUID]] = Field(
         default_factory=dict, description="The scenes of each Hue room."
     )
-    zigbee: dict[Label, Address] = Field(default_factory=dict)
+    zigbee: Mapping[Label, Address] = Field(default_factory=dict)
 
     def table(self, kind: str, *within: str) -> Mapping[str, UUID | str]:
         tables: dict[str, Any] = dict(self)
@@ -279,20 +279,20 @@ class Home(Model):
     location: Location | None = Field(
         default=None, description="For solar phases and optional Open-Meteo weather."
     )
-    phases: dict[Name, Annotated[Phase, Shorthand("at")]] = Field(
+    phases: Mapping[Name, Annotated[Phase, Shorthand("at")]] = Field(
         default_factory=dict,
         description=(
             "When each part of the day begins, as evening: sunset or with a fade."
         ),
     )
-    scenes: dict[Name, Light] = Field(
+    scenes: Mapping[Name, Light] = Field(
         default_factory=dict, description="One light for every lamp of a room."
     )
     defaults: Behavior = Field(
         default=Behavior(), description="What every room inherits."
     )
-    rooms: dict[Name, HomeRoom]
-    ignored: dict[Name, Ignored] = Field(
+    rooms: Mapping[Name, HomeRoom]
+    ignored: Mapping[Name, Ignored] = Field(
         default_factory=dict,
         description="Devices that circadia sync no longer proposes.",
     )

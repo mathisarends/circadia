@@ -20,13 +20,13 @@ class PinnedSensor(SensorSettings):
 
 
 class HueEquipment(Model):
-    lamps: dict[Name, dict[str, JsonValue]] = Field(default_factory=dict)
-    hue_scenes: dict[Name, Label] = Field(default_factory=dict)
+    lamps: Mapping[Name, dict[str, JsonValue]] = Field(default_factory=dict)
+    hue_scenes: Mapping[Name, Label] = Field(default_factory=dict)
 
 
 class Hardware(Model):
-    rooms: dict[Label, HueEquipment]
-    sensors: dict[Label, PinnedSensor]
+    rooms: Mapping[Label, HueEquipment]
+    sensors: Mapping[Label, PinnedSensor]
 
 
 class _HardwareSection(TypedDict):
@@ -55,7 +55,7 @@ def expanded(source: Source) -> dict[str, JsonValue]:
     if isinstance(rooms, dict):
         for key, room in rooms.items():
             if isinstance(room, dict):
-                _expand_room(source, hardware, key, room)
+                _expand_room(source, hardware, key, room=room)
     return data
 
 
@@ -92,7 +92,7 @@ def compact_rooms(rooms: Mapping[str, dict[str, Any]]) -> _CompactHome:
 
 
 def _expand_room(
-    source: Source, hardware: Hardware, key: str, room: dict[str, Any]
+    source: Source, hardware: Hardware, key: str, *, room: dict[str, Any]
 ) -> None:
     def fail(place: Place, message: str) -> ConfigError:
         path = ("rooms", key, *place)

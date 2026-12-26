@@ -73,7 +73,9 @@ class Document:
                 parent[key] = {}
             parent = parent[key]
         parent[place[-1]] = value
-        return self._checked(_set(self.text, place, value, key_order), expected, place)
+        return self._checked(
+            _set(self.text, place, value, key_order=key_order), expected, place
+        )
 
     def without(self, place: Place) -> Document:
         expected = deepcopy(dict(self.data))
@@ -116,7 +118,7 @@ def read_document(file: str, text: str) -> Document:
 
 def render(entries: Mapping[str, object]) -> str:
     return "".join(
-        f"{_entry(key, value, _block_levels(key), 0, '\n')}\n"
+        f"{_entry(key, value, _block_levels(key), key_column=0, newline='\n')}\n"
         for key, value in entries.items()
     )
 
@@ -197,21 +199,27 @@ def _remove(text: str, place: Place) -> str:
     return text[:start] + (text[end + 1 :] if end >= 0 else "")
 
 
-def _set(text: str, place: Place, value: object, key_order: Sequence[str] = ()) -> str:
+def _set(
+    text: str, place: Place, value: object, *, key_order: Sequence[str] = ()
+) -> str:
     newline = "\r\n" if "\r\n" in text else "\n"
     parent = _find(text, place[:-1])
     key = str(place[-1])
     if parent is None or not parent.value:
         if len(place) > 1:
-            return _set(text, place[:-1], {key: value}, key_order)
+            return _set(text, place[:-1], {key: value}, key_order=key_order)
         separator = newline if text and not text.endswith(newline) else ""
-        entry = _entry(key, value, _block_levels(key), 0, newline)
+        entry = _entry(key, value, _block_levels(key), key_column=0, newline=newline)
         return f"{text}{separator}{entry}{newline}"
     key_column = parent.value[0][0].start_mark.column
     entry = f"{_scalar(key)}: {_inline(value)}"
     if not parent.flow_style:
         entry = _entry(
-            key, value, _block_levels(place[0]) + 1 - len(place), key_column, newline
+            key,
+            value,
+            _block_levels(place[0]) + 1 - len(place),
+            key_column=key_column,
+            newline=newline,
         )
     for written_key, old_value in parent.value:
         if written_key.value == key:
@@ -221,20 +229,34 @@ def _set(text: str, place: Place, value: object, key_order: Sequence[str] = ()) 
                 + new_value
                 + text[_content_end(old_value) :]
             )
-    return _insert(text, parent, entry, _predecessor(parent, key, key_order), newline)
+    return _insert(
+        text,
+        parent,
+        entry,
+        previous=_predecessor(parent, key, key_order),
+        newline=newline,
+    )
 
 
 def _block_levels(section: str | int) -> int:
     return _BLOCK_LEVELS_BY_SECTION.get(str(section), 1)
 
 
-def _entry(key: str, value: object, levels: int, key_column: int, newline: str) -> str:
+def _entry(
+    key: str, value: object, levels: int, *, key_column: int, newline: str
+) -> str:
     inner = newline + " " * (key_column + _INDENT)
     if isinstance(value, dict) and value:
         nested = any(isinstance(item, dict) for item in value.values())
         if levels > 0 or nested:
             entries = [
-                _entry(name, item, levels - 1, key_column + _INDENT, newline)
+                _entry(
+                    name,
+                    item,
+                    levels - 1,
+                    key_column=key_column + _INDENT,
+                    newline=newline,
+                )
                 for name, item in value.items()
             ]
             return f"{_scalar(key)}:{inner}{inner.join(entries)}"
@@ -244,14 +266,12 @@ def _entry(key: str, value: object, levels: int, key_column: int, newline: str) 
 
 
 def _inline(value: object) -> str:
-    if isinstance(value, dict):
-        return (
-            "{"
-            + ", ".join(f"{_scalar(k)}: {_inline(v)}" for k, v in value.items())
-            + "}"
-        )
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(map(_inline, value)) + "]"
+    match value:
+        case dict():
+            entries = (f"{_scalar(k)}: {_inline(v)}" for k, v in value.items())
+            return "{" + ", ".join(entries) + "}"
+        case list() | tuple():
+            return "[" + ", ".join(map(_inline, value)) + "]"
     return _scalar(value)
 
 
@@ -276,6 +296,7 @@ def _insert(
     text: str,
     parent: yaml.MappingNode,
     entry: str,
+    *,
     previous: yaml.Node | None,
     newline: str,
 ) -> str:
@@ -312,8 +333,9 @@ def _find(text: str, place: Place) -> yaml.MappingNode | None:
 
 
 def _content_end(node: yaml.Node) -> int:
-    if isinstance(node, yaml.MappingNode) and node.value and not node.flow_style:
-        return _content_end(node.value[-1][1])
-    if isinstance(node, yaml.SequenceNode) and node.value and not node.flow_style:
-        return _content_end(node.value[-1])
+    match node:
+        case yaml.MappingNode() if node.value and not node.flow_style:
+            return _content_end(node.value[-1][1])
+        case yaml.SequenceNode() if node.value and not node.flow_style:
+            return _content_end(node.value[-1])
     return node.end_mark.index

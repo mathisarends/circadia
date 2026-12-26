@@ -159,13 +159,14 @@ def duration(seconds: float) -> str:
 
 
 def _merge(base: object, own: object) -> object:
-    if isinstance(base, Model) and isinstance(own, Model):
-        return own.inherit(base)
-    if isinstance(base, dict) and isinstance(own, dict):
-        merged = dict(base)
-        for key, value in own.items():
-            merged[key] = _merge(base[key], value) if key in base else value
-        return merged
+    match base, own:
+        case Model(), Model():
+            return own.inherit(base)
+        case dict(), dict():
+            merged = dict(base)
+            for key, value in own.items():
+                merged[key] = _merge(base[key], value) if key in base else value
+            return merged
     return own
 
 
