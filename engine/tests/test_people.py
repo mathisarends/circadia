@@ -108,6 +108,75 @@ def test_contradictory_reports_do_not_assign_rooms(tmp_path: Path) -> None:
     assert len(timeline.stays(_at(20))) == 1
 
 
+def test_echoes_from_three_rooms_stay_uncertain_until_the_conflict_passes(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "home.db"
+    store = EventStore(db)
+    timeline = Timeline(db)
+    store.append([_voice(1, "kitchen"), _voice(3, "study")], now=_at(3))
+    store.append([_voice(2, "hall"), _voice(4, "study")], now=_at(4))
+    (person,) = timeline.people(_at(4)).people
+    assert person.room is None and person.doubt == Doubt.CONFLICT
+    assert len(timeline.stays(_at(4))) == 1
+    store.append([_voice(7, "study")], now=_at(7))
+    (confirmed,) = timeline.people(_at(7)).people
+    assert confirmed.room == "study" and confirmed.room_since == _at(7)
+    assert confirmed.doubt is None
+    history = timeline.stays(_at(7))
+    store.rebuild()
+    assert timeline.stays(_at(7)) == history
+
+
+def test_voice_conflicts_respect_recording_boundaries_and_confidence(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "home.db"
+    store = EventStore(db)
+    timeline = Timeline(db)
+    gap = Observation(
+        id=UUID(int=2),
+        source="engine",
+        occurred_at=_at(2),
+        payload=Recording(state=Boundary.GAP, lost=1),
+    )
+    store.append(
+        [_voice(1, "hall"), gap, _voice(3, "kitchen", 0.79), _voice(4, "study")],
+        now=_at(4),
+    )
+    (person,) = timeline.people(_at(4)).people
+    assert person.room == "study" and person.doubt is None
+
+
+def test_simultaneous_voices_are_compared_in_delivery_order_per_person(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "home.db"
+    store = EventStore(db)
+    timeline = Timeline(db)
+    sam = Observation(
+        id=UUID(int=9),
+        source="voice",
+        occurred_at=_at(1),
+        room="hall",
+        payload=Recognition(person="sam", confidence=0.9),
+    )
+    reports = [
+        _voice(1, "kitchen"),
+        sam,
+        _voice(2, "hall").model_copy(update={"occurred_at": _at(1)}),
+        _voice(3, "study").model_copy(update={"occurred_at": _at(1)}),
+    ]
+    store.append(reports, now=_at(1))
+    alex, other = timeline.people(_at(1)).people
+    assert alex.room is None and alex.doubt == Doubt.CONFLICT
+    assert other.room == "hall" and other.doubt is None
+    original = timeline.stays(_at(1), StayFilter(person="alex"))
+    assert len(original) == 1 and original[0].room == "kitchen"
+    store.rebuild()
+    assert timeline.stays(_at(1), StayFilter(person="alex")) == original
+
+
 def test_a_partial_phone_baseline_after_a_gap_cannot_identify_a_resident(
     tmp_path: Path,
 ) -> None:

@@ -1,12 +1,13 @@
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from circadia.adapters.timeline.events import (
     Activity,
     Availability,
     Boundary,
     Entry,
+    Kind,
     PersonPresence,
     Recognition,
     Recording,
@@ -227,14 +228,28 @@ class _Step:
         )
 
     def _echo(self, person: str) -> bool:
+        event = self.entry.event
         row = self.db.execute(
-            "SELECT last_signal FROM stays WHERE person=? AND evidence=? "
-            "AND room!=? AND ended IS NULL",
-            (person, Evidence.VOICE, self.entry.event.room),
+            """SELECT kind FROM events INDEXED BY occurred
+               WHERE occurred_at > ? AND (occurred_at, sequence) < (?, ?)
+                 AND (kind = ? OR (
+                   kind = ? AND room != ?
+                   AND json_extract(body, '$.payload.person') = ?
+                   AND json_extract(body, '$.payload.confidence') >= ?
+                 ))
+               ORDER BY occurred_at DESC, sequence DESC LIMIT 1""",
+            (
+                stamp(event.occurred_at - _ECHO),
+                self.at,
+                self.entry.sequence,
+                Kind.RECORDING,
+                Kind.SPEAKER,
+                event.room,
+                person,
+                _STRONG,
+            ),
         ).fetchone()
-        if row is None:
-            return False
-        return self.entry.event.occurred_at - datetime.fromisoformat(row[0]) < _ECHO
+        return row is not None and row[0] == Kind.SPEAKER
 
     def _single(self) -> str | None:
         if self.db.execute(
