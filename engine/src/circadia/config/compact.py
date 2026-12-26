@@ -20,13 +20,13 @@ class PinnedSensor(SensorSettings):
 
 
 class HueEquipment(Model):
-    lamps: dict[Name, dict[str, JsonValue]] = Field(default_factory=dict)
-    hue_scenes: dict[Name, Label] = Field(default_factory=dict)
+    lamps: Mapping[Name, dict[str, JsonValue]] = Field(default_factory=dict)
+    hue_scenes: Mapping[Name, Label] = Field(default_factory=dict)
 
 
 class Hardware(Model):
-    rooms: dict[Label, HueEquipment]
-    sensors: dict[Label, PinnedSensor]
+    rooms: Mapping[Label, HueEquipment]
+    sensors: Mapping[Label, PinnedSensor]
 
 
 class _HardwareSection(TypedDict):

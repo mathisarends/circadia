@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -51,8 +52,8 @@ class RoomPlan(_Entry):
     shape: tuple[Point, ...] | None = None
     view: ViewAngle = ViewAngle(azimuth=0.5, elevation=0.74)
     wants_door: bool = False
-    lamps: dict[str, LampPlace] = Field(default_factory=dict)
-    sensors: dict[str, SensorPlace] = Field(default_factory=dict)
+    lamps: Mapping[str, LampPlace] = Field(default_factory=dict)
+    sensors: Mapping[str, SensorPlace] = Field(default_factory=dict)
 
 
 class DoorPlan(_Entry):
@@ -62,8 +63,8 @@ class DoorPlan(_Entry):
 
 
 class FloorPlan(_Entry):
-    rooms: dict[str, RoomPlan] = Field(default_factory=dict)
-    doors: dict[str, DoorPlan] = Field(default_factory=dict)
+    rooms: Mapping[str, RoomPlan] = Field(default_factory=dict)
+    doors: Mapping[str, DoorPlan] = Field(default_factory=dict)
 
 
 def parse_floorplan(file: str, text: str) -> tuple[Document, FloorPlan]:

@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Annotated, Literal, Self, override
 
 from pydantic import Field, model_validator
@@ -41,7 +42,7 @@ class Light(Model):
 class PhaseLight(Light):
     """The light of a room during a phase, with the lamps that differ from it."""
 
-    lamps: dict[Name, Light] = Field(
+    lamps: Mapping[Name, Light] = Field(
         default_factory=dict,
         description="Lamps of this room with a light of their own.",
     )
@@ -75,7 +76,7 @@ class HueVariant(Model):
         strict=True,
         description="Scale by the room's adaptive brightness, keeping Hue colors.",
     )
-    lamps: dict[Name, Light | Literal["off"]] = Field(
+    lamps: Mapping[Name, Light | Literal["off"]] = Field(
         default_factory=dict, description="Apply these lamp settings last."
     )
 
@@ -101,7 +102,7 @@ class Fades(Model):
 class Context(Model):
     """A device or app that asks for a mode while it reports a certain state."""
 
-    states: dict[Name, Name | None] = Field(
+    states: Mapping[Name, Name | None] = Field(
         min_length=1, description="The mode for each reported state, or null for none."
     )
     priority: int = Field(
@@ -139,7 +140,7 @@ class Adaptive(AdaptiveRange):
     interval: Wait = Field(
         default=10, description="Shortest time between two adjustments."
     )
-    phases: dict[Name, AdaptiveRange] = Field(default_factory=dict)
+    phases: Mapping[Name, AdaptiveRange] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def check_interval(self) -> Self:
@@ -163,7 +164,7 @@ type Temperature = Annotated[float, Field(strict=True, ge=5, le=30, multiple_of=
 class Heating(Model):
     """Setpoints in degrees Celsius. The away limit can only lower the target."""
 
-    schedule: dict[ScheduleKey, Temperature | Literal["skip"]] = Field(
+    schedule: Mapping[ScheduleKey, Temperature | Literal["skip"]] = Field(
         default_factory=dict
     )
     away: Temperature | None = None
@@ -189,7 +190,7 @@ class Behavior(Model):
         default=None,
         description="Heating defaults apply to rooms with heating or thermostats.",
     )
-    schedule: dict[ScheduleKey, Name] = Field(
+    schedule: Mapping[ScheduleKey, Name] = Field(
         default_factory=dict,
         description=(
             "A scene for each phase or local time. off keeps the lamps off, manual "
@@ -215,11 +216,11 @@ class Behavior(Model):
         default=1800,
         description="How long the MQTT action set_override pauses the schedule.",
     )
-    modes: dict[Name, Name] = Field(
+    modes: Mapping[Name, Name] = Field(
         default_factory=dict,
         description="A scene for each mode that MQTT can switch on.",
     )
-    contexts: dict[Name, Context] = Field(default_factory=dict)
+    contexts: Mapping[Name, Context] = Field(default_factory=dict)
     adaptive: Adaptive | None = None
     wake_up: WakeUp | None = None
 

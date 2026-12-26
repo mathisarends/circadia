@@ -46,9 +46,6 @@ ignore:
   - rule: pydantic/forbidden-settings-default
     paths: [src/backend/env.py]
     reason: Local development, tests and the contract export run without any configuration.
-  - rule: pydantic/mutable-field-in-frozen-model
-    paths: [src/backend/features/home/infrastructure/floorplan.py]
-    reason: The dicts mirror the YAML file. Every change builds a new plan and edits the file.
   - rule: typing/prefer-type-statement
     paths: [src/backend/features/home/presentation/schema.py]
     reason: Pydantic would publish a type statement as a schema of its own, named _Id, in the API contracts and the generated client.

@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import date
 from typing import Required, TypedDict
 
@@ -16,7 +17,7 @@ from circadia.config import (
 
 
 class _ContextReport(TypedDict):
-    states: dict[str, str | None]
+    states: Mapping[str, str | None]
     priority: int
     debounce: str
     ttl: str
