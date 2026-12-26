@@ -96,15 +96,14 @@ async def serve(
 ) -> None:
     clock = SystemClock(ZoneInfo(config.timezone))
     log = JsonLog(clock)
-    async with recording(config, clock, log) as capture:
+    async with recording(config, clock, log, simulated=simulate_lights) as capture:
         controls = _Controls(
             heating=control_heating,
             sonos=control_sonos,
             simulate_lights=simulate_lights,
+            capture=capture,
         )
-        await _operate(
-            config, clock, log, controls=controls, path=path, capture=capture
-        )
+        await _operate(config, clock, log, controls=controls, path=path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +111,7 @@ class _Controls:
     heating: bool
     sonos: bool
     simulate_lights: bool
+    capture: Capture | None
 
 
 async def _operate(
@@ -121,8 +121,8 @@ async def _operate(
     *,
     controls: _Controls,
     path: Path | None,
-    capture: Capture | None,
 ) -> None:
+    capture = controls.capture
     async with (
         nullcontext(DryRunLights())
         if controls.simulate_lights or not config.rooms
@@ -136,6 +136,7 @@ async def _operate(
             engine = container.get(Engine)
             if capture is not None:
                 engine.observe_input = capture.observe
+                engine.observe_state = capture.state
                 if isinstance(lights, HueLights):
                     lights.capture = capture
             inbox = RoomInbox(engine)
@@ -144,7 +145,7 @@ async def _operate(
                 clock,
                 log,
                 inbox,
-                controls,
+                controls=controls,
             )
             zigbee = ZigbeeLink(config, inbox.put, log, radiators=household.radiators)
 
@@ -179,6 +180,7 @@ class _Household:
         clock: SystemClock,
         log: JsonLog,
         lights: RoomInbox,
+        *,
         controls: _Controls,
     ) -> None:
         self._inbox = thermostats.Inbox()
@@ -190,6 +192,8 @@ class _Household:
             log,
             airing=lambda room, active: lights.put(room, AiringEvent(active=active)),
         )
+        if controls.capture is not None:
+            self._engine.observe = controls.capture.heat
         self._clock = clock
         self._weather = Weather(clock, log, lights.put)
         self._weather.rebind(config)

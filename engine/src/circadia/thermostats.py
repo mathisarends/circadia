@@ -41,6 +41,7 @@ class HeatingEngine:
         self._policies = dict(policies)
         self.states = {room: State() for room in policies}
         self.targets: dict[str, Target] = {}
+        self.observe: Callable[[str, Event, Target], None] | None = None
         self._clock = clock
         self._heating = heating
         self._journal = journal
@@ -90,6 +91,8 @@ class HeatingEngine:
             self._airing(room, state.airing)
         self.states[room] = state
         target = target_at(policy, state, local)
+        if self.observe is not None:
+            self.observe(room, event, target)
         if self.targets.get(room) != target:
             self.targets[room] = target
             self._journal.record(

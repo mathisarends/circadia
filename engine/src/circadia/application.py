@@ -75,6 +75,7 @@ class Engine:
         self._lights = lights
         self._publisher = publisher
         self._journal = journal
+        self.observe_state: Callable[[str, State], None] | None = None
         self.observe_input: Callable[[str, Event, State], None] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._changed_scenes: dict[str, set[str]] = {}
@@ -145,6 +146,8 @@ class Engine:
             self._decided_with[room] = policy
             if state != old:
                 self.states[room] = state
+                if self.observe_state is not None:
+                    self.observe_state(room, state)
                 self._journal.record(
                     "state",
                     room,
