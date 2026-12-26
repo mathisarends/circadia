@@ -164,10 +164,11 @@ def _explain_unknown(place: Place, schema: JsonSchemaValue) -> str:
 
 def _empty_entries(node: object, place: Place = ()) -> Iterator[Place]:
     entries: Iterable[tuple[str | int, object]] = ()
-    if isinstance(node, dict):
-        entries = node.items()
-    elif isinstance(node, list):
-        entries = enumerate(node)
+    match node:
+        case dict():
+            entries = node.items()
+        case list():
+            entries = enumerate(node)
     may_name_no_mode = place[-1:] == ("states",)
     for key, value in entries:
         if value is not None:

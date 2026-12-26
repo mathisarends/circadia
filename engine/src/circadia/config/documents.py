@@ -244,14 +244,12 @@ def _entry(key: str, value: object, levels: int, key_column: int, newline: str) 
 
 
 def _inline(value: object) -> str:
-    if isinstance(value, dict):
-        return (
-            "{"
-            + ", ".join(f"{_scalar(k)}: {_inline(v)}" for k, v in value.items())
-            + "}"
-        )
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(map(_inline, value)) + "]"
+    match value:
+        case dict():
+            entries = (f"{_scalar(k)}: {_inline(v)}" for k, v in value.items())
+            return "{" + ", ".join(entries) + "}"
+        case list() | tuple():
+            return "[" + ", ".join(map(_inline, value)) + "]"
     return _scalar(value)
 
 
@@ -312,8 +310,9 @@ def _find(text: str, place: Place) -> yaml.MappingNode | None:
 
 
 def _content_end(node: yaml.Node) -> int:
-    if isinstance(node, yaml.MappingNode) and node.value and not node.flow_style:
-        return _content_end(node.value[-1][1])
-    if isinstance(node, yaml.SequenceNode) and node.value and not node.flow_style:
-        return _content_end(node.value[-1])
+    match node:
+        case yaml.MappingNode() if node.value and not node.flow_style:
+            return _content_end(node.value[-1][1])
+        case yaml.SequenceNode() if node.value and not node.flow_style:
+            return _content_end(node.value[-1])
     return node.end_mark.index

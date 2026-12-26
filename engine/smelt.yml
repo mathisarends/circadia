@@ -47,9 +47,6 @@ style:
   docstring_readers:
     value: [pydantic.BaseModel]
     reason: The editor schema of the YAML file shows the docstrings of the config models.
-  type_dispatch:
-    value: {style: match, min_branches: 3}
-    reason: The engine uses match from three types on and isinstance below that.
   navigation:
     value: {namespace_types: [hueify.Hue, hueify.clip.ClipClient]}
     reason: The Hue client groups its resources in namespaces.

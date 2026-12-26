@@ -198,12 +198,15 @@ def _scene(config: Config, room: str, scene: str) -> _Scene:
     if scene in config.home.scenes:
         return _light(config.home.scenes[scene])
     lights = light_scenes(settings).get(scene, settings.scenes.get(scene, {}))
-    if isinstance(lights, HueVariant):
-        return lights.model_dump(exclude_defaults=True)
-    if isinstance(lights, PhaseLight):
-        if not lights.lamps:
+    match lights:
+        case HueVariant():
+            return lights.model_dump(exclude_defaults=True)
+        case PhaseLight() if not lights.lamps:
             return _light(lights)
-        return {key: _light(lights.lamps.get(key, lights)) for key in settings.lamps}
+        case PhaseLight():
+            return {
+                key: _light(lights.lamps.get(key, lights)) for key in settings.lamps
+            }
     return {key: _light(lights.get(key, Light(brightness=0))) for key in settings.lamps}
 
 

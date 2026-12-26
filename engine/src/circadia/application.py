@@ -172,14 +172,15 @@ class Engine:
         except LightUnavailable as exc:
             self._journal.record("light_error", room, error=str(exc))
             retry_at = now + _LIGHT_RETRY_DELAY_SECONDS
-            if isinstance(command, Dim):
-                return state
-            if isinstance(command, Undim):
-                recovery = Recovery(retry_at, frozenset(policy.lights))
-                return replace(
-                    state.with_context(recovery=recovery),
-                    automatic_scene_retry_at=retry_at,
-                )
+            match command:
+                case Dim():
+                    return state
+                case Undim():
+                    recovery = Recovery(retry_at, frozenset(policy.lights))
+                    return replace(
+                        state.with_context(recovery=recovery),
+                        automatic_scene_retry_at=retry_at,
+                    )
             maybe_written = replace(
                 state,
                 light_on=None,
