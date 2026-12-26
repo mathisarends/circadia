@@ -8,7 +8,7 @@ import aiomqtt
 
 from circadia.adapters.encoding import encode
 from circadia.adapters.room_api import RequestDecoder, state_payload
-from circadia.adapters.timeline import Entry
+from circadia.adapters.timeline import PERSONAL_KINDS, Capture, Entry
 from circadia.adapters.topics import MqttTopic
 from circadia.application import Clock, Engine, Journal, RoomInbox
 from circadia.config import Config, MqttSettings
@@ -24,7 +24,16 @@ _CLEAR_RETAINED = ""
 
 
 class MqttGateway:
-    def __init__(self, config: Config, clock: Clock, log: Journal) -> None:
+    def __init__(
+        self,
+        config: Config,
+        clock: Clock,
+        log: Journal,
+        *,
+        capture: Capture | None = None,
+    ) -> None:
+        self._capture = capture
+        self._speakers = capture is not None and config.home.presence.accept_speakers
         self._rooms = frozenset(config.rooms)
         self._requests = RequestDecoder(config)
         self._engine: Engine | None = None
@@ -38,6 +47,8 @@ class MqttGateway:
         if self._client is None:
             return
         for entry in batch:
+            if entry.event.payload.kind in PERSONAL_KINDS:
+                continue
             if self._events.full():
                 self._events.get_nowait()
             self._events.put_nowait(entry)
@@ -47,6 +58,11 @@ class MqttGateway:
         added = config.rooms.keys() - self._rooms
         self._rooms = frozenset(config.rooms)
         self._requests = RequestDecoder(config)
+        speakers = self._capture is not None and config.home.presence.accept_speakers
+        if speakers != self._speakers:
+            self._speakers = speakers
+            if self._client is not None:
+                await self._subscription(self._client)
         if self._engine is not None:
             for room in added:
                 await self.publish(room, self._engine.states[room])
@@ -112,6 +128,8 @@ class MqttGateway:
         self._client = client
         try:
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
+            if self._speakers:
+                await self._subscription(client)
             for room, state in tuple(engine.states.items()):
                 await self.publish(room, state)
                 if self._publish_error is not None:
@@ -126,6 +144,17 @@ class MqttGateway:
         finally:
             self._client = None
             self._events = asyncio.Queue(maxsize=256)
+
+    async def _subscription(self, client: aiomqtt.Client) -> None:
+        try:
+            if self._speakers:
+                await client.subscribe(MqttTopic.SPEAKER, qos=1)
+            else:
+                await client.unsubscribe(MqttTopic.SPEAKER)
+        except aiomqtt.MqttError as exc:
+            self._log.record(
+                "speaker_subscription_failed", "", error=type(exc).__name__
+            )
 
     async def _stream(self, client: aiomqtt.Client) -> None:
         while True:
@@ -152,6 +181,9 @@ class MqttGateway:
 
     def _dispatch(self, message: aiomqtt.Message, inbox: RoomInbox) -> None:
         topic = str(message.topic)
+        if topic == MqttTopic.SPEAKER:
+            self._recognition(message)
+            return
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
@@ -167,6 +199,16 @@ class MqttGateway:
         if request is not None:
             request_id = request.correlation_id or str(uuid4())
             inbox.put(request.room, request.event, request_id=request_id)
+
+    def _recognition(self, message: aiomqtt.Message) -> None:
+        if message.retain or not self._speakers or self._capture is None:
+            return
+        try:
+            if not isinstance(message.payload, (bytes, bytearray)):
+                raise ValueError("Expected a byte payload")
+            self._capture.speaker(bytes(message.payload), self._clock.local())
+        except (ValueError, RecursionError, OverflowError):
+            self._log.record("invalid_speaker_report", "")
 
 
 def broker_client(

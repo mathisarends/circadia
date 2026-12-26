@@ -24,7 +24,14 @@ from z2mify.testing import binary, numeric
 from circadia import runtime
 from circadia.adapters.diagnostics import send_intent
 from circadia.adapters.hue import HueLights
-from circadia.adapters.timeline import EventFilter, Kind, Light, Origin, Timeline
+from circadia.adapters.timeline import (
+    Audience,
+    EventFilter,
+    Kind,
+    Light,
+    Origin,
+    Timeline,
+)
 from circadia.application import Clock
 from circadia.calibration import calibrate
 from circadia.config import Config, HueScene, MqttSettings, load
@@ -479,6 +486,76 @@ def test_hue_inventory_to_plan_and_live_calibration(
     with _runner_with_socket_callbacks() as runner:
         runner.run(asyncio.wait_for(exercise_setup(), 15))
     assert load(path).policies()["flur"].daylight == 35
+
+
+@pytest.mark.broker
+def test_speaker_reports_reach_the_private_history_only(
+    broker: int,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db = tmp_path / "home.db"
+    monkeypatch.setenv("CIRCADIA_TIMELINE", str(db))
+    monkeypatch.setenv("CIRCADIA_PUBLISH_EVENTS", "true")
+    monkeypatch.setenv("MQTT_HOST", "127.0.0.1")
+    monkeypatch.setenv("MQTT_PORT", str(broker))
+    monkeypatch.setenv("MQTT_USERNAME", "test")
+    monkeypatch.setenv("MQTT_PASSWORD", "test")
+    config = example(
+        "circadia", {"presence": {"people": {"alex": {}}, "accept_speakers": True}}
+    )
+    with _runner_with_socket_callbacks() as runner:
+        runner.run(asyncio.wait_for(_exercise_recognition(config, broker), 15))
+    timeline = Timeline(db)
+    (report,) = timeline.events(EventFilter(audience=Audience.PEOPLE)).events
+    assert report.event.correlation_id == str(UUID(int=2))
+    assert report.event.room == "hallway"
+    assert all(r.event.payload.kind != Kind.SPEAKER for r in timeline.events().events)
+    assert "private-name" not in capsys.readouterr().out
+
+
+async def _exercise_recognition(config: Config, port: int) -> None:
+    topic = "circadia/observations/speaker"
+    report = {
+        "id": str(UUID(int=1)),
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "room": "hallway",
+        "person": "alex",
+        "confidence": 0.95,
+    }
+    async with aiomqtt.Client("127.0.0.1", port) as observer:
+        await observer.subscribe("circadia/status")
+        await observer.subscribe("circadia/events", qos=1)
+        await observer.publish(topic, json.dumps(report), qos=1, retain=True)
+        service = asyncio.create_task(serve(config, simulate_lights=True))
+        try:
+            async for message in observer.messages:
+                if (
+                    str(message.topic) == "circadia/status"
+                    and message.payload == b"online"
+                ):
+                    break
+            invalid = json.dumps({**report, "person": "private-name"})
+            await observer.publish(topic, invalid, qos=1)
+            payload = json.dumps({**report, "id": str(UUID(int=2))})
+            await observer.publish(topic, payload, qos=1)
+            await observer.publish(topic, payload, qos=1)
+            await observer.publish(
+                "circadia/rooms/hallway/intent", '{"action":"off"}', qos=1
+            )
+            async for message in observer.messages:
+                if str(message.topic) != "circadia/events":
+                    continue
+                event = json.loads(bytes(message.payload))["event"]
+                assert "alex" not in str(event)
+                if event["payload"]["kind"] == "intent.received":
+                    return
+            raise AssertionError("Closed event stream")
+        finally:
+            service.cancel()
+            with suppress(asyncio.CancelledError):
+                await service
 
 
 async def _observed_request(observer: aiomqtt.Client, database: Path) -> None:

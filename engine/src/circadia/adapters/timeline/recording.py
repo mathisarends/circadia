@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from copy import replace
+from datetime import datetime
 
 from circadia import heating
 from circadia.adapters.timeline.events import (
@@ -15,9 +16,11 @@ from circadia.adapters.timeline.events import (
     Light,
     Lighting,
     Origin,
+    PersonPresence,
     Recording,
     Thermostat,
 )
+from circadia.adapters.timeline.speech import SpeakerReport
 from circadia.adapters.timeline.store import EventStore
 from circadia.adapters.timeline.writer import Writer
 from circadia.application import REQUEST_ID, Clock, Journal
@@ -131,6 +134,13 @@ class Capture:
                 Heating(temperature=target.temperature, reason=target.reason),
                 room=room,
             )
+
+    def person(self, presence: PersonPresence) -> None:
+        self._writer.emit("fritz", presence)
+
+    def speaker(self, body: bytes, now: datetime) -> None:
+        report = SpeakerReport.model_validate_json(body)
+        self._writer.enqueue(report.observation(self._config, now))
 
     def lamp(self, room: str, lamp: str, light: Light) -> None:
         if REQUEST_ID.get() is not None:

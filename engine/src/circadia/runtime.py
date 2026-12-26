@@ -18,7 +18,7 @@ from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
 from circadia.adapters.sonos import Playback, list_speakers
-from circadia.adapters.timeline import Capture, recording
+from circadia.adapters.timeline import Capture, Profiles, recording
 from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
@@ -128,7 +128,7 @@ async def _operate(
         if controls.simulate_lights or not config.rooms
         else connect_hue(config, clock)
     ) as lights:
-        gateway = MqttGateway(config, clock, log)
+        gateway = MqttGateway(config, clock, log, capture=capture)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
@@ -199,13 +199,21 @@ class _Household:
         self._weather = Weather(clock, log, lights.put)
         self._weather.rebind(config)
         self._music = Playback(config, clock, log, control=controls.sonos)
-        self._phones = PhoneWatch(config.home.presence.devices, self._presence, log)
+        self._capture = controls.capture
+        self._phones = PhoneWatch(
+            config.home.presence.devices,
+            self._presence,
+            log,
+            profiles=self._profiles(config),
+        )
 
     def rebind(self, config: Config) -> None:
         self._engine.update_policies(config.heating)
         self._weather.rebind(config)
         self._music.rebind(config)
-        self._phones.rebind(config.home.presence.devices)
+        self._phones.rebind(
+            config.home.presence.devices, profiles=self._profiles(config)
+        )
 
     def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
         def tick() -> None:
@@ -222,6 +230,11 @@ class _Household:
             group.create_task(self._music.run())
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
+
+    def _profiles(self, config: Config) -> Profiles | None:
+        if self._capture is None or not config.home.presence.people:
+            return None
+        return Profiles(config, self._clock, self._capture.person)
 
     def _presence(self, event: heating.PresenceEvent) -> None:
         self._inbox.put(None, event)
