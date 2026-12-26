@@ -80,7 +80,7 @@ regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
-`smelt verify` checks Ruff, the formatting and Smelt. The settings extend the shared [Smelt Policy](https://github.com/mathisarends/smelt/blob/v0.36.0/docs/policy.md), whose copies in [.smelt](.smelt) nobody edits by hand. After a Smelt upgrade, `uv run smelt policy sync` renews them.
+`smelt verify` checks Ruff, the formatting and Smelt. The settings extend the shared [Smelt Policy](https://github.com/mathisarends/smelt/blob/v0.37.0/docs/policy.md), whose copies in [.smelt](.smelt) nobody edits by hand. After a Smelt upgrade, `uv run smelt policy sync` renews them.
 
 [smelt.yml](smelt.yml) defines which modules may import each library. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
 
