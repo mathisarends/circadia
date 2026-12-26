@@ -887,7 +887,8 @@
           "thermostat.reported",
           "intent.received",
           "person.presence",
-          "speaker.recognized"
+          "speaker.recognized",
+          "media.playback"
         ],
         "title": "Kind",
         "type": "string"
@@ -1190,11 +1191,125 @@
         "minimum": 0.0,
         "type": "number"
       },
+      "Media": {
+        "additionalProperties": false,
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "coordinator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordinator"
+          },
+          "kind": {
+            "const": "media.playback",
+            "default": "media.playback",
+            "title": "Kind",
+            "type": "string"
+          },
+          "members": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MediaSource",
+            "default": "unknown"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlayState"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "Media",
+        "type": "object"
+      },
+      "MediaSource": {
+        "enum": [
+          "spotify",
+          "radio",
+          "tv",
+          "line_in",
+          "library",
+          "stream",
+          "unknown"
+        ],
+        "title": "MediaSource",
+        "type": "string"
+      },
       "Metric": {
         "enum": [
           "room.visit",
           "light.on",
-          "lighting.override"
+          "lighting.override",
+          "media.playing"
         ],
         "title": "Metric",
         "type": "string"
@@ -1364,6 +1479,7 @@
             "intent.received": "#/components/schemas/Intent",
             "light.changed": "#/components/schemas/Light",
             "lighting.changed": "#/components/schemas/Lighting",
+            "media.playback": "#/components/schemas/Media",
             "person.presence": "#/components/schemas/PersonPresence",
             "recording": "#/components/schemas/Recording",
             "sensor.activity": "#/components/schemas/Activity",
@@ -1406,6 +1522,9 @@
           },
           {
             "$ref": "#/components/schemas/Recognition"
+          },
+          {
+            "$ref": "#/components/schemas/Media"
           }
         ]
       },
@@ -1462,6 +1581,16 @@
           "estimated": {
             "title": "Estimated",
             "type": "boolean"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Media"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "metric": {
             "$ref": "#/components/schemas/Metric"
@@ -1696,6 +1825,16 @@
           "person.visit"
         ],
         "title": "Place",
+        "type": "string"
+      },
+      "PlayState": {
+        "enum": [
+          "playing",
+          "paused",
+          "stopped",
+          "unknown"
+        ],
+        "title": "PlayState",
         "type": "string"
       },
       "Point": {
@@ -2234,6 +2373,16 @@
             ],
             "title": "Occupied Since"
           },
+          "playback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Media"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "room": {
             "title": "Room",
             "type": "string"
@@ -2249,6 +2398,7 @@
           "lamps",
           "climate",
           "heating",
+          "playback",
           "observed_at"
         ],
         "title": "RoomStatus",

@@ -3,13 +3,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from circadia.adapters.timeline.events import Boundary, Entry, Recording, stamp
+from circadia.adapters.timeline.events import (
+    Boundary,
+    Entry,
+    Media,
+    Observation,
+    Recording,
+    stamp,
+)
 
 
 class Metric(StrEnum):
     VISIT = "room.visit"
     LIGHT = "light.on"
     OVERRIDE = "lighting.override"
+    PLAYING = "media.playing"
 
 
 class Ending(StrEnum):
@@ -31,6 +39,7 @@ class Period:
     ending: Ending | None
     start_sequence: int
     end_sequence: int | None
+    media: Media | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -131,8 +140,12 @@ def read_periods(
         raise ValueError("Expected a non-negative offset and a limit of 1 to 500")
     if filters.since is not None and stamp(filters.since) > stamp(now):
         return ()
-    sql = "SELECT * FROM periods WHERE started <= ?"
-    values: list[str | int] = [stamp(now)]
+    sql = (
+        "SELECT *, CASE WHEN metric=? THEN "
+        "(SELECT body FROM events WHERE sequence=start_seq) END AS media "
+        "FROM periods WHERE started <= ?"
+    )
+    values: list[str | int] = [Metric.PLAYING, stamp(now)]
     for name, value in (
         ("metric", filters.metric),
         ("room", filters.room),
@@ -179,4 +192,12 @@ def _period(row: sqlite3.Row, now: datetime) -> Period:
         ending=reason,
         start_sequence=row["start_seq"],
         end_sequence=row["end_seq"],
+        media=_recording(row["media"]) if row["media"] else None,
     )
+
+
+def _recording(body: str) -> Media:
+    payload = Observation.model_validate_json(body).payload
+    if not isinstance(payload, Media):
+        raise ValueError("Missing playback at the start of the session")
+    return payload

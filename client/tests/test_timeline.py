@@ -14,8 +14,11 @@ from circadia_client import (
     IntentSchema,
     Kind,
     Light,
+    Media,
+    MediaSource,
     Metric,
     Place,
+    PlayState,
     Recognition,
     TimelineForbiddenError,
     TimelineUnauthenticatedError,
@@ -120,6 +123,20 @@ async def test_personal_history_needs_a_separate_credential(
     assert len(private.events) == 2
     assert isinstance(private.events[0].event.payload, Recognition)
     assert not (await sdk.timeline.events(kind=Kind.SPEAKER_RECOGNIZED)).events
+
+
+@pytest.mark.parametrize("sdk", ["playback.jsonl"], indirect=True)
+async def test_playback_tracks_and_room_sessions(sdk: CircadiaClient) -> None:
+    (room,) = (await sdk.timeline.state(room="study")).rooms
+    assert room.playback and room.playback.state == PlayState.STOPPED
+    assert room.playback.volume == 14
+    page = await sdk.timeline.events(kind=Kind.MEDIA_PLAYBACK, device="Kitchen")
+    song = page.events[0].event.payload
+    assert isinstance(song, Media) and song.source == MediaSource.SPOTIFY
+    assert song.coordinator == "kitchen" and song.artist == "The Glass Map"
+    sessions = await sdk.timeline.periods(room="study", metric=Metric.MEDIA_PLAYING)
+    assert [s.duration_seconds for s in sessions] == [90, 35, 120]
+    assert sessions[-1].media and sessions[-1].media.title == "Late Platform"
 
 
 async def test_reader_retries_after_renewing_an_unknown_token(

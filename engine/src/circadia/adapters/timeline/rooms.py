@@ -1,4 +1,5 @@
 import sqlite3
+from copy import replace
 from datetime import timedelta
 
 from circadia.adapters.timeline.events import (
@@ -7,6 +8,9 @@ from circadia.adapters.timeline.events import (
     Entry,
     Light,
     Lighting,
+    Media,
+    Observation,
+    PlayState,
     stamp,
 )
 from circadia.adapters.timeline.periods import Ending, Interval, Metric
@@ -39,12 +43,38 @@ def apply(db: sqlite3.Connection, entry: Entry) -> None:
             _unavailable(db, entry)
         case Light() as light:
             _lamp(db, entry, light)
+        case Media() as media:
+            _playback(db, entry, media)
         case Lighting(manual=manual):
             override = Interval(db, entry, Metric.OVERRIDE)
             if manual:
                 override.start()
             else:
                 override.end(Ending.CLEARED)
+
+
+def _playback(db: sqlite3.Connection, entry: Entry, media: Media) -> None:
+    event = entry.event
+    session = Interval(db, entry, Metric.PLAYING, device=event.device)
+    if media.state == PlayState.UNKNOWN:
+        session.end(Ending.INTERRUPTED)
+        return
+    if media.state != PlayState.PLAYING:
+        session.end(Ending.CLEARED)
+        return
+    row = db.execute(
+        "SELECT body FROM latest JOIN events USING (sequence) "
+        "WHERE latest.kind=? AND latest.room=? AND latest.device=?",
+        (media.kind, event.room, event.device),
+    ).fetchone()
+    if row:
+        previous = Observation.model_validate_json(row[0]).payload
+        if (
+            isinstance(previous, Media)
+            and replace(previous, volume=media.volume) != media
+        ):
+            session.end(Ending.CHANGED)
+    session.start(estimated=True)
 
 
 def _sense(db: sqlite3.Connection, entry: Entry, signal: Activity) -> None:
