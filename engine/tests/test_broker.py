@@ -22,6 +22,7 @@ from z2mify.testing import binary, numeric
 
 from circadia import runtime
 from circadia.adapters.hue import HueLights
+from circadia.adapters.timeline import EventFilter, Kind, Light, Origin, Timeline
 from circadia.application import Clock
 from circadia.calibration import calibrate
 from circadia.config import Config, HueScene, load
@@ -170,8 +171,13 @@ def test_broker_roundtrip(broker: int, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.broker
 def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
-    broker: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    broker: int,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
+    database = tmp_path / "home.db"
+    monkeypatch.setenv("CIRCADIA_TIMELINE", str(database))
     for key, value in {
         "HOST": "127.0.0.1",
         "PORT": str(broker),
@@ -239,6 +245,21 @@ def test_live_service_tells_the_echo_of_a_request_from_a_manual_change(
     assert [state["event"]["light"] for state in manual] == [lamp]
     commands = [record["reason"] for record in log if record["kind"] == "command"]
     assert commands[-1] == "manual_off"
+    timeline = Timeline(database)
+    lights = timeline.events(EventFilter(kind=Kind.LIGHT, room="hallway"))
+    updates = [item.event.payload for item in lights.events]
+    changes = [
+        (item.origin, item.on)
+        for item in updates
+        if isinstance(item, Light) and not item.snapshot
+    ]
+    assert changes == [
+        (Origin.AUTOMATIC, True),
+        (Origin.AUTOMATIC, False),
+        (Origin.MANUAL, True),
+    ]
+    activity = timeline.events(EventFilter(kind=Kind.ACTIVITY))
+    assert len(activity.events) == 2
 
 
 @pytest.mark.broker

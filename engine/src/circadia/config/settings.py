@@ -1,7 +1,16 @@
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class TimelineSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CIRCADIA_", frozen=True)
+
+    timeline: Path | None = None
+    keep_days: int = Field(default=30, ge=1, le=3650)
+    motion_seconds: int = Field(default=60, gt=0, le=86400)
 
 
 class MqttSettings(BaseSettings):

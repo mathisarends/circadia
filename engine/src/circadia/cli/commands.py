@@ -12,6 +12,7 @@ from circadia.cli.parser import Command, build_parser
 from circadia.cli.report import print_calibration, print_report, records
 from circadia.config import Config, ConfigError, home_schema, load, render
 from circadia.devices import AmbiguousSensorError
+from circadia.history import inspect_timeline
 from circadia.overview import overview
 from circadia.preview import Arrival, Visit, simulate
 from circadia.replay import replay
@@ -53,6 +54,14 @@ def _run_command(args: argparse.Namespace) -> None:
     match args.command:
         case Command.SCHEMA:
             print(json.dumps(home_schema(), indent=2, ensure_ascii=False))
+        case Command.TIMELINE:
+            for entry in inspect_timeline(
+                args.database,
+                after=args.after,
+                simulate=args.simulate,
+                rebuild=args.rebuild,
+            ):
+                print(entry)
         case Command.DISCOVER:
             print_report(run(discover(include_hue=args.hue)), as_json=args.json)
         case Command.SONOS:

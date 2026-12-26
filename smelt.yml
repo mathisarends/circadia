@@ -22,6 +22,7 @@ docs:
     docs/raspberry-pi.md: 1200
     docs/replay.md: 1000
     docs/sonos.md: 500
+    docs/timeline.md: 1800
 
 architecture:
   members:

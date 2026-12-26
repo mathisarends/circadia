@@ -23,6 +23,7 @@ class Command(StrEnum):
     SIMULATE = "simulate"
     REPLAY = "replay"
     DAY = "day"
+    TIMELINE = "timeline"
     RUN = "run"
 
 
@@ -105,6 +106,11 @@ def build_parser() -> argparse.ArgumentParser:
         commands.add_parser(
             Command.REPLAY,
             help="play a trace offline with a virtual clock and simulated lights",
+        )
+    )
+    _timeline_options(
+        commands.add_parser(
+            Command.TIMELINE, help="inspect recorded observations offline"
         )
     )
     live = commands.add_parser(
@@ -210,6 +216,22 @@ def _calibration_options(parser: argparse.ArgumentParser) -> None:
         "--timeout", type=float, default=60, help="overall wait in seconds"
     )
     parser.add_argument("--apply", action="store_true", help="save the light level")
+
+
+def _timeline_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument("database", type=Path)
+    command.add_argument(
+        "--after", type=int, default=0, help="skip sequences through this number"
+    )
+    mode = command.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--simulate", type=Path, help="load JSON lines into a new database"
+    )
+    mode.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="rebuild derived state from retained events",
+    )
 
 
 def _visit_options(visit: argparse.ArgumentParser) -> None:

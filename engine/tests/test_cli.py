@@ -11,6 +11,19 @@ from circadia.cli import main
 from circadia.config import MqttSettings, load, read_document
 
 
+def test_timeline_simulation_survives_rebuild_without_live_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command = ["circadia", "timeline", str(tmp_path / "home.db")]
+    monkeypatch.setattr(sys, "argv", [*command, "--simulate", "examples/kitchen.jsonl"])
+    main()
+    original = capsys.readouterr().out.splitlines()
+    monkeypatch.setattr(sys, "argv", [*command, "--rebuild", "--after", "1"])
+    main()
+    assert len(original) == 6
+    assert capsys.readouterr().out.splitlines() == original[1:]
+
+
 def test_check_lists_the_rooms(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

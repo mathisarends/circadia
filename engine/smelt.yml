@@ -31,7 +31,7 @@ architecture:
       may_depend_on: [application, configuration]
       third_party: {allow: [dishka]}
     execution:
-      modules: [circadia.day, circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
+      modules: [circadia.day, circadia.history, circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
       may_depend_on: [adapters, application, configuration, domain, offline, wiring]
       third_party: {allow: [pydantic, z2mify]}
     cli:
