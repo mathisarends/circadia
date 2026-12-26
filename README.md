@@ -105,4 +105,4 @@ or the [Raspberry Pi guide](docs/raspberry-pi.md).
 > [!NOTE]
 > Manual change detection and response times still need testing on physical lights.
 
-[Configuration](docs/configuration.md) · [Replay](docs/replay.md) · [Home timeline](docs/timeline.md) · [MQTT API](docs/mqtt.md) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+[Configuration](docs/configuration.md) · [Replay](docs/replay.md) · [Home timeline](docs/timeline.md) · [MQTT API](docs/mqtt.md) · [Home context](docs/home-context.md) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)

@@ -4,6 +4,7 @@ from circadia.config.behavior import (
     HueVariant,
     Light,
     PhaseLight,
+    Temperature,
 )
 from circadia.config.compact import DEFAULT_SCENES, compact_rooms, expanded
 from circadia.config.documents import Document, read_document, render, save
@@ -32,7 +33,7 @@ from circadia.config.resolve import (
 )
 from circadia.config.schema import home_schema
 from circadia.config.settings import HueSettings, MqttSettings, TimelineSettings
-from circadia.config.types import Address, duration
+from circadia.config.types import Address, Wait, duration
 
 __all__ = [
     "DEFAULT_SCENES",
@@ -60,7 +61,9 @@ __all__ = [
     "Room",
     "Sensor",
     "Setting",
+    "Temperature",
     "TimelineSettings",
+    "Wait",
     "compact_rooms",
     "duration",
     "expanded",

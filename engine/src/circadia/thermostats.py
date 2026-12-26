@@ -41,6 +41,7 @@ class HeatingEngine:
         self._policies = dict(policies)
         self.states = {room: State() for room in policies}
         self.targets: dict[str, Target] = {}
+        self.report: Callable[[str, State, Target], None] | None = None
         self.observe: Callable[[str, Event, Target], None] | None = None
         self._clock = clock
         self._heating = heating
@@ -89,8 +90,13 @@ class HeatingEngine:
         )
         if self._airing and self.states[room].airing != state.airing:
             self._airing(room, state.airing)
+        previous = self.states[room]
         self.states[room] = state
         target = target_at(policy, state, local)
+        if self.report is not None and (
+            previous != state or self.targets.get(room) != target
+        ):
+            self.report(room, state, target)
         if self.observe is not None:
             self.observe(room, event, target)
         if self.targets.get(room) != target:

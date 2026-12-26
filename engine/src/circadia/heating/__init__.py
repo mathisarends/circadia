@@ -3,6 +3,7 @@ from circadia.heating.decision import Decision, decide
 from circadia.heating.events import (
     BridgeAvailabilityEvent,
     Event,
+    OverrideEvent,
     PresenceEvent,
     ThermostatAvailabilityEvent,
     ThermostatReportEvent,
@@ -20,6 +21,7 @@ __all__ = [
     "Event",
     "HeatingCommand",
     "Hold",
+    "OverrideEvent",
     "Policy",
     "PresenceEvent",
     "Reason",

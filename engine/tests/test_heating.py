@@ -9,6 +9,7 @@ from circadia.heating import (
     BridgeAvailabilityEvent,
     Event,
     HeatingCommand,
+    OverrideEvent,
     Policy,
     PresenceEvent,
     Reason,
@@ -80,6 +81,51 @@ def heated(at: str) -> Room:
         room.report(thermostat, temperature)
     assert room.after(0) is None
     return room
+
+
+def test_temporary_temperature_expires_into_the_current_schedule() -> None:
+    room = heated("16:59")
+    command = room.send(OverrideEvent(21.5, 2 * MINUTE))
+    assert command == SetTemperature(21.5, BOTH)
+    room.confirm(command)
+    assert room.after(MINUTE) is None
+    assert room.target == Target(21.5, Reason.OVERRIDE)
+    assert room.after(MINUTE) == SetTemperature(22, BOTH)
+    assert room.target == Target(22, Reason.SCHEDULE)
+    assert room.send(OverrideEvent(23, MINUTE)) is None
+    assert room.target == Target(22, Reason.SCHEDULE)
+
+
+def test_local_choice_replaces_remote_request_and_survives_remote_release() -> None:
+    room = heated("12:00")
+    room.confirm(room.send(OverrideEvent(21, HOUR)))
+    assert room.report(WINDOW, 23) is None
+    room.send(OverrideEvent(19, HOUR))
+    room.send(OverrideEvent(None, 0))
+    assert room.target == Target(23, Reason.MANUAL)
+    assert room.after(10) == SetTemperature(23, frozenset({SOFA}))
+
+
+def test_airing_limits_a_remote_request_until_the_room_recovers() -> None:
+    room = heated("12:00")
+    room.policy = replace(POLICY, window_detection=True)
+    room.send(ThermostatReportEvent(WINDOW, local_temperature=22))
+    room.after(MINUTE)
+    room.confirm(room.send(ThermostatReportEvent(WINDOW, local_temperature=19)))
+    assert room.send(OverrideEvent(23, HOUR)) is None
+    assert room.target == Target(12, Reason.AIRING)
+    assert room.send(
+        ThermostatReportEvent(WINDOW, local_temperature=21)
+    ) == SetTemperature(23, BOTH)
+    assert room.target == Target(23, Reason.OVERRIDE)
+
+
+def test_leaving_ends_a_remote_heating_request() -> None:
+    room = heated("12:00")
+    room.confirm(room.send(OverrideEvent(21, HOUR)))
+    room.send(PresenceEvent(home=False))
+    assert room.after(POLICY.away_after_seconds) == SetTemperature(17, BOTH)
+    assert room.target == Target(17, Reason.AWAY)
 
 
 def test_the_last_entry_of_the_day_carries_on_across_midnight() -> None:

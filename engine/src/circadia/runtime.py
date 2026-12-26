@@ -29,6 +29,7 @@ from circadia.domain import AiringEvent
 from circadia.wiring import assemble
 
 _CONFIG_POLL_SECONDS = 1
+_HEATING_TICK_SECONDS = 0.5
 
 if TYPE_CHECKING or find_spec("fritzconnection") is not None:
     from circadia.adapters import fritz as FRITZBOX
@@ -112,7 +113,11 @@ async def serve(
     clock = SystemClock(ZoneInfo(config.timezone))
     log = JsonLog(clock)
     async with recording(config, clock, log, simulated=simulate_lights) as capture:
+        gateway = MqttGateway(
+            config, clock, log, capture=capture, control_heating=control_heating
+        )
         controls = _Controls(
+            gateway=gateway,
             heating=control_heating,
             sonos=control_sonos,
             simulate_lights=simulate_lights,
@@ -123,6 +128,7 @@ async def serve(
 
 @dataclass(frozen=True, slots=True)
 class _Controls:
+    gateway: MqttGateway
     heating: bool
     sonos: bool
     simulate_lights: bool
@@ -150,7 +156,7 @@ async def _operate(
         if controls.simulate_lights or not config.rooms
         else connect_hue(config, clock)
     ) as lights:
-        gateway = MqttGateway(config, clock, log, capture=capture)
+        gateway = controls.gateway
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
@@ -170,7 +176,13 @@ async def _operate(
                 inbox,
                 controls=controls,
             )
-            zigbee = ZigbeeLink(config, inbox.put, log, radiators=household.radiators)
+            zigbee = ZigbeeLink(
+                config,
+                inbox.put,
+                log,
+                radiators=household.radiators,
+            )
+            zigbee.activity = gateway.home.activity
 
             async def adopt(active: Config, candidate: Config) -> None:
                 engine.update_policies(
@@ -187,7 +199,7 @@ async def _operate(
 
             background = [
                 inbox.run(),
-                zigbee.run(mqtt_transport(settings), household.with_ticks(inbox)),
+                zigbee.run(mqtt_transport(settings), inbox.tick),
                 household.run(),
                 lights.follow(inbox.put),
             ]
@@ -206,7 +218,9 @@ class _Household:
         *,
         controls: _Controls,
     ) -> None:
-        self._inbox = thermostats.Inbox()
+        self._home = controls.gateway.home
+        heating_api = self._home.heating
+        self._inbox = heating_api.inbox
         self.radiators = Radiators(config, self._inbox, log, control=controls.heating)
         self._engine = thermostats.HeatingEngine(
             config.heating,
@@ -215,6 +229,7 @@ class _Household:
             log,
             airing=lambda room, active: lights.put(room, AiringEvent(active=active)),
         )
+        self._engine.report = heating_api.report
         if controls.capture is not None:
             self._engine.observe = controls.capture.heat
         self._clock = clock
@@ -227,7 +242,7 @@ class _Household:
                 config.home.presence.devices,
                 self._presence,
                 log,
-                profiles=self._profiles(),
+                profiles=self._profiles(config),
             )
             if FRITZBOX is not None
             else None
@@ -241,33 +256,37 @@ class _Household:
         if self._phones is not None:
             self._phones.rebind(
                 config.home.presence.devices,
-                profiles=self._profiles(),
+                profiles=self._profiles(config),
             )
-
-    def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
-        def tick() -> None:
-            lights.tick()
-            if self._engine.states:
-                self._inbox.put(None, heating.TickEvent())
-
-        return tick
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
             if self._phones is not None:
                 group.create_task(self._phones.run())
             group.create_task(self._weather.run())
+            group.create_task(self._tick())
             if self._music is not None:
                 group.create_task(self._music.run())
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
 
-    def _profiles(self) -> Profiles | None:
-        if self._capture is None:
-            return None
-        return self._capture.profiles(self._clock)
+    async def _tick(self) -> None:
+        while True:
+            await asyncio.sleep(_HEATING_TICK_SECONDS)
+            if self._engine.states:
+                self._inbox.put(None, heating.TickEvent())
+
+    def _profiles(self, config: Config) -> Profiles | None:
+        profiles = self._capture.profiles(self._clock) if self._capture else None
+        presence = config.home.presence
+        if presence.publish_people and presence.people:
+            if profiles is None:
+                profiles = Profiles(config, self._clock)
+            profiles.live = self._home.report_person
+        return profiles
 
     def _presence(self, event: heating.PresenceEvent) -> None:
+        self._home.report_home(home=event.home)
         self._inbox.put(None, event)
         if self._music is not None:
             self._music.observe(home=event.home)

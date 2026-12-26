@@ -17,7 +17,10 @@ class _Sample:
 
 class Profiles:
     def __init__(
-        self, config: Config, clock: Clock, report: Callable[[PersonPresence], None]
+        self,
+        config: Config,
+        clock: Clock,
+        report: Callable[[PersonPresence], None] | None = None,
     ) -> None:
         presence = config.home.presence
         self.names = presence.personal_devices()
@@ -26,6 +29,7 @@ class Profiles:
         self._infer = presence.infer_single_occupant
         self._clock = clock
         self._report = report
+        self.live: Callable[[PersonPresence], None] | None = None
         self._previous: dict[str, _Sample] = {}
         self._refresh = False
 
@@ -46,11 +50,14 @@ class Profiles:
         if self._refresh or (self._infer and changed):
             changed.update(self._people)
         for person, sample in self._previous.items():
-            if person not in changed:
-                continue
-            self._report(
-                PersonPresence(person=person, home=sample.home, infer_room=self._infer)
+            reading = PersonPresence(
+                person=person, home=sample.home, infer_room=self._infer
             )
+            if self.live is not None:
+                self.live(reading)
+            if person not in changed or self._report is None:
+                continue
+            self._report(reading)
             self._previous[person] = replace(sample, reported=now)
         self._refresh = False
 

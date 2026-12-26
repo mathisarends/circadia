@@ -8,6 +8,12 @@ topic read circadia/observations/speaker
 topic readwrite circadia/rooms/+/state
 topic readwrite circadia/status
 topic write circadia/events
+topic write circadia/v1/home/state
+topic readwrite circadia/v1/people/+/home
+topic readwrite circadia/v1/rooms/+/capabilities
+topic write circadia/v1/rooms/+/activity
+topic readwrite circadia/v1/rooms/+/heating/state
+topic read circadia/v1/rooms/+/heating/intent
 
 user circadia-api
 topic read circadia/status
@@ -27,3 +33,15 @@ user jarvis
 topic read circadia/status
 topic read circadia/rooms/+/state
 topic write circadia/rooms/+/intent
+
+# Optional assistant. Grant individual person IDs and control separately.
+user cara
+topic read circadia/status
+topic read circadia/rooms/+/state
+topic read circadia/v1/home/state
+topic read circadia/v1/rooms/+/capabilities
+topic read circadia/v1/rooms/+/activity
+topic read circadia/v1/rooms/+/heating/state
+# topic read circadia/v1/people/p1/home
+# topic write circadia/rooms/studio/intent
+# topic write circadia/v1/rooms/studio/heating/intent

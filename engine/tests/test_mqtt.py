@@ -144,8 +144,32 @@ async def test_stays_offline_until_every_room_state_is_published(
             assert await broker.statuses.get() == "online"
         assert [topic for topic, _ in broker.published[1:]] == [
             *(f"circadia/rooms/{room}/state" for room in CONFIG.rooms),
+            *(f"circadia/v1/rooms/{room}/capabilities" for room in CONFIG.home.rooms),
+            "circadia/v1/home/state",
             "circadia/status",
         ]
+
+
+async def test_sensor_changes_during_startup_are_in_the_first_room_snapshot(
+    broker: Broker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway, engine, inbox = service()
+    original = broker.publish
+
+    async def publish(topic: str, payload: str, *, qos: int, retain: bool) -> None:
+        if topic == "circadia/rooms/hallway/state":
+            await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
+        await original(topic, payload, qos=qos, retain=retain)
+
+    monkeypatch.setattr(broker, "publish", publish)
+    async with running(gateway.run(engine, inbox, SETTINGS)):
+        assert await asyncio.wait_for(broker.statuses.get(), timeout=5) == "online"
+        snapshots = [
+            json.loads(data)["bridge"]
+            for topic, data in broker.published
+            if topic == "circadia/rooms/study/state"
+        ]
+        assert snapshots == [True]
 
 
 async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(
@@ -212,7 +236,9 @@ async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
             broker.published.clear()
             engine.update_policies(candidate.policies(), changed_scenes={})
             await gateway.rebind(candidate)
-        [(added, state), removed] = broker.published
+        [(added, state), removed] = [
+            item for item in broker.published if item[0].startswith("circadia/rooms/")
+        ]
         assert added == "circadia/rooms/bath/state"
         assert json.loads(state)["occupied"] is None
         assert removed == ("circadia/rooms/study/state", "")

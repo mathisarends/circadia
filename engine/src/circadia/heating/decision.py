@@ -5,6 +5,7 @@ from circadia.heating.commands import AskThermostats, HeatingCommand, SetTempera
 from circadia.heating.events import (
     BridgeAvailabilityEvent,
     Event,
+    OverrideEvent,
     PresenceEvent,
     ThermostatAvailabilityEvent,
     ThermostatReportEvent,
@@ -36,6 +37,13 @@ def decide(
             state = _report(plan, state, event, now, local)
         case PresenceEvent(home=home):
             state = _presence(plan, state, now, local, home=home)
+        case OverrideEvent() if state.hold is None or state.hold.remote:
+            if event.temperature is None:
+                state = replace(state, hold=None)
+            elif event.until > now:
+                state = replace(
+                    state, hold=Hold(event.temperature, now, event.until, remote=True)
+                )
     return _steer(plan, state, now, local)
 
 
@@ -75,6 +83,12 @@ def _report(
     local: datetime,
 ) -> State:
     known = state.thermostat(report.thermostat)
+    if report.local_temperature is not None:
+        known = replace(
+            known,
+            local_temperature=report.local_temperature,
+            measured_at=report.observed_at,
+        )
     if report.switched_off is not None:
         known = replace(known, switched_off=report.switched_off)
     if known.switched_off:
@@ -128,12 +142,10 @@ def _presence(
             return state
         return replace(state, away_at=now + policy.away_after_seconds)
     if state.away:
-        state = replace(
-            state,
-            away=False,
-            early=_early(policy, local),
-            hold=None if policy.manual_seconds is None else state.hold,
-        )
+        hold = state.hold
+        if policy.manual_seconds is None and hold and not hold.remote:
+            hold = None
+        state = replace(state, away=False, early=_early(policy, local), hold=hold)
     return replace(state, away_at=None)
 
 
