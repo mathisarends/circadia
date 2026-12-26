@@ -71,6 +71,3 @@ ignore:
   - rule: pydantic/forbidden-settings-default
     paths: [src/circadia/config/settings.py]
     reason: A broker on the same machine and the standard MQTT port need no configuration.
-  - rule: tests/excess-patches
-    paths: [tests/test_cli.py]
-    reason: One test runs the command twice with different arguments and answers for the broker.
