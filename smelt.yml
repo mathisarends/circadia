@@ -76,9 +76,6 @@ ignore:
   - rule: modeling/missing-dataclass-option
     paths: [engine/src/circadia/reconcile.py]
     reason: _ProposedRoom collects the lamps, sensors and scenes of a room while the proposals are made.
-  - rule: typing/implicit-keyword-contract
-    paths: [engine/src/circadia/adapters/journal.py]
-    reason: It implements the Journal protocol, whose entries carry whatever fields the event has.
   - rule: tests/nondeterministic-data
     paths: [engine/tests/test_broker.py, engine/tests/test_calibration.py]
     reason: Calibration accepts only readings that are fresh by the wall clock, as the running service stamps them.

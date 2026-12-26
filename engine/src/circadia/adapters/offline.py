@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
+from typing import override
 from zoneinfo import ZoneInfo
 
-from circadia.application import LightUnavailable
+from circadia.application import Journal, LightUnavailable
 from circadia.domain import LightCommand, State
 
 
@@ -46,6 +47,7 @@ class NoPublisher:
         pass
 
 
-class SilentJournal:
+class SilentJournal(Journal):
+    @override
     def record(self, kind: str, room: str, **fields: object) -> None:
         pass
