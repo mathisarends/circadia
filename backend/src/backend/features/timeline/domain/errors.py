@@ -1,3 +1,7 @@
+class AuthenticationError(Exception):
+    pass
+
+
 class AccessDeniedError(Exception):
     pass
 

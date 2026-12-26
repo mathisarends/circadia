@@ -54,6 +54,7 @@ export const problemCodes = {
   internalError: "internal_error",
   previewNotHeld: "preview_not_held",
   timelineForbidden: "timeline_forbidden",
+  timelineUnauthenticated: "timeline_unauthenticated",
   timelineUnavailable: "timeline_unavailable",
   validationError: "validation_error",
 } as const;

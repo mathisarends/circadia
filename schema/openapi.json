@@ -2217,6 +2217,44 @@
         "type": "object",
         "x-canon-problem": true
       },
+      "TimelineUnauthenticatedProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "timeline_unauthenticated",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 401,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/timeline_unauthenticated",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "TimelineUnauthenticatedProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
       "TimelineUnavailableProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -2324,6 +2362,7 @@
     },
     "securitySchemes": {
       "HTTPBearer": {
+        "description": "Use a dedicated timeline token for the requested permission.",
         "scheme": "bearer",
         "type": "http"
       }
@@ -2743,6 +2782,29 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "content": {
               "application/problem+json": {
@@ -2751,7 +2813,15 @@
                 }
               }
             },
-            "description": "Timeline forbidden"
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -2921,6 +2991,29 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "content": {
               "application/problem+json": {
@@ -2929,7 +3022,15 @@
                 }
               }
             },
-            "description": "Timeline forbidden"
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -3008,6 +3109,29 @@
             },
             "description": "JSON response"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "content": {
               "application/problem+json": {
@@ -3016,7 +3140,15 @@
                 }
               }
             },
-            "description": "Timeline forbidden"
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -3106,6 +3238,29 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "403": {
             "content": {
               "application/problem+json": {
@@ -3114,7 +3269,15 @@
                 }
               }
             },
-            "description": "Timeline forbidden"
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {

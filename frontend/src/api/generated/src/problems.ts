@@ -10,6 +10,7 @@ export interface ProblemByCode {
   internal_error: M.InternalServerProblem;
   preview_not_held: M.PreviewNotHeldProblem | M.PreviewNotHeldProblemEmbedded;
   timeline_forbidden: M.TimelineForbiddenProblem;
+  timeline_unauthenticated: M.TimelineUnauthenticatedProblem;
   timeline_unavailable: M.TimelineUnavailableProblem;
   validation_error: M.RequestValidationProblem;
 }

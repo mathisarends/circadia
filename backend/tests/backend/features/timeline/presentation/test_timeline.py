@@ -8,7 +8,7 @@ import aiomqtt
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition
+from fastapi_canon import Composition, inspect_app
 
 from backend.env import EnvSettings
 from backend.features.timeline.feature import feature
@@ -47,11 +47,40 @@ def test_repeated_credentials_fail_without_revealing_the_token(
     assert _READ not in str(error.value)
 
 
+def test_every_operation_requires_its_own_permission() -> None:
+    app = Composition(features=[feature]).build(FastAPI())
+    (timeline,) = inspect_app(app).features
+    gates = {op.operation_id: op.gates for op in timeline.operations}
+    assert gates == {
+        "timeline.state": ("identify", "read_home"),
+        "timeline.events": ("identify", "read_home"),
+        "timeline.periods": ("identify", "read_home"),
+        "timeline.request": ("identify", "control_rooms"),
+    }
+    for methods in app.openapi()["paths"].values():
+        for operation in methods.values():
+            assert operation["security"] == [{"HTTPBearer": []}]
+            assert {"401", "403"} <= operation["responses"].keys()
+
+
+@pytest.mark.parametrize("value", ["", "Basic unknown", "Bearer invalid"])
+def test_missing_or_invalid_token_requests_authentication(
+    client: TestClient, value: str
+) -> None:
+    headers = {"Authorization": value} if value else {}
+    response = client.get("/timeline/state", headers=headers)
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json()["code"] == "timeline_unauthenticated"
+
+
 def test_reading_requires_a_reader_token(client: TestClient) -> None:
-    assert client.get("/timeline/state").status_code == 403
     response = client.get("/timeline/events", headers=_CONTROLLER)
     assert response.status_code == 403
     assert response.json()["code"] == "timeline_forbidden"
+    assert "WWW-Authenticate" not in response.headers
+    assert response.headers["Cache-Control"] == "no-store"
     assert _CONTROL not in response.text
 
 
@@ -133,6 +162,7 @@ def test_request_publishes_once_without_retain(
         "/timeline/rooms/hallway/intent", json={"action": "off"}, headers=_CONTROLLER
     )
     assert response.status_code == 202
+    assert response.headers["Cache-Control"] == "no-store"
     identifier = response.json()["correlationId"]
     assert UUID(identifier).version == 4
     topic, message, retain = broker.sent[0]

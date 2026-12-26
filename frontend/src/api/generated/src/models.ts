@@ -402,6 +402,15 @@ export type TimelineForbiddenProblem = {
   type: "https://github.com/mathisarends/circadia/problems/timeline_forbidden";
   [key: string]: unknown;
 };
+export type TimelineUnauthenticatedProblem = {
+  code: "timeline_unauthenticated";
+  detail?: string;
+  instance?: string;
+  status: 401;
+  title: string;
+  type: "https://github.com/mathisarends/circadia/problems/timeline_unauthenticated";
+  [key: string]: unknown;
+};
 export type TimelineUnavailableProblem = {
   code: "timeline_unavailable";
   detail?: string;

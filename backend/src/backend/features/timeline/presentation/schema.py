@@ -5,7 +5,7 @@ from uuid import uuid4
 from pydantic import AwareDatetime, Field, model_validator
 
 from backend.presentation import Schema
-from circadia.adapters.timeline import Kind, Metric
+from circadia.adapters.timeline import EventFilter, Kind, Metric, PeriodFilter
 
 
 class _Window(Schema):
@@ -30,10 +30,28 @@ class EventQuery(_Window):
     kind: Kind | None = None
     after: int = Field(default=0, ge=0, lt=2**63)
 
+    def filters(self) -> EventFilter:
+        return EventFilter(
+            room=self.room,
+            device=self.device,
+            kind=self.kind,
+            since=self.since,
+            until=self.until,
+        )
+
 
 class PeriodQuery(_Window):
     metric: Metric | None = None
     offset: int = Field(default=0, ge=0, lt=2**63)
+
+    def filters(self) -> PeriodFilter:
+        return PeriodFilter(
+            room=self.room,
+            device=self.device,
+            metric=self.metric,
+            since=self.since,
+            until=self.until,
+        )
 
 
 class Action(StrEnum):

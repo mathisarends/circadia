@@ -51,4 +51,4 @@ curl -H "Authorization: Bearer $BACKEND_TIMELINE_CONTROL_TOKEN" \
 
 The backend validates the [intent](mqtt.md#what-you-can-ask-for) against the configuration and publishes once without retain. A `202` response contains a `correlationId`, generated if omitted. It acknowledges publication. The engine can still be offline or decline the request. Follow `intent.received` and subsequent changes by `correlation_id` for evidence of the outcome. A correlation ID does not deduplicate commands.
 
-Missing or insufficient credentials return 403. Invalid filters or requests return 422. Unavailable storage, missing configuration or broker errors return 503.
+The Canon gates check the bearer token before passing a request to the handler. Missing or unknown credentials return 401 with a Bearer challenge. A valid token with the wrong permission returns 403. Invalid filters or requests return 422. Unavailable storage, missing configuration or broker errors return 503.

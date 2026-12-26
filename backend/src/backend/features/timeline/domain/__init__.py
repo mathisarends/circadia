@@ -1,4 +1,15 @@
-from .errors import AccessDeniedError, InvalidIntentError, UnavailableError
+from .errors import (
+    AccessDeniedError,
+    AuthenticationError,
+    InvalidIntentError,
+    UnavailableError,
+)
 from .permissions import Permission
 
-__all__ = ["AccessDeniedError", "InvalidIntentError", "Permission", "UnavailableError"]
+__all__ = [
+    "AccessDeniedError",
+    "AuthenticationError",
+    "InvalidIntentError",
+    "Permission",
+    "UnavailableError",
+]
