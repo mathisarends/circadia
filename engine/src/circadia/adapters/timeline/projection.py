@@ -1,8 +1,9 @@
 import sqlite3
 
+from circadia.adapters.timeline import periods, rooms
 from circadia.adapters.timeline.events import Entry, Observation, Recording
 
-_REVISION = 1
+_REVISION = 3
 
 SCHEMA = """
         CREATE TABLE IF NOT EXISTS checkpoint (
@@ -28,6 +29,16 @@ def advance(db: sqlite3.Connection, *, rebuild: bool = False) -> None:
         raise ValueError("This timeline needs a newer engine")
     if rebuild or revision < _REVISION or _late(db, sequence):
         db.execute("DELETE FROM latest")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS heartbeat "
+            "(id INTEGER PRIMARY KEY, recorded_at TEXT NOT NULL)"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS recorder "
+            "(id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)"
+        )
+        periods.reset(db)
+        rooms.reset(db)
         sequence = 0
     rows = db.execute(
         "SELECT sequence, recorded_at, body FROM events NOT INDEXED WHERE sequence > ? "
@@ -58,7 +69,15 @@ def _late(db: sqlite3.Connection, sequence: int) -> bool:
 def _apply(db: sqlite3.Connection, entry: Entry) -> None:
     event = entry.event
     if isinstance(event.payload, Recording):
+        db.execute(
+            "INSERT OR REPLACE INTO recorder VALUES(1, ?)", (event.payload.state,)
+        )
+        periods.interrupt(db, entry)
+        rooms.clear(db)
         db.execute("DELETE FROM latest")
+    else:
+        periods.advance(db, entry)
+        rooms.apply(db, entry)
     db.execute(
         "INSERT OR REPLACE INTO latest VALUES (?, ?, ?, ?)",
         (event.payload.kind, event.room or "", event.device or "", entry.sequence),

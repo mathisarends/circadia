@@ -2,10 +2,12 @@ import sqlite3
 from collections.abc import Generator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
-from circadia.adapters.timeline.events import Entry, Kind, Observation
+from circadia.adapters.timeline.events import Entry, Kind, Observation, stamp
+from circadia.adapters.timeline.periods import Period, PeriodFilter, read_periods
+from circadia.adapters.timeline.state import Snapshot, observation_limit, snapshot
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -23,6 +25,9 @@ class Page:
     cursor: int
     discarded_through: int
     has_more: bool
+
+
+_ALL_PERIODS = PeriodFilter()
 
 
 class Timeline:
@@ -66,6 +71,22 @@ class Timeline:
             has_more=more,
         )
 
+    def state(self, now: datetime, *, room: str | None = None) -> Snapshot:
+        with self._snapshot() as db:
+            return snapshot(db, now, room)
+
+    def periods(
+        self,
+        now: datetime,
+        filters: PeriodFilter = _ALL_PERIODS,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[Period, ...]:
+        with self._snapshot() as db:
+            through = observation_limit(db, now)
+            return read_periods(db, filters, through, limit=limit, offset=offset)
+
     def latest(self) -> tuple[Entry, ...]:
         with self._snapshot() as db:
             rows = db.execute(
@@ -81,12 +102,6 @@ class Timeline:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
             yield db
-
-
-def stamp(value: datetime) -> str:
-    if value.utcoffset() is None:
-        raise ValueError("Timeline timestamps must include an offset")
-    return value.astimezone(UTC).isoformat(timespec="microseconds")
 
 
 def _entry(row: sqlite3.Row) -> Entry:
