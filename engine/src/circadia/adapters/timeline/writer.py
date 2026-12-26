@@ -1,12 +1,18 @@
 import asyncio
 import sqlite3
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 
-from circadia.adapters.timeline.events import Boundary, Observation, Payload, Recording
+from circadia.adapters.timeline.events import (
+    Boundary,
+    Entry,
+    Observation,
+    Payload,
+    Recording,
+)
 from circadia.adapters.timeline.store import EventStore
-from circadia.application import Clock, Journal
+from circadia.application import REQUEST_ID, Clock, Journal
 
 _MAINTENANCE_SECONDS = 60
 _CAPACITY = 1024
@@ -21,6 +27,10 @@ class Writer:
         self._pending: list[Observation] = []
         self._overflow = 0
         self._closed = False
+        self._listeners: list[Callable[[list[Entry]], None]] = []
+
+    def subscribe(self, listener: Callable[[list[Entry]], None]) -> None:
+        self._listeners.append(listener)
 
     def emit(
         self,
@@ -34,6 +44,8 @@ class Writer:
         if len(self._pending) >= _CAPACITY:
             self._overflow += 1
             return
+        if correlation_id is None:
+            correlation_id = REQUEST_ID.get()
         self._pending.append(
             Observation(
                 occurred_at=self._clock.local(),
@@ -78,7 +90,7 @@ class Writer:
                     )
                 )
             try:
-                await asyncio.to_thread(self._store.append, batch, now=now)
+                entries = await asyncio.to_thread(self._store.append, batch, now=now)
             except (sqlite3.Error, OSError, ValueError, OverflowError) as exc:
                 if not lost:
                     since = batch[0].occurred_at if batch else now
@@ -88,6 +100,8 @@ class Writer:
                 )
             else:
                 lost = 0
+                for listener in self._listeners:
+                    listener(entries)
             if stopping:
                 return
 

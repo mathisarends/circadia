@@ -11,10 +11,10 @@ from hueify.clip.models import ResourceType
 from z2mify import Z2M, Z2MError
 
 from circadia.adapters.mqtt import broker_client
-from circadia.adapters.room_api import RoomReport
+from circadia.adapters.room_api import RequestDecoder, RoomReport
 from circadia.adapters.topics import MqttTopic
 from circadia.adapters.zigbee import mqtt_transport
-from circadia.config import HueSettings, MqttSettings
+from circadia.config import Config, HueSettings, MqttSettings
 
 _TIMEOUT_SECONDS = 10
 _DISCOVERY_ID = "circadia-discover"
@@ -53,6 +53,20 @@ class Discovery(TypedDict):
     rooms: NotRequired[list[_Room]]
     lights: NotRequired[list[_Light]]
     scenes: NotRequired[list[_Scene]]
+
+
+async def send_intent(
+    config: Config, room: str, body: bytes, *, settings: MqttSettings
+) -> None:
+    topic = f"{MqttTopic.ROOM_PREFIX}{room}{MqttTopic.INTENT_SUFFIX}"
+    decoder = RequestDecoder(config)
+    if decoder.request(topic, body) is None:
+        raise ValueError("Invalid intent address")
+    try:
+        async with asyncio.timeout(_TIMEOUT_SECONDS), broker_client(settings) as client:
+            await client.publish(topic, body, qos=1, retain=False)
+    except (aiomqtt.MqttError, TimeoutError) as exc:
+        raise ConnectionError("Could not publish the intent") from exc
 
 
 async def read_room(room: str, settings: MqttSettings) -> RoomReport:

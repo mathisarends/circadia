@@ -22,6 +22,7 @@ class Kind(StrEnum):
     CLIMATE = "climate.measured"
     HEATING = "heating.target"
     THERMOSTAT = "thermostat.reported"
+    INTENT = "intent.received"
 
 
 class Boundary(StrEnum):
@@ -33,6 +34,7 @@ class Boundary(StrEnum):
 
 class Origin(StrEnum):
     AUTOMATIC = "automatic"
+    REQUESTED = "requested"
     MANUAL = "manual"
     UNKNOWN = "unknown"
 
@@ -98,6 +100,11 @@ class Thermostat(_Record):
     switched_off: bool | None
 
 
+class Intent(_Record):
+    kind: Literal[Kind.INTENT] = Kind.INTENT
+    action: str
+
+
 type Payload = Annotated[
     Recording
     | Activity
@@ -106,7 +113,8 @@ type Payload = Annotated[
     | Lighting
     | Climate
     | Heating
-    | Thermostat,
+    | Thermostat
+    | Intent,
     Field(discriminator="kind"),
 ]
 

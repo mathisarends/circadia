@@ -2,11 +2,13 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import aclosing, suppress
 from datetime import UTC
+from uuid import uuid4
 
 import aiomqtt
 
 from circadia.adapters.encoding import encode
 from circadia.adapters.room_api import RequestDecoder, state_payload
+from circadia.adapters.timeline import Entry
 from circadia.adapters.topics import MqttTopic
 from circadia.application import Clock, Engine, Journal, RoomInbox
 from circadia.config import Config, MqttSettings
@@ -29,7 +31,16 @@ class MqttGateway:
         self._clock = clock
         self._log = log
         self._client: aiomqtt.Client | None = None
+        self._events: asyncio.Queue[Entry] = asyncio.Queue(maxsize=256)
         self._publish_error: aiomqtt.MqttError | None = None
+
+    def notify(self, batch: list[Entry]) -> None:
+        if self._client is None:
+            return
+        for entry in batch:
+            if self._events.full():
+                self._events.get_nowait()
+            self._events.put_nowait(entry)
 
     async def rebind(self, config: Config) -> None:
         removed = self._rooms.difference(config.rooms)
@@ -106,9 +117,27 @@ class MqttGateway:
                 if self._publish_error is not None:
                     raise self._publish_error
             await _retain(client, MqttTopic.STATUS, _ONLINE)
-            await self._consume(client, inbox)
+            stream = asyncio.create_task(self._stream(client))
+            try:
+                await self._consume(client, inbox)
+            finally:
+                stream.cancel()
+                await asyncio.gather(stream, return_exceptions=True)
         finally:
             self._client = None
+            self._events = asyncio.Queue(maxsize=256)
+
+    async def _stream(self, client: aiomqtt.Client) -> None:
+        while True:
+            entry = await self._events.get()
+            try:
+                await client.publish(
+                    MqttTopic.EVENTS, entry.model_dump_json(), qos=1, retain=False
+                )
+            except aiomqtt.MqttError as exc:
+                self._log.record(
+                    "timeline_publish_failed", "", error=type(exc).__name__
+                )
 
     async def _consume(self, client: aiomqtt.Client, inbox: RoomInbox) -> None:
         messages = _messages_with_idle_checks(
@@ -126,7 +155,7 @@ class MqttGateway:
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
-            events = self._requests.decode(
+            request = self._requests.request(
                 topic,
                 bytes(message.payload),
                 retained=message.retain,
@@ -135,8 +164,9 @@ class MqttGateway:
         except (ValueError, OverflowError, RecursionError) as exc:
             self._log.record("invalid_payload", "", topic=topic, error=str(exc))
             return
-        for room, event in events:
-            inbox.put(room, event)
+        if request is not None:
+            request_id = request.correlation_id or str(uuid4())
+            inbox.put(request.room, request.event, request_id=request_id)
 
 
 def broker_client(

@@ -1,5 +1,6 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from copy import replace
 
 from circadia import heating
 from circadia.adapters.timeline.events import (
@@ -7,16 +8,19 @@ from circadia.adapters.timeline.events import (
     Availability,
     Boundary,
     Climate,
+    Entry,
     Heating,
+    Intent,
     Kind,
     Light,
     Lighting,
+    Origin,
     Recording,
     Thermostat,
 )
 from circadia.adapters.timeline.store import EventStore
 from circadia.adapters.timeline.writer import Writer
-from circadia.application import Clock, Journal
+from circadia.application import REQUEST_ID, Clock, Journal
 from circadia.config import Config, TimelineSettings
 from circadia.domain import (
     Event,
@@ -29,14 +33,25 @@ from circadia.domain import (
 
 class Capture:
     def __init__(
-        self, config: Config, writer: Writer, motion_seconds: int, *, simulated: bool
+        self,
+        config: Config,
+        writer: Writer,
+        motion_seconds: int,
+        *,
+        simulated: bool,
+        publish_events: bool = False,
     ) -> None:
+        self._publish = publish_events
         self._simulated = simulated
         self._readings: dict[tuple[str, Kind], Lighting | Climate] = {}
         self._targets: dict[str, heating.Target] = {}
         self._config = config
         self._writer = writer
         self._motion_seconds = motion_seconds
+
+    def publish_to(self, listener: Callable[[list[Entry]], None]) -> None:
+        if self._publish:
+            self._writer.subscribe(listener)
 
     def rebind(self, config: Config) -> None:
         self._config = config
@@ -45,6 +60,8 @@ class Capture:
         self._writer.emit("engine", Recording(state=Boundary.CONFIG))
 
     def observe(self, room: str, event: Event, previous: State) -> None:
+        if REQUEST_ID.get() is not None:
+            self._writer.emit("mqtt", Intent(action=event.kind), room=room)
         match event:
             case ZigbeeBridgeAvailabilityEvent(online=online):
                 self._writer.emit("zigbee", Availability(online=online), room=room)
@@ -116,6 +133,8 @@ class Capture:
             )
 
     def lamp(self, room: str, lamp: str, light: Light) -> None:
+        if REQUEST_ID.get() is not None:
+            light = replace(light, origin=Origin.REQUESTED)
         name = self._config.lamp_names(room).get(lamp, lamp)
         self._writer.emit("hue", light, room=room, device=name)
 
@@ -137,4 +156,10 @@ async def recording(
         store = EventStore(settings.timeline, keep_days=settings.keep_days)
         writer = Writer(store, clock, log)
         async with writer.running():
-            yield Capture(config, writer, settings.motion_seconds, simulated=simulated)
+            yield Capture(
+                config,
+                writer,
+                settings.motion_seconds,
+                simulated=simulated,
+                publish_events=settings.publish_events,
+            )

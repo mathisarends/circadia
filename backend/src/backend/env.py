@@ -1,17 +1,31 @@
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class EnvSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="BACKEND_", frozen=True)
+    model_config = SettingsConfigDict(
+        env_prefix="BACKEND_", frozen=True, hide_input_in_errors=True
+    )
 
     frontend_base_url: str = "http://localhost:5173"
     home_directory: Path = Path("local/simulated-home")
     live_climate: bool = False
+    timeline: Path | None = None
+    engine_config: Path | None = None
+    timeline_read_token: SecretStr | None = Field(default=None, min_length=24)
+    timeline_control_token: SecretStr | None = Field(default=None, min_length=24)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    @model_validator(mode="after")
+    def separate_tokens(self) -> Self:
+        credentials = (self.timeline_read_token, self.timeline_control_token)
+        tokens = [secret for secret in credentials if secret is not None]
+        if len(set(tokens)) != len(tokens):
+            raise ValueError("Use a different token for each timeline permission")
+        return self
 
     @field_validator("frontend_base_url")
     @classmethod

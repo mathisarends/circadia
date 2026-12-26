@@ -1,3 +1,20 @@
+export type Action = "scene" | "off" | "mode" | "set_override" | "clear_override" | "context";
+export type Activity = {
+  active: boolean;
+  detector: "motion" | "presence";
+  holdSeconds?: number;
+  kind: "sensor.activity";
+};
+export type Availability = {
+  kind: "sensor.availability";
+  online: boolean;
+};
+export type Boundary = "started" | "stopped" | "gap" | "reconfigured";
+export type Climate = {
+  humidity: number | null;
+  kind: "climate.measured";
+  temperature: number | null;
+};
 export type DayEvent = {
   at: string;
   kind: "leave" | "return" | "visit" | "clear" | "turn";
@@ -37,6 +54,12 @@ export type DoorSchema = {
   x: number;
   z: number;
 };
+export type Ending = "cleared" | "expired" | "interrupted" | "changed";
+export type Entry = {
+  event: Observation;
+  recordedAt: string;
+  sequence: number;
+};
 export type ForbiddenOriginProblem = {
   code: "forbidden_origin";
   detail?: string;
@@ -48,6 +71,11 @@ export type ForbiddenOriginProblem = {
 };
 export type HealthResponse = {
   status?: "ok";
+};
+export type Heating = {
+  kind: "heating.target";
+  reason: string;
+  temperature: number;
 };
 export type HeatingStepSchema = {
   away: number;
@@ -91,6 +119,27 @@ export type HomeSchema = {
   /** Hue rooms without a floor plan */
   waitingRooms: WaitingRoomSchema[];
 };
+export type Intent = {
+  action: string;
+  kind: "intent.received";
+};
+export type IntentRejectedProblem = {
+  code: "intent_rejected";
+  detail?: string;
+  instance?: string;
+  status: 422;
+  title: string;
+  type: "https://github.com/mathisarends/circadia/problems/intent_rejected";
+  [key: string]: unknown;
+};
+export type IntentSchema = {
+  action: Action;
+  correlationId?: string | null;
+  mode?: string | null;
+  scene?: string | null;
+  source?: string | null;
+  state?: string | null;
+};
 export type InternalServerProblem = {
   code: "internal_error";
   detail?: string;
@@ -100,6 +149,7 @@ export type InternalServerProblem = {
   type: "https://github.com/mathisarends/circadia/problems/internal_error";
   [key: string]: unknown;
 };
+export type Kind = "recording" | "sensor.activity" | "sensor.availability" | "light.changed" | "lighting.changed" | "climate.measured" | "heating.target" | "thermostat.reported" | "intent.received";
 export type LampChangedEvent = {
   lamp: LampStateSchema;
   type: "lamp";
@@ -124,15 +174,72 @@ export type LampStateSchema = {
   isOn: boolean;
   light: LightSchema;
 };
+export type LampStatus = {
+  brightness: number | null;
+  device: string;
+  mirek: number | null;
+  on: boolean | null;
+  origin: Origin;
+  sequence: number;
+};
 export type LampSwitchSchema = {
   isOn: boolean;
+};
+export type Light = {
+  brightness?: number | null;
+  kind: "light.changed";
+  mirek?: number | null;
+  on?: boolean | null;
+  origin: Origin;
+  properties?: string[];
+  scene?: string | null;
+  snapshot?: boolean;
 };
 export type LightSchema = {
   brightness: number;
   warmth: number;
 };
+export type Lighting = {
+  kind: "lighting.changed";
+  manual: boolean;
+  mode: string | null;
+  on: boolean | null;
+  scene: string | null;
+  simulated: boolean;
+};
 export type Lux = number;
+export type Metric = "room.visit" | "light.on" | "lighting.override";
 export type Name = string;
+export type Observation = {
+  correlationId?: string | null;
+  device?: string | null;
+  id?: string;
+  occurredAt: string;
+  payload: Payload;
+  room?: string | null;
+  source: string;
+  version?: 1;
+};
+export type Origin = "automatic" | "requested" | "manual" | "unknown";
+export type Page = {
+  cursor: number;
+  discardedThrough: number;
+  events: Entry[];
+  hasMore: boolean;
+};
+export type Payload = Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent;
+export type Period = {
+  device: string | null;
+  durationSeconds: number;
+  endSequence: number | null;
+  endedAt: string | null;
+  ending: Ending | null;
+  estimated: boolean;
+  metric: Metric;
+  room: string | null;
+  startSequence: number;
+  startedAt: string;
+};
 export type PhaseSchema = {
   /** Minutes */
   fade: number;
@@ -171,6 +278,14 @@ export type HttpProblem = {
   title: string;
   type: string;
   [key: string]: unknown;
+};
+export type ReceiptSchema = {
+  correlationId: string;
+};
+export type Recording = {
+  kind: "recording";
+  lost?: number;
+  state: Boundary;
 };
 export type RequestValidationProblem = {
   code: "validation_error";
@@ -218,6 +333,18 @@ export type RoomSchema = {
   x: number;
   z: number;
 };
+export type RoomStatus = {
+  climate: Climate | null;
+  estimated: boolean;
+  heating: Heating | null;
+  lamps: LampStatus[];
+  lastMotion: string | null;
+  lighting: Lighting | null;
+  observedAt: string;
+  occupied: boolean | null;
+  occupiedSince: string | null;
+  room: string;
+};
 export type RoomType = "buero" | "flur" | "schlafen" | "wohnen";
 export type SensorChangedEvent = {
   sensor: SensorStateSchema;
@@ -239,6 +366,12 @@ export type SensorStateSchema = {
   id: string;
   isActive: boolean;
 };
+export type Snapshot = {
+  cursor: number;
+  rooms: RoomStatus[];
+  status: Status;
+  updatedAt: string | null;
+};
 export type SnapshotEvent = {
   home: HomeSchema;
   lamps: LampStateSchema[];
@@ -247,12 +380,46 @@ export type SnapshotEvent = {
   sensors: SensorStateSchema[];
   type: "snapshot";
 };
+export type Status = "live" | "stale" | "stopped" | "offline";
 export type SunEvent = "rise" | "set";
 export type SunTimesSchema = {
   rise: number;
   set: number;
 };
 export type Temperature = number;
+export type Thermostat = {
+  kind: "thermostat.reported";
+  measured: number | null;
+  setpoint: number | null;
+  switchedOff: boolean | null;
+};
+export type TimelineForbiddenProblem = {
+  code: "timeline_forbidden";
+  detail?: string;
+  instance?: string;
+  status: 403;
+  title: string;
+  type: "https://github.com/mathisarends/circadia/problems/timeline_forbidden";
+  [key: string]: unknown;
+};
+export type TimelineUnauthenticatedProblem = {
+  code: "timeline_unauthenticated";
+  detail?: string;
+  instance?: string;
+  status: 401;
+  title: string;
+  type: "https://github.com/mathisarends/circadia/problems/timeline_unauthenticated";
+  [key: string]: unknown;
+};
+export type TimelineUnavailableProblem = {
+  code: "timeline_unavailable";
+  detail?: string;
+  instance?: string;
+  status: 503;
+  title: string;
+  type: "https://github.com/mathisarends/circadia/problems/timeline_unavailable";
+  [key: string]: unknown;
+};
 export type ViewAngle = [number, number];
 export type WaitingRoomSchema = {
   applied: { [key: string]: RoomLightSchema };
