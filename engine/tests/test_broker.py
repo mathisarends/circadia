@@ -528,6 +528,10 @@ async def _exercise_recognition(config: Config, port: int) -> None:
         await observer.subscribe("circadia/status")
         await observer.subscribe("circadia/events", qos=1)
         await observer.publish(topic, json.dumps(report), qos=1, retain=True)
+        await observer.publish("zigbee2mqtt/bridge/devices", "[]", qos=1, retain=True)
+        await observer.publish(
+            "zigbee2mqtt/bridge/state", '{"state":"online"}', qos=1, retain=True
+        )
         service = asyncio.create_task(serve(config, simulate_lights=True))
         try:
             async for message in observer.messages:
@@ -536,6 +540,8 @@ async def _exercise_recognition(config: Config, port: int) -> None:
                     and message.payload == b"online"
                 ):
                     break
+            await observer.subscribe(HALLWAY_STATE)
+            await hallway_state(observer, lambda state: state["bridge"])
             invalid = json.dumps({**report, "person": "private-name"})
             await observer.publish(topic, invalid, qos=1)
             payload = json.dumps({**report, "id": str(UUID(int=2))})
