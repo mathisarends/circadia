@@ -52,9 +52,14 @@ export interface HeatingStep {
 export interface Light {
   brightness: number;
   warmth: number;
+  color?: string | null;
 }
 
 export interface RoomLight extends Light {
+  hueBase?: string;
+  absolute?: boolean;
+  dynamic?: boolean;
+  adaptive?: boolean;
   lamps?: Record<string, Light>;
 }
 
@@ -83,6 +88,8 @@ export interface Room extends Floor {
   holdSeconds: number;
   lamps: Lamp[];
   sensors: Sensor[];
+  hueScenes?: Record<string, string>;
+  canAdapt?: boolean;
   applied: LightByPhase;
   draft: LightByPhase;
   wantsDoor: boolean;
@@ -92,6 +99,8 @@ export interface Room extends Floor {
 }
 
 export interface WaitingRoom {
+  hueScenes?: Record<string, string>;
+  canAdapt?: boolean;
   id: string;
   name: string;
   holdSeconds: number;

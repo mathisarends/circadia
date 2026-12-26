@@ -16,6 +16,7 @@ from circadia.application import LightUnavailable
 from circadia.config import Config, load
 from circadia.domain import (
     ApplyScene,
+    Levels,
     LightAvailabilityEvent,
     ManualLightChangeEvent,
     RestoreManual,
@@ -564,6 +565,16 @@ def hallway_with_scene() -> Config:
             "rooms/hallway/lamps/wall": {"hue": "Hallway wall"},
             "rooms/hallway/hue_room": "Hallway",
             "rooms/hallway/hue_scenes": {"red": "Abendrot"},
+            "rooms/hallway/scenes": {
+                "half": {"base": "red", "brightness_factor": 0.5},
+                "movie": {
+                    "base": "red",
+                    "brightness_factor": 0.2,
+                    "lamps": {"ceiling": "off"},
+                },
+                "moving": {"base": "red", "dynamic": True, "brightness": 35},
+                "fixed": {"base": "red", "brightness": 30},
+            },
             "ids/hue_rooms/Hallway": "00000000-0000-4000-8000-000000000030",
             "ids/hue_lamps/Hallway wall": "00000000-0000-4000-8000-000000000010",
             "ids/hue_scenes/Hallway/Abendrot": "00000000-0000-4000-8000-000000000020",
@@ -841,3 +852,162 @@ async def test_a_scene_edited_during_its_read_is_read_again() -> None:
         await asyncio.wait_for(recalling, 5)
         await lights.apply("flur", ApplyScene("red"))
         assert len(reads) == 2
+
+
+@pytest.fixture
+def sunset_bridge(hallway_with_scene: Config) -> FakeBridge:
+    room = hallway_with_scene.rooms["hallway"].settings
+    bridge = FakeBridge()
+    bridge.inventory["scene"] = [
+        {
+            "id": str(room.hue_scenes["red"]),
+            "metadata": {"name": "Abendrot"},
+            "group": {"rid": str(room.hue_room), "rtype": "room"},
+            "actions": [
+                {
+                    "target": {"rid": str(room.lamps[name].hue), "rtype": "light"},
+                    "action": {
+                        "on": {"on": True},
+                        "dimming": {"brightness": level},
+                        "color": {"xy": {"x": 0.62, "y": 0.31}},
+                    },
+                }
+                for name, level in (("ceiling", 80), ("wall", 40))
+            ],
+        }
+    ]
+    return bridge
+
+
+async def test_relative_scene_reuses_the_original_and_preserves_manual_choices(
+    hallway_with_scene: Config, sunset_bridge: FakeBridge
+) -> None:
+    bridge = sunset_bridge
+    ceiling = lamp_id(hallway_with_scene, "hallway", "ceiling")
+    wall = lamp_id(hallway_with_scene, "hallway", "wall")
+    events = []
+    async with bridge.follow(
+        hallway_with_scene, virtual_clock(), lambda _, event: events.append(event)
+    ) as lights:
+        await lights.apply("hallway", ApplyScene("half", 2))
+        targets = dict(bridge.writes)
+        assert targets[ceiling]["dimming"] == {"brightness": 40}
+        assert targets[wall] == {
+            "on": {"on": True},
+            "dimming": {"brightness": 20},
+            "color": {"xy": {"x": 0.62, "y": 0.31}},
+            "dynamics": {"duration": 2000},
+        }
+        bridge.report("light", wall, dimming={"brightness": 20})
+        await bridge.settle()
+        assert events == []
+        bridge.writes.clear()
+        await lights.apply("hallway", ApplyScene("movie"))
+        movie = dict(bridge.writes)
+        assert movie[ceiling]["on"] == {"on": False}
+        assert movie[wall]["dimming"] == {"brightness": 8}
+        bridge.writes.clear()
+        await lights.apply(
+            "hallway", ApplyScene("half", protected=frozenset({ceiling}))
+        )
+        assert [key for key, _ in bridge.writes] == [wall]
+        assert bridge.writes[0][1]["dimming"] == {"brightness": 20}
+
+
+@pytest.mark.parametrize(
+    ("name", "action", "level"),
+    [("moving", "dynamic_palette", 35), ("fixed", "active", 30)],
+)
+async def test_native_brightness_and_dynamic_recall(
+    hallway_with_scene: Config,
+    sunset_bridge: FakeBridge,
+    name: str,
+    action: str,
+    level: int,
+) -> None:
+    bridge = sunset_bridge
+    scene = str(hallway_with_scene.rooms["hallway"].settings.hue_scenes["red"])
+    async with bridge.follow(
+        hallway_with_scene, virtual_clock(), lambda *_: None
+    ) as lights:
+        await lights.apply("hallway", ApplyScene(name, 1.5))
+        assert bridge.writes == [
+            (
+                scene,
+                {
+                    "recall": {
+                        "action": action,
+                        "duration": 1500,
+                        "dimming": {"brightness": level},
+                    }
+                },
+            )
+        ]
+        wall = lamp_id(hallway_with_scene, "hallway", "wall")
+        await lights.apply("hallway", ApplyScene(name, only=frozenset({wall})))
+        assert bridge.writes[-1][0] == wall
+        assert bridge.writes[-1][1]["dimming"] == {"brightness": level}
+
+
+async def test_palette_motion_is_not_a_manual_change_but_a_dimmer_is(
+    hallway_with_scene: Config, sunset_bridge: FakeBridge
+) -> None:
+    bridge = sunset_bridge
+    clock = virtual_clock()
+    wall = lamp_id(hallway_with_scene, "hallway", "wall")
+    events = []
+    async with bridge.follow(
+        hallway_with_scene, clock, lambda _, event: events.append(event)
+    ) as lights:
+        await lights.apply("hallway", ApplyScene("moving"))
+        clock.seconds += 15
+        bridge.report(
+            "light",
+            wall,
+            color={"xy": {"x": 0.3, "y": 0.4}},
+            dynamics={"status": "dynamic_palette"},
+        )
+        await bridge.settle()
+        assert events == []
+        bridge.report(
+            "light",
+            wall,
+            dimming={"brightness": 70},
+            dynamics={"status": "dynamic_palette"},
+        )
+        await bridge.settle()
+        assert events == [
+            ManualLightChangeEvent(
+                on=True, light=wall, properties=frozenset({"brightness"})
+            )
+        ]
+
+
+async def test_daylight_scales_scene_brightness_without_changing_color(
+    sunset_bridge: FakeBridge,
+) -> None:
+    config = example(
+        "adaptive",
+        {
+            "rooms/studio/hue_room": "Studio",
+            "ids/hue_rooms/Studio": "00000000-0000-4000-8000-000000000030",
+            "rooms/studio/hue_scenes": {"red": "Abendrot"},
+            "ids/hue_scenes/Studio/Abendrot": "00000000-0000-4000-8000-000000000020",
+            "ids/hue_lamps/Studio Strip": "00000000-0000-4000-8000-000000000010",
+            "rooms/studio/schedule/day": None,
+            "rooms/studio/light/day": {
+                "base": "red",
+                "brightness_factor": 0.5,
+                "adaptive": True,
+            },
+        },
+    )
+    plan = config.rooms["studio"].policy.rules.adaptive
+    assert plan is not None
+    assert "red" in plan.exempt_scenes and "light.day" not in plan.exempt_scenes
+    async with sunset_bridge.follow(config, virtual_clock(), lambda *_: None) as lights:
+        await lights.apply("studio", ApplyScene("light.day", levels=Levels(50, 4500)))
+        reading = dict(sunset_bridge.writes)[lamp_id(config, "studio", "reading")]
+        assert reading["dimming"] == {"brightness": 20}
+        assert reading["color"] == {"xy": {"x": 0.62, "y": 0.31}}
+        assert "color_temperature" not in reading

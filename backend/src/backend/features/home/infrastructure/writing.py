@@ -15,7 +15,7 @@ from backend.features.home.domain import (
     Room,
     RoomLight,
 )
-from circadia.config import Config, duration
+from circadia.config import Config, HueVariant, duration
 from circadia.reconcile import SensorInventory
 
 from .reading import SUN_WORDS
@@ -126,14 +126,17 @@ class HomeWriter:
     def _write_light(self, room: str, phase: str, light: RoomLight) -> None:
         settings = self.config.home.rooms[room]
         aliases = {str(lamp.hue): alias for alias, lamp in settings.lamps.items()}
-        lamps = {
-            aliases[lamp]: _light_entry(own)
-            for lamp, own in light.lamps.items()
-            if lamp in aliases
-        }
-        entry = _light_entry(light, lamps or None)
+        if light.hue_base is not None:
+            entry = _hue_entry(light, aliases)
+        else:
+            lamps = {
+                aliases[lamp]: _light_entry(own)
+                for lamp, own in light.lamps.items()
+                if lamp in aliases
+            }
+            entry = _light_entry(light, lamps or None)
         self.changes["rooms", room, "light", phase] = entry.model_dump(
-            exclude_none=True
+            exclude_defaults=True
         )
         if phase in settings.schedule:
             self.changes["rooms", room, "schedule", phase] = None
@@ -195,6 +198,32 @@ def _phase_entry(phase: Phase) -> _PhaseEntry:
         name=None if phase.name == phase.id.capitalize() else phase.name,
         fade=duration(round(phase.fade) * 60),
     )
+
+
+def _hue_entry(light: RoomLight, aliases: Mapping[str, str]) -> HueVariant:
+    entry: dict[str, object] = {"base": light.hue_base}
+    if light.absolute:
+        entry["brightness"] = light.brightness
+    elif light.brightness != 100:
+        entry["brightness_factor"] = light.brightness / 100
+    if light.dynamic:
+        entry["dynamic"] = True
+    if light.adaptive:
+        entry["adaptive"] = True
+    lamps: dict[str, object] = {}
+    for key, own in light.lamps.items():
+        if key not in aliases:
+            raise HomeRejectedError("A Hue scene can only change lamps of its room")
+        alias = aliases[key]
+        if own.brightness == 0:
+            lamps[alias] = "off"
+        elif own.color is not None:
+            lamps[alias] = {"brightness": own.brightness, "color": own.color}
+        else:
+            lamps[alias] = _light_entry(own).model_dump(exclude_none=True)
+    if lamps:
+        entry["lamps"] = lamps
+    return HueVariant.model_validate(entry)
 
 
 def _light_entry(

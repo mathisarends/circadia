@@ -19,7 +19,7 @@ def problems(text: str) -> list[str]:
     return [str(problem) for problem in error.value.problems]
 
 
-@pytest.mark.parametrize("name", ["circadia", "ambient", "zones", "adaptive"])
+@pytest.mark.parametrize("name", ["circadia", "ambient", "zones", "adaptive", "hue"])
 def test_bundled_configurations_automate_every_room(name: str) -> None:
     config = load(Path("config") / f"{name}.yml")
     assert config.rooms.keys() == config.home.rooms.keys()
@@ -472,3 +472,33 @@ def test_a_mistake_in_the_phase_light_is_explained_once(
 ) -> None:
     [problem] = problems(edited("ambient", {**PHASE_LIGHT, **entries}))
     assert expected in problem
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"base": "missing"}, "no Hue scene"),
+        (
+            {"brightness": 60, "brightness_factor": 0.3},
+            "Use either brightness or brightness_factor",
+        ),
+        ({"brightness_factor": -0.5}, "brightness_factor"),
+        ({"brightness_factor": 1.1}, "brightness_factor"),
+        ({"brightness": 0}, "brightness"),
+        ({"dynamic": True, "lamps": {"decke": "off"}}, "Dynamic scenes"),
+        ({"dynamic": True, "brightness_factor": 0.5}, "Dynamic scenes"),
+        ({"lamps": {"unknown": "off"}}, "no lamp"),
+        ({"adaptive": True}, "Configure adaptive"),
+    ],
+)
+def test_invalid_hue_options(options: Entries, message: str) -> None:
+    text = edited(
+        "ambient",
+        {
+            f"{LIVING}/hue_scenes": {"sunset": "Sunset"},
+            "ids/hue_scenes/Wohnzimmer/Sunset": HUE_ID,
+            f"{LIVING}/scenes/kino": {"base": "sunset", **options},
+        },
+    )
+    with pytest.raises(ConfigError, match=message):
+        parse(text)

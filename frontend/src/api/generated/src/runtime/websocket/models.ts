@@ -12,6 +12,7 @@ export type HomeSchema = import("../../models.js").HomeSchema;
 export type LampChangedEvent = import("../../models.js").LampChangedEvent;
 export type LampKind = import("../../models.js").LampKind;
 export const LampKind = {"CEILING": "ceiling", "TABLE": "table", "FLOOR": "floor"} as const;
+export type LampLightSchema = import("../../models.js").LampLightSchema;
 export type LampSchema = import("../../models.js").LampSchema;
 export type LampStateSchema = import("../../models.js").LampStateSchema;
 export type LightSchema = import("../../models.js").LightSchema;

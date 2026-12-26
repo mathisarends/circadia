@@ -41,19 +41,34 @@ export class LightEditor {
     player.showTime(time);
   }
 
+  setPhaseLight(room: Room, phaseId: string, light: RoomLight, remember = true) {
+    const { home, player, lights } = this.studio;
+    if (remember) this.studio.addUndoStep(home.remember());
+    room.draft[phaseId] = light;
+    this.studio.hints.lightWasChanged = true;
+    player.showTime(lights.timeOfFullLight(home.phaseIndexOf(phaseId)));
+  }
+
   private shiftLamp(lamp: Lamp, phaseId: string, before: LightByRoom, step: LightStep) {
     const room = this.studio.home.roomOf(lamp)!;
     const { lamps = {}, ...base } = before.get(room)!;
+    if (base.dynamic) return;
     const { [lamp.id]: ownLight = base, ...others } = lamps;
     const light = shifted(ownLight, step.brightness, step.warmth);
-    const ownLights: Record<string, Light> = looksLike(light, base)
-      ? others
-      : { ...others, [lamp.id]: light };
+    if (ownLight.color && !step.warmth) light.color = ownLight.color;
+    const ownLights: Record<string, Light> =
+      !light.color && looksLike(light, base) ? others : { ...others, [lamp.id]: light };
     room.draft[phaseId] = Object.keys(ownLights).length ? { ...base, lamps: ownLights } : base;
   }
 
   private shiftRoom(room: Room, phaseId: string, before: LightByRoom, step: LightStep) {
     const { lamps, ...base } = before.get(room)!;
+    if (base.hueBase) {
+      if (!step.brightness) return;
+      const brightness = shifted(base, step.brightness, 0).brightness;
+      room.draft[phaseId] = { ...before.get(room)!, brightness, absolute: base.absolute || base.dynamic };
+      return;
+    }
     const shift = (light: Light) => shifted(light, step.brightness, step.warmth);
     const light: RoomLight = shift(base);
     if (lamps)

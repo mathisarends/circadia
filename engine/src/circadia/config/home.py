@@ -6,9 +6,9 @@ from ipaddress import IPv4Address
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Discriminator, Field, Tag, model_validator
 
-from circadia.config.behavior import Behavior, Light, PhaseLight, Rule
+from circadia.config.behavior import Behavior, HueVariant, Light, PhaseLight, Rule
 from circadia.config.types import (
     Address,
     Duration,
@@ -186,6 +186,20 @@ class Equipment(Model):
     )
 
 
+def _scene_kind(value: object) -> str:
+    if isinstance(value, HueVariant) or (
+        isinstance(value, dict) and isinstance(value.get("base"), str)
+    ):
+        return "@hue"
+    return "@light"
+
+
+type SceneChoice[T] = Annotated[
+    Annotated[T, Tag("@light")] | Annotated[HueVariant, Tag("@hue")],
+    Discriminator(_scene_kind),
+]
+
+
 class HomeRoom(Behavior, Equipment):
     """A room with its lamps and sensors, and where it differs from the defaults."""
 
@@ -201,7 +215,7 @@ class HomeRoom(Behavior, Equipment):
         default=None,
         description="A room timeout between defaults and explicit room settings.",
     )
-    light: dict[Name, PhaseLight] = Field(
+    light: dict[Name, SceneChoice[PhaseLight]] = Field(
         default_factory=dict,
         description=(
             "The light of each phase. Takes the place of its entry in the schedule."
@@ -210,11 +224,11 @@ class HomeRoom(Behavior, Equipment):
     rules: tuple[Rule, ...] = Field(
         default=(), description="For each lamp the topmost matching rule wins."
     )
-    scenes: dict[Name, dict[Name, Light]] = Field(
+    scenes: dict[Name, SceneChoice[dict[Name, Light]]] = Field(
         default_factory=dict,
         description=(
-            "Lights for the lamps of this room. Lamps that a scene leaves out are off. "
-            "In a rule they stay as they are."
+            "A Hue variant or a map of lamp settings. Lamps missing from a map are "
+            "off, except in rules. A variant keeps the other lights of its base."
         ),
     )
 
@@ -287,7 +301,7 @@ class Home(Model):
     )
 
 
-def light_scenes(room: HomeRoom) -> dict[str, PhaseLight]:
+def light_scenes(room: HomeRoom) -> dict[str, PhaseLight | HueVariant]:
     return {_light_scene(phase): light for phase, light in room.light.items()}
 
 

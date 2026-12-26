@@ -20,7 +20,7 @@ from backend.features.home.domain import (
     WaitingRoom,
 )
 from circadia import heating
-from circadia.config import Config, HomeRoom, light_scenes
+from circadia.config import Config, HomeRoom, HueVariant, light_scenes
 from circadia.reconcile import SensorInventory
 
 from .floorplan import FloorPlan, RoomPlan
@@ -84,12 +84,27 @@ class HomeReader:
             sensors=tuple(self._sensors(name, settings, plan)),
             applied=_room_light(self.config, settings),
             wants_door=plan.wants_door,
+            hue_scenes=self._hue_scenes(settings),
+            can_adapt=settings.adaptive is not None,
         )
 
     def _waiting_room(self, name: str) -> WaitingRoom:
         settings = self._settings(name)
         light = _room_light(self.config, settings)
-        return WaitingRoom(name, settings.name or name, settings.turn_off_after, light)
+        return WaitingRoom(
+            name,
+            settings.name or name,
+            settings.turn_off_after,
+            light,
+            hue_scenes=self._hue_scenes(settings),
+            can_adapt=settings.adaptive is not None,
+        )
+
+    def _hue_scenes(self, settings: HomeRoom) -> dict[str, str]:
+        return {
+            alias: self._label(str(identifier))
+            for alias, identifier in settings.hue_scenes.items()
+        }
 
     def _settings(self, name: str) -> HomeRoom:
         known = name in self.config.home.rooms
@@ -204,6 +219,10 @@ def _light_of(config: Config, settings: HomeRoom, phase: str) -> RoomLight:
     scene = settings.schedule.get(phase, "")
     own = light_scenes(settings).get(scene)
     shared = config.home.scenes.get(scene)
+    if isinstance(own, HueVariant):
+        return _hue_light(settings, own)
+    if scene in settings.hue_scenes:
+        return RoomLight(100, 50, hue_base=scene)
     if own is not None:
         lamps = {
             str(settings.lamps[alias].hue): Light(light.brightness, light.warmth or 0)
@@ -219,6 +238,8 @@ def _light_of(config: Config, settings: HomeRoom, phase: str) -> RoomLight:
 
 def _light_of_scene(settings: HomeRoom, scene: str) -> RoomLight:
     named = settings.scenes[scene]
+    if isinstance(named, HueVariant):
+        return _hue_light(settings, named)
     lamps = {str(lamp.hue): Light(0, 0) for lamp in settings.lamps.values()}
     for alias, light in named.items():
         lamps[str(settings.lamps[alias].hue)] = Light(
@@ -228,6 +249,32 @@ def _light_of_scene(settings: HomeRoom, scene: str) -> RoomLight:
         return _UNKNOWN_LIGHT
     brightest = max(lamps.values(), key=lambda light: light.brightness)
     return RoomLight(brightest.brightness, brightest.warmth, lamps)
+
+
+def _hue_light(settings: HomeRoom, variant: HueVariant) -> RoomLight:
+    lamps = {}
+    for alias, value in variant.lamps.items():
+        key = str(settings.lamps[alias].hue)
+        if value == "off":
+            lamps[key] = Light(0, 0)
+        else:
+            lamps[key] = Light(value.brightness, value.warmth or 0, color=value.color)
+    brightness = variant.brightness
+    if brightness is None:
+        brightness = (
+            100
+            if variant.brightness_factor is None
+            else variant.brightness_factor * 100
+        )
+    return RoomLight(
+        brightness,
+        50,
+        lamps,
+        hue_base=variant.base,
+        absolute=variant.brightness is not None,
+        dynamic=variant.dynamic,
+        adaptive=variant.adaptive,
+    )
 
 
 def _minute_of(clock: time) -> int:

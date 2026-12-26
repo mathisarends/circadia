@@ -34,6 +34,7 @@ class Phase:
 class Light:
     brightness: float
     warmth: float
+    color: str | None = field(default=None, kw_only=True)
 
     def towards(self, other: Light, share: float) -> Light:
         return Light(
@@ -45,6 +46,10 @@ class Light:
 @dataclass(frozen=True, slots=True)
 class RoomLight(Light):
     lamps: Mapping[str, Light] = field(default_factory=dict)
+    hue_base: str | None = None
+    absolute: bool = False
+    dynamic: bool = False
+    adaptive: bool = False
 
     def of(self, lamp_id: str) -> Light:
         return self.lamps.get(lamp_id, Light(self.brightness, self.warmth))

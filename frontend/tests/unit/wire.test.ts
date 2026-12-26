@@ -56,6 +56,34 @@ describe("sending changes", () => {
     expect(home.temperatureAt(flur, 390, false)).toBeNull();
   });
 
+  it("keeps scene options and colored overrides through an edit", () => {
+    const room = fromBackend.rooms[0];
+    const phase = fromBackend.phases[0].id;
+    const lamp = room.lamps[0].id;
+    room.hueScenes = { sunset: "Sonnenuntergang" };
+    room.canAdapt = true;
+    room.applied[phase] = {
+      hueBase: "sunset",
+      brightness: 40,
+      warmth: 50,
+      adaptive: true,
+      lamps: { [lamp]: { brightness: 12, warmth: 0, color: "#FF914D" } },
+    };
+    home.adopt(savedHomeFrom(fromBackend));
+    const before = planOf(home);
+    const office = roomNamed(room.name);
+    expect(office.hueScenes).toEqual(room.hueScenes);
+    expect(office.canAdapt).toBe(true);
+    office.draft[phase].brightness = 30;
+    expect(changeBetween(before, planOf(home))).toBeNull();
+    home.applyDraft();
+    const update = changeBetween(before, planOf(home))!;
+    expect(update.rooms![room.id]!.applied[phase]).toMatchObject({
+      ...room.applied[phase],
+      brightness: 30,
+    });
+  });
+
   it("sends nothing for a home that was only received", () => {
     const received = planOf(home);
 

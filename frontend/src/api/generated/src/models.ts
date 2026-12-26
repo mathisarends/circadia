@@ -105,6 +105,11 @@ export type LampChangedEvent = {
   type: "lamp";
 };
 export type LampKind = "ceiling" | "table" | "floor";
+export type LampLightSchema = {
+  brightness: number;
+  color?: string | null;
+  warmth: number;
+};
 export type LampSchema = {
   id: string;
   kind: LampKind;
@@ -189,14 +194,20 @@ export type RoomClimateSchema = {
   temperature: number | null;
 };
 export type RoomLightSchema = {
+  absolute?: boolean;
+  adaptive?: boolean;
   brightness: number;
-  lamps?: { [key: string]: LightSchema };
+  dynamic?: boolean;
+  hueBase?: string | null;
+  lamps?: { [key: string]: LampLightSchema };
   warmth: number;
 };
 export type RoomSchema = {
   applied: { [key: string]: RoomLightSchema };
+  canAdapt?: boolean;
   depth: number;
   holdSeconds: number;
+  hueScenes?: { [key: string]: string };
   id: string;
   lamps: LampSchema[];
   name: string;
@@ -247,7 +258,9 @@ export type Temperature = number;
 export type ViewAngle = [number, number];
 export type WaitingRoomSchema = {
   applied: { [key: string]: RoomLightSchema };
+  canAdapt?: boolean;
   holdSeconds: number;
+  hueScenes?: { [key: string]: string };
   id: string;
   name: string;
 };

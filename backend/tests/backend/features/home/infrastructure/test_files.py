@@ -448,3 +448,21 @@ async def test_a_broken_floor_plan_is_reported_with_its_line(
 
     assert await files.reload() is None
     assert "floorplan.yml:5  rooms.arbeitszimmer.type" in caplog.text
+
+
+async def test_a_hue_variant_round_trips_with_colored_and_dark_lamps(
+    files: HomeFiles, tmp_path: Path
+) -> None:
+    office = _room(await files.load(), "arbeitszimmer")
+    assert office.hue_scenes["sunset"] == "Sonnenuntergang"
+    first, second = office.lamps[:2]
+    sunset = RoomLight(
+        40,
+        50,
+        {first.id: Light(0, 0), second.id: Light(13, 0, color="#FF914D")},
+        hue_base="sunset",
+    )
+    applied = {**office.applied, "abend": sunset}
+    await files.change(HomeChange(rooms={office.id: replace(office, applied=applied)}))
+    assert "brightness_factor: 0.4" in _config(tmp_path)
+    assert _room(await files.load(), office.id).applied == applied

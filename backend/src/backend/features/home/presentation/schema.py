@@ -50,8 +50,16 @@ class LightSchema(Schema):
     warmth: _Percent
 
 
+class LampLightSchema(LightSchema):
+    color: str | None = Field(default=None, pattern="^#[0-9a-fA-F]{6}$")
+
+
 class RoomLightSchema(LightSchema):
-    lamps: dict[_Id, LightSchema] = Field(default_factory=dict)
+    lamps: dict[_Id, LampLightSchema] = Field(default_factory=dict)
+    hue_base: _Id | None = None
+    absolute: bool = False
+    dynamic: bool = False
+    adaptive: bool = False
 
 
 class LampSchema(Schema):
@@ -101,6 +109,8 @@ class RoomSchema(FloorSchema):
     sensors: list[SensorSchema]
     applied: dict[_Id, RoomLightSchema]
     wants_door: bool
+    hue_scenes: dict[_Id, str] = Field(default_factory=dict)
+    can_adapt: bool = False
 
 
 class WaitingRoomSchema(Schema):
@@ -108,6 +118,8 @@ class WaitingRoomSchema(Schema):
     name: str
     hold_seconds: float
     applied: dict[_Id, RoomLightSchema]
+    hue_scenes: dict[_Id, str] = Field(default_factory=dict)
+    can_adapt: bool = False
 
 
 class SunTimesSchema(Schema):

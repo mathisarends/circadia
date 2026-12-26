@@ -47,6 +47,48 @@ class PhaseLight(Light):
     )
 
 
+class HueVariant(Model):
+    """Adjust a scene from this room's hue_scenes without editing it on the bridge."""
+
+    base: Name = Field(description="An alias in this room's hue_scenes.")
+    brightness_factor: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        strict=True,
+        description="Multiply each saved lamp level by this fraction, e.g. 0.8.",
+    )
+    brightness: float | None = Field(
+        default=None,
+        gt=0,
+        le=100,
+        strict=True,
+        description="Absolute brightness in percent instead of brightness_factor.",
+    )
+    dynamic: bool = Field(
+        default=False,
+        strict=True,
+        description="Play the Hue palette. Only absolute brightness can be adjusted.",
+    )
+    adaptive: bool = Field(
+        default=False,
+        strict=True,
+        description="Scale by the room's adaptive brightness, keeping Hue colors.",
+    )
+    lamps: dict[Name, Light | Literal["off"]] = Field(
+        default_factory=dict, description="Apply these lamp settings last."
+    )
+
+    @model_validator(mode="after")
+    def check_options(self) -> Self:
+        if self.brightness is not None and self.brightness_factor is not None:
+            raise advise("Use either brightness or brightness_factor.")
+        needs_lamps = self.lamps or self.adaptive or self.brightness_factor is not None
+        if self.dynamic and needs_lamps:
+            raise advise("Dynamic scenes only support an optional absolute brightness.")
+        return self
+
+
 class Fades(Model):
     enter: Duration = 0
     phase_change: Duration = 0

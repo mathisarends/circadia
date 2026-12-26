@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=circadia.schema.json
+# Example devices. In a generated home leave hue_scenes under hardware.rooms.
+timezone: Europe/Berlin
+phases:
+  day: 06:30
+  evening: 18:30
+  night: 23:00
+
+rooms:
+  wohnzimmer:
+    hue_room: Wohnzimmer
+    hue_scenes: {sunset: Sonnenuntergang}
+    lamps:
+      stehlampe: {hue: Stehlampe}
+      tv_licht: {hue: TV-Licht}
+      decke: {hue: Decke}
+    sensors:
+      sofa: {zigbee: wohnzimmer/sofa, detects: presence}
+      fenster: {zigbee: wohnzimmer/fenster, detects: daylight}
+
+    transitions: {enter: 500ms, phase_change: 15m, leave: 8s}
+    schedule: {day: tageslicht, evening: abend, 21:00: spaetabend}
+    light:
+      night: {base: sunset, brightness_factor: 0.1}
+    modes: {movie: kino, party: farbspiel}
+    bright_above_lux: 200
+    adaptive:
+      dark: {brightness: 90, warmth: 50}
+      bright: {brightness: 30, warmth: 20}
+    scenes:
+      # Take the room's adaptive brightness as a percentage. Keep the Hue colors.
+      tageslicht: {base: sunset, adaptive: true}
+      # Multiply stored levels by a factor above 0 and up to 1.
+      # At 0.8, 80% and 40% become 64% and 32%. Off lamps stay off.
+      abend: {base: sunset, brightness_factor: 0.8}
+      spaetabend: {base: sunset, brightness_factor: 0.4}
+      kino:
+        base: sunset
+        brightness_factor: 0.2
+        # Lamp overrides apply last. Other lamps keep their adjusted scene settings.
+        lamps:
+          decke: off
+          tv_licht: {brightness: 10, color: "#FF914D"}
+      # Native playback supports absolute brightness above 0 and up to 100.
+      # Factors, adaptive adjustments and overrides need static lamp settings.
+      # If a lamp needs protection, only eligible lamps get static settings.
+      farbspiel: {base: sunset, dynamic: true, brightness: 35}
+
+ids:
+  hue_rooms:
+    Wohnzimmer: 00000000-0000-4000-8000-000000000010
+  hue_scenes:
+    Wohnzimmer:
+      Sonnenuntergang: 00000000-0000-4000-8000-000000000020
+  hue_lamps:
+    Stehlampe: 00000000-0000-4000-8000-000000000001
+    TV-Licht: 00000000-0000-4000-8000-000000000002
+    Decke: 00000000-0000-4000-8000-000000000003
+  zigbee:
+    wohnzimmer/sofa: "0x0000000000000001"
+    wohnzimmer/fenster: "0x0000000000000002"

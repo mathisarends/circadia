@@ -9,7 +9,7 @@ import { finishCourseDrag } from "./strip-drags";
 const GRAB_DISTANCE = 16;
 const SMALLEST_STEP = 0.5;
 
-export type LightAxis = keyof Light;
+export type LightAxis = "brightness" | "warmth";
 
 export interface LightTarget {
   lamp: Lamp | null;

@@ -498,26 +498,23 @@ already sets the brightness, so a room uses either `wake_up` or `adaptive`.
 
 ### Use a Hue scene
 
-`init` and `sync` find the Hue scenes of a room. Use their names like any other scene
-in a schedule or mode.
+Use a Hue alias from `init` or `sync` directly in schedules and modes, or as the
+`base` of a [variant](../config/hue.yml) under `scenes` or `light`.
 
 ```yaml
 rooms:
   wohnzimmer:
     hue_room: Wohnzimmer
-    hue_scenes:
-      polarlicht: Polarlicht
-    schedule: {evening: polarlicht}
+    hue_scenes: {polarlicht: Polarlicht}
+    scenes:
+      abend: {base: polarlicht, brightness_factor: 0.8}
+    schedule: {evening: abend}
 ```
 
-`polarlicht` is the name in your schedule. `Polarlicht` is the scene of the Hue room
-`Wohnzimmer`, which `ids` lists.
-
-Circadia reads the configured Hue scenes when it connects. After the bridge reports
-a scene edit, Circadia checks the updated actions before recalling it again.
-The scene may only contain lamps of that room. If the room has rules, it must
-include their lamps, so that each one can return to the scene. [Rules](#light-a-part-of-the-room)
-cannot use Hue scenes, because a rule sets single lamps.
+Circadia checks scenes on connection and after Hue edits. A scene must stay in
+its room and include all lamps targeted by [rules](#light-a-part-of-the-room).
+Rules cannot select Hue scenes. In the editor, **Hue** previews the percentage
+without the bridge's colors.
 
 ### Modes
 
@@ -582,8 +579,8 @@ adaptive:
 
 Between the two settings the lamps vary linearly. Each phase can have its own pair.
 `dark` must be at least as bright and as warm as `bright`. Warmth only applies to
-lamps that show white light. Colored lamps, lamps that are off, Hue scenes, mode
-scenes, rules and manual choices keep their light. When a Hue inventory is
+lamps that show white light. Colored lamps, lamps that are off, Hue scenes without
+`adaptive: true`, mode scenes, rules and manual choices keep their light. When a Hue inventory is
 available, Circadia respects each lamp's reported minimum dim level and white
 temperature range.
 

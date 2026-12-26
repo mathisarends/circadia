@@ -187,21 +187,49 @@ class HueLights:
             return
         if isinstance(scene, HueScene):
             actions = await self._native_actions(scene.id, room)
-            recall_whole_scene = actions.keys() <= eligible and not targets
-            if recall_whole_scene:
+            adjusted = self._adjusted_actions(scene, actions, command)
+            if scene.native and actions.keys() <= eligible and not targets:
                 native = self._hue.scenes.by_id(scene.id)
-                await self._write(actions, native.activate(fade=seconds), seconds)
+                recall = native.activate(
+                    fade=seconds, brightness=scene.brightness, dynamic=scene.dynamic
+                )
+                await self._write(adjusted, recall, seconds, dynamic=scene.dynamic)
                 return
-            for key, action in actions.items():
+            for key, action in adjusted.items():
                 if key in eligible:
-                    fade = fade_over(seconds)
-                    targets[key] = copy.replace(action, dynamics=fade)
+                    targets[key] = copy.replace(action, dynamics=fade_over(seconds))
         else:
             for key in eligible:
                 targets[key] = _update(scene[key], seconds, command.levels)
                 if command.levels:
                     self._reachability.limit_levels(key, targets[key])
         await self._apply_lamps(room, targets, seconds)
+
+    def _adjusted_actions(
+        self, scene: HueScene, actions: Mapping[UUID, LightUpdate], command: ApplyScene
+    ) -> dict[UUID, LightUpdate]:
+        factor = scene.brightness_factor
+        daylight = 1.0
+        if scene.adaptive and command.levels is not None:
+            daylight = command.levels.brightness / 100
+        unchanged = scene.brightness is None and factor is None and daylight == 1
+        adjusted = {}
+        for key, action in actions.items():
+            level = (
+                scene.brightness if scene.brightness is not None else action.brightness
+            )
+            if action.is_on is False or level is None or unchanged:
+                adjusted[key] = action
+            else:
+                if factor is not None:
+                    level *= factor
+                target = action.model_copy(deep=True)
+                target.dimming = DimmingState(brightness=level * daylight)
+                self._reachability.limit_levels(key, target)
+                adjusted[key] = target
+        for key, setting in scene.lamps.items():
+            adjusted[key] = _update(setting, command.transition_seconds)
+        return adjusted
 
     def _zone_updates(
         self, room: str, command: ApplyScene, eligible: Set[UUID]
@@ -332,10 +360,14 @@ class HueLights:
         targets: Mapping[UUID, LightUpdate],
         write: Awaitable[None],
         seconds: float,
+        *,
+        dynamic: bool = False,
     ) -> None:
         sent = self._clock.elapsed()
         updates = {
-            light: ExpectedUpdate(desired, self._current_setting(light), sent, seconds)
+            light: ExpectedUpdate(
+                desired, self._current_setting(light), sent, seconds, dynamic=dynamic
+            )
             for light, desired in targets.items()
         }
         await self._expect(updates, write)

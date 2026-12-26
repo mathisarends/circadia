@@ -7,7 +7,9 @@ from circadia.config import (
     AdaptiveRange,
     Config,
     Context,
+    HueVariant,
     Light,
+    PhaseLight,
     duration,
     light_scenes,
 )
@@ -194,12 +196,13 @@ def _scene(config: Config, room: str, scene: str) -> _Scene:
         return {"hue": config.device_name(settings.hue_scenes[scene])}
     if scene in config.home.scenes:
         return _light(config.home.scenes[scene])
-    phase = light_scenes(settings).get(scene)
-    if phase is not None:
-        if not phase.lamps:
-            return _light(phase)
-        return {key: _light(phase.lamps.get(key, phase)) for key in settings.lamps}
-    lights = settings.scenes.get(scene, {})
+    lights = light_scenes(settings).get(scene, settings.scenes.get(scene, {}))
+    if isinstance(lights, HueVariant):
+        return lights.model_dump(exclude_defaults=True)
+    if isinstance(lights, PhaseLight):
+        if not lights.lamps:
+            return _light(lights)
+        return {key: _light(lights.lamps.get(key, lights)) for key in settings.lamps}
     return {key: _light(lights.get(key, Light(brightness=0))) for key in settings.lamps}
 
 

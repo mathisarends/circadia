@@ -49,6 +49,7 @@ rooms:
 hardware:
   rooms:
     Arbeitszimmer:
+      hue_scenes: {sunset: Sonnenuntergang, polarlicht: Polarlicht}
       lamps:
         deckenlampe: {hue: Deckenlampe}
         schreibtisch: {hue: Schreibtisch}
@@ -73,6 +74,10 @@ ids:
     Arbeitszimmer: 00000000-0000-4000-8000-000000000101
     Flur: 00000000-0000-4000-8000-000000000102
     Schlafzimmer: 00000000-0000-4000-8000-000000000103
+  hue_scenes:
+    Arbeitszimmer:
+      Sonnenuntergang: 00000000-0000-4000-8000-000000000201
+      Polarlicht: 00000000-0000-4000-8000-000000000202
   hue_lamps:
     Deckenlampe: 00000000-0000-4000-8000-000000000001
     Schreibtisch: 00000000-0000-4000-8000-000000000002

@@ -2,6 +2,7 @@ import { css, html, nothing } from "lit";
 import { customElement, query } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
 import "./editable-name";
+import "./hue-picker";
 import { ICONS } from "./icons";
 import { baseStyles, binStyles, buttonStyles } from "./shared-styles";
 import { StudioElement } from "./studio-element";
@@ -154,6 +155,11 @@ export class Header extends StudioElement {
           ${ICONS.back}
         </button>
         <div class="title">${isAtHome ? this.renderPresence() : this.renderName()}</div>
+        ${
+          !isAtHome && Object.keys(view.room.hueScenes ?? {}).length
+            ? html`<circadia-hue-picker></circadia-hue-picker>`
+            : nothing
+        }
         <div class="changes">
           <button
             class="round undo"

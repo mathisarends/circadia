@@ -1,4 +1,10 @@
-from circadia.config.behavior import AdaptiveRange, Context, Light, PhaseLight
+from circadia.config.behavior import (
+    AdaptiveRange,
+    Context,
+    HueVariant,
+    Light,
+    PhaseLight,
+)
 from circadia.config.compact import DEFAULT_SCENES, compact_rooms, expanded
 from circadia.config.documents import Document, read_document, render, save
 from circadia.config.home import (
@@ -41,6 +47,7 @@ __all__ = [
     "HomeRoom",
     "HueScene",
     "HueSettings",
+    "HueVariant",
     "Ids",
     "Ignored",
     "Lamp",
