@@ -297,8 +297,9 @@ For individual phone profiles, external voice reports and private histories, see
 
 ## Sonos
 
+Use `sonos.rooms` to [record playback](playback.md) in selected rooms.
 See [pause music when everyone leaves](sonos.md) to configure `presence.devices`
-and `sonos.pause_on_leave`.
+and `sonos.pause_on_leave` independently.
 
 ## Room climate
 

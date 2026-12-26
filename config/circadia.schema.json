@@ -1195,16 +1195,35 @@
     },
     "Sonos": {
       "additionalProperties": false,
-      "description": "Pause active groups when all tracked phones have left.",
+      "description": "Observe playback and optionally pause groups on departure.",
       "properties": {
-        "pause_on_leave": {
-          "description": "Exact room names from the Sonos app.",
-          "items": {
+        "rooms": {
+          "additionalProperties": {
             "$ref": "#/$defs/Label"
           },
-          "minItems": 1,
-          "title": "Pause On Leave",
-          "type": "array"
+          "description": "Map Circadia room IDs to exact Sonos room names for the timeline.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Rooms",
+          "type": "object"
+        },
+        "pause_on_leave": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Label"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact room names from the Sonos app.",
+          "title": "Pause On Leave"
         },
         "after": {
           "$ref": "#/$defs/Wait",
@@ -1226,9 +1245,6 @@
           "title": "Speaker Ip"
         }
       },
-      "required": [
-        "pause_on_leave"
-      ],
       "title": "Sonos",
       "type": "object"
     },

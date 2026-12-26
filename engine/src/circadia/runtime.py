@@ -17,7 +17,7 @@ from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
-from circadia.adapters.sonos import Playback, list_speakers
+from circadia.adapters.sonos import MediaWatch, Playback, list_speakers
 from circadia.adapters.timeline import Capture, Profiles, recording
 from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
@@ -199,6 +199,7 @@ class _Household:
         self._weather = Weather(clock, log, lights.put)
         self._weather.rebind(config)
         self._music = Playback(config, clock, log, control=controls.sonos)
+        self._media = MediaWatch(config, clock, log, capture=controls.capture)
         self._capture = controls.capture
         self._phones = PhoneWatch(
             config.home.presence.devices,
@@ -211,6 +212,7 @@ class _Household:
         self._engine.update_policies(config.heating)
         self._weather.rebind(config)
         self._music.rebind(config)
+        self._media.rebind(config)
         self._phones.rebind(
             config.home.presence.devices,
             profiles=self._profiles(),
@@ -229,6 +231,7 @@ class _Household:
             group.create_task(self._phones.run())
             group.create_task(self._weather.run())
             group.create_task(self._music.run())
+            group.create_task(self._media.run())
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
 

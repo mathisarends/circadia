@@ -15,6 +15,7 @@ from circadia.adapters.timeline.events import (
     Kind,
     Light,
     Lighting,
+    Media,
     Origin,
     PersonPresence,
     Recording,
@@ -34,6 +35,8 @@ from circadia.domain import (
     ZigbeeBridgeAvailabilityEvent,
 )
 
+_REFRESH_SECONDS = 3600
+
 
 class Capture:
     def __init__(
@@ -49,8 +52,10 @@ class Capture:
         self._simulated = simulated
         self._readings: dict[tuple[str, Kind], Lighting | Climate] = {}
         self._targets: dict[str, heating.Target] = {}
+        self._media: dict[str, tuple[Media, float]] = {}
         self._config = config
         self._writer = writer
+        self._writer.subscribe(self._committed)
         self._motion_seconds = motion_seconds
         self._profiles: Profiles | None = None
         self._writer.subscribe(self._refresh_phones)
@@ -61,8 +66,7 @@ class Capture:
 
     def rebind(self, config: Config) -> None:
         self._config = config
-        self._readings.clear()
-        self._targets.clear()
+        self._clear()
         self._writer.emit("engine", Recording(state=Boundary.CONFIG))
 
     def observe(self, room: str, event: Event, previous: State) -> None:
@@ -151,11 +155,37 @@ class Capture:
         report = SpeakerReport.model_validate_json(body)
         self._writer.enqueue(report.observation(self._config, now))
 
+    def media(self, room: str, device: str, reading: Media, *, elapsed: float) -> bool:
+        previous = self._media.get(room)
+        if (
+            previous is not None
+            and previous[0] == reading
+            and elapsed - previous[1] < _REFRESH_SECONDS
+        ):
+            return False
+        self._media[room] = (reading, elapsed)
+        self._writer.emit("sonos", reading, room=room, device=device)
+        return True
+
     def lamp(self, room: str, lamp: str, light: Light) -> None:
         if REQUEST_ID.get() is not None:
             light = replace(light, origin=Origin.REQUESTED)
         name = self._config.lamp_names(room).get(lamp, lamp)
         self._writer.emit("hue", light, room=room, device=name)
+
+    def _committed(self, entries: list[Entry]) -> None:
+        for entry in entries:
+            if (
+                isinstance(entry.event.payload, Recording)
+                and entry.event.payload.state == Boundary.GAP
+            ):
+                self._clear()
+                return
+
+    def _clear(self) -> None:
+        self._media.clear()
+        self._readings.clear()
+        self._targets.clear()
 
     def _changed(self, room: str, source: str, value: Climate | Lighting) -> None:
         key = (room, value.kind)

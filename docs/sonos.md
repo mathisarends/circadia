@@ -4,6 +4,9 @@ Circadia uses [Sonosify](https://github.com/mathisarends/sonosify) on the
 local network. The FRITZ!Box supplies the same phone status that heating
 uses. You can use Sonos without configuring any thermostats.
 
+For read-only [music history](playback.md), configure `sonos.rooms` and the
+timeline. You can use those settings on their own or together with departure pauses.
+
 ## Choose the rooms
 
 List the visible Sonos rooms and their current group coordinators. This

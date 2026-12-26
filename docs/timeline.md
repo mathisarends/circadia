@@ -35,6 +35,7 @@ To read recordings from a client or follow the live stream, see the [timeline AP
 - `room.visit` begins with movement or a positive presence report. Repeated movement extends the estimate. A presence detector keeps a visit open until the last detector clears. Losing the only detector interrupts the visit and leaves occupancy unknown. The light timer plays no part.
 - `light.on` runs from a lamp's first known on state until power goes off. Dimming the lamp does not split this time. A snapshot of an already lit lamp gives an estimated start.
 - `lighting.override` follows the engine's room and individual manual choices. Scene and mode changes appear in `lighting.changed`. A simulated light decision carries `simulated=true`.
+- `media.playing` covers one continuous track in one room. It includes [Sonos playback](playback.md) at the start of the period. Volume changes keep the period open.
 
 The kitchen trace gives a 720-second visit and 838 seconds of light. Its manual change preserves the previous power state. Each period points back to its starting event and, where available, its ending event. Windows include the lower bound and exclude the upper bound. Period queries return the **whole** overlapping periods.
 

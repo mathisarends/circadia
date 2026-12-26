@@ -1,9 +1,12 @@
 import asyncio
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from html import escape
+from pathlib import Path
+from typing import override
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -12,7 +15,21 @@ from homes import example
 from sonosify import DiscoveryError
 
 from circadia.adapters import sonos
-from circadia.adapters.offline import VirtualClock
+from circadia.adapters.offline import SilentJournal, VirtualClock
+from circadia.adapters.timeline import (
+    Capture,
+    Ending,
+    EventFilter,
+    EventStore,
+    Kind,
+    Media,
+    MediaSource,
+    Metric,
+    PeriodFilter,
+    PlayState,
+    Timeline,
+    Writer,
+)
 from circadia.cli import main
 from circadia.config import Config, ConfigError
 from circadia.domain import Departure
@@ -34,6 +51,11 @@ class Players:
     def __init__(self) -> None:
         self.state = "PLAYING"
         self.uri = "x-sonos-spotify:track:example"
+        self.metadata = (
+            "<DIDL-Lite><item><title>Late Platform</title>"
+            "<creator>The Glass Map</creator><album>Minute Hand</album></item></DIDL-Lite>"
+        )
+        self.volume = {"192.0.2.1": 0, "192.0.2.2": 14, "192.0.2.3": 36}
         self.groups = _GROUPS
         self.unreachable = ""
         self.before_position: Callable[[], None] | None = None
@@ -56,7 +78,12 @@ class Players:
             case "GetPositionInfo":
                 if self.before_position:
                     self.before_position()
-                body = f"<TrackURI>{self.uri}</TrackURI>"
+                body = (
+                    f"<TrackURI>{escape(self.uri)}</TrackURI><Track>2</Track>"
+                    f"<TrackMetaData>{escape(self.metadata)}</TrackMetaData>"
+                )
+            case "GetVolume":
+                body = f"<CurrentVolume>{self.volume[address]}</CurrentVolume>"
             case "Pause":
                 body = ""
             case _:
@@ -112,6 +139,9 @@ def home(*rooms: str) -> Config:
         ({"sonos/pause_on_leave": ["Room", "ROOM"]}, "only once"),
         ({"sonos/after": "0s"}, "longer than 0s"),
         ({"sonos/speaker_ip": "not-an-address"}, "IPv4"),
+        ({"sonos": {}}, "sonos.rooms or sonos.pause_on_leave"),
+        ({"sonos/rooms": {"kitchen": "Music", "study": "MUSIC"}}, "only once"),
+        ({"sonos/rooms": {"garden": "Outside"}}, "configured Circadia room"),
     ],
 )
 def test_invalid_sonos_configuration(entries: dict[str, object], message: str) -> None:
@@ -258,3 +288,183 @@ async def test_return_during_a_read_cancels_the_pause(players: Players) -> None:
     players.before_position = lambda: visit.playback.observe(home=True)
     assert await visit.leave() == [("sonos_skipped", "Study")]
     assert players.actions[-1] == ("192.0.2.3", "GetPositionInfo")
+
+
+class Monitor(Capture):
+    def __init__(self, path: Path, **rooms: str) -> None:
+        self.config = monitored(**rooms)
+        self.clock = VirtualClock(datetime(2026, 1, 1, tzinfo=UTC), ZoneInfo("UTC"))
+        self.timeline = Timeline(path)
+        journal = SilentJournal()
+        self.writer = Writer(EventStore(path), self.clock, journal)
+        super().__init__(self.config, self.writer, 60, simulated=True)
+        self.watch = sonos.MediaWatch(self.config, self.clock, journal, capture=self)
+        self.observations: asyncio.Queue[tuple[str, Media]] = asyncio.Queue()
+        self.count = len(rooms)
+
+    @override
+    def media(self, room: str, device: str, reading: Media, *, elapsed: float) -> bool:
+        self.observations.put_nowait((room, reading))
+        return super().media(room, device, reading, elapsed=elapsed)
+
+    @asynccontextmanager
+    async def running(self) -> AsyncGenerator[None]:
+        async with self.writer.running(), asyncio.TaskGroup() as tasks:
+            worker = tasks.create_task(self.watch.run())
+            try:
+                yield
+            finally:
+                worker.cancel()
+
+    async def readings(self, seconds: int = 0) -> dict[str, Media]:
+        if seconds:
+            self.clock.seconds = seconds
+            self.watch.rebind(self.config)
+        async with asyncio.timeout(5):
+            readings = {}
+            for _ in range(self.count):
+                room, media = await self.observations.get()
+                readings[room] = media
+            return readings
+
+
+def monitored(**rooms: str) -> Config:
+    return example(
+        "circadia",
+        {"sonos": {"rooms": rooms, "speaker_ip": "192.0.2.2"}},
+    )
+
+
+async def test_reports_one_transport_per_group_and_volume_per_speaker(
+    players: Players, tmp_path: Path
+) -> None:
+    monitor = Monitor(
+        tmp_path / "home.db", kitchen="Kitchen", hallway="Living Room", study="Study"
+    )
+    async with monitor.running():
+        first = await monitor.readings()
+        assert players.actions.count(("192.0.2.1", "GetPositionInfo")) == 1
+        assert ("192.0.2.2", "GetPositionInfo") not in players.actions
+        assert first["kitchen"] == Media(
+            state=PlayState.PLAYING,
+            source=MediaSource.SPOTIFY,
+            title="Late Platform",
+            artist="The Glass Map",
+            album="Minute Hand",
+            queue_position=2,
+            volume=0,
+            coordinator="kitchen",
+            members=("hallway", "kitchen"),
+        )
+        assert first["hallway"].volume == 14 and first["study"].volume == 36
+        assert first["study"].members == ("study",)
+        assert await monitor.readings(5) == first
+        players.volume["192.0.2.1"] = 24
+        assert (await monitor.readings(10))["kitchen"].volume == 24
+        players.state = "PAUSED_PLAYBACK"
+        paused = await monitor.readings(15)
+        assert all(m.state == PlayState.PAUSED for m in paused.values())
+    assert all(action.startswith("Get") for _, action in players.actions)
+    events = monitor.timeline.events(EventFilter(kind=Kind.MEDIA))
+    assert len(events.events) == 7
+    assert all(e.event.source == "sonos" for e in events.events)
+    periods = monitor.timeline.periods(
+        monitor.clock.local(), PeriodFilter(metric=Metric.PLAYING)
+    )
+    assert len(periods) == 3 and all(p.duration_seconds == 15 for p in periods)
+
+
+async def test_unavailable_group_does_not_hide_working_speakers_and_recovers(
+    players: Players, tmp_path: Path
+) -> None:
+    monitor = Monitor(
+        tmp_path / "home.db", hallway="Living Room", study="Study", kitchen="Kit"
+    )
+    async with monitor.running():
+        initial = await monitor.readings()
+        assert initial["hallway"].coordinator is None
+        assert initial["kitchen"].state == PlayState.UNKNOWN
+        players.unreachable = "192.0.2.1"
+        missing = await monitor.readings(5)
+        assert missing["hallway"].state == PlayState.UNKNOWN
+        assert missing["study"].state == PlayState.PLAYING
+        players.unreachable = ""
+        players.groups = "invalid"
+        unavailable = await monitor.readings(10)
+        assert all(m.state == PlayState.UNKNOWN for m in unavailable.values())
+        players.groups = _GROUPS.replace('Coordinator="A"', 'Coordinator="B"')
+        recovered = await monitor.readings(15)
+        assert recovered["hallway"].coordinator == "hallway"
+        assert recovered["hallway"].state == PlayState.PLAYING
+    _, first = monitor.timeline.periods(
+        monitor.clock.local(), PeriodFilter(room="hallway")
+    )
+    assert first.duration_seconds == 5 and first.ending == Ending.INTERRUPTED
+
+
+@pytest.mark.parametrize(
+    ("uri", "source"),
+    [
+        ("x-sonos-htastream:input", MediaSource.TV),
+        ("x-rincon-stream:line", MediaSource.LINE_IN),
+        ("x-rincon-mp3radio://station", MediaSource.RADIO),
+        ("https://service.test/track?token=private", MediaSource.STREAM),
+        ("x-file-cifs://host/music", MediaSource.LIBRARY),
+        ("other:private", MediaSource.UNKNOWN),
+    ],
+)
+async def test_keeps_only_the_source_and_display_metadata(
+    players: Players, tmp_path: Path, uri: str, source: MediaSource
+) -> None:
+    players.uri = uri
+    players.metadata = "<item><title>https://host.test/private</title></item>"
+    monitor = Monitor(tmp_path / "home.db", kitchen="Kitchen")
+    async with monitor.running():
+        song = (await monitor.readings())["kitchen"]
+        assert song.source == source and song.title is None
+        players.state = "STOPPED"
+        stopped = (await monitor.readings(5))["kitchen"]
+        assert (
+            stopped.state == PlayState.STOPPED and stopped.source == MediaSource.UNKNOWN
+        )
+    page = monitor.timeline.events(EventFilter(kind=Kind.MEDIA))
+    for entry in page.events:
+        data = entry.model_dump_json()
+        assert "192.0.2" not in data and uri not in data and "private" not in data
+
+
+async def test_config_reload_discards_an_in_flight_playback(
+    players: Players, tmp_path: Path
+) -> None:
+    monitor = Monitor(tmp_path / "home.db", kitchen="Kitchen")
+    replacement = monitored(study="Study")
+
+    def reload_config() -> None:
+        players.before_position = None
+        monitor.rebind(replacement)
+        monitor.watch.rebind(replacement)
+
+    players.before_position = reload_config
+    async with monitor.running():
+        readings = await monitor.readings()
+    assert set(readings) == {"study"}
+    assert len(monitor.timeline.events(EventFilter(kind=Kind.MEDIA)).events) == 1
+
+
+async def test_passive_sonos_does_not_contact_speakers_without_recording(
+    players: Players,
+) -> None:
+    config = monitored(kitchen="Kitchen")
+    visit = Visit(config)
+    watch = sonos.MediaWatch(config, visit.clock, visit, capture=None)
+    async with asyncio.TaskGroup() as tasks:
+        worker = tasks.create_task(watch.run())
+        pause = tasks.create_task(visit.playback.run())
+        visit.playback.observe(home=True)
+        visit.playback.observe(home=False)
+        visit.clock.seconds += 300
+        visit.playback.observe(home=False)
+        await asyncio.sleep(0)
+        worker.cancel()
+        pause.cancel()
+    assert players.actions == []
