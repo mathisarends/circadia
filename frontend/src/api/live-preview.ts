@@ -26,7 +26,7 @@ export class LivePreview {
     this.shown = lights;
     this.shownAt = now;
     try {
-      await this.api.preview.show({ room_id: this.roomId, lights }, { signal: this.life.signal });
+      await this.api.preview.show({ roomId: this.roomId, lights }, { signal: this.life.signal });
     } catch {
       this.shown = null;
     }
@@ -40,7 +40,7 @@ export class LivePreview {
   private async hold() {
     try {
       const { signal } = this.life;
-      for await (const _ of await this.api.preview.hold({ room_id: this.roomId }, { signal })) {
+      for await (const _ of await this.api.preview.hold({ roomId: this.roomId }, { signal })) {
         this.isHeld = true;
         this.shown = null;
       }

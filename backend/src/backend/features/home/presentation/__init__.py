@@ -1,3 +1,3 @@
-from . import home, live, simulation
+from .router import router
 
-__all__ = ["home", "live", "simulation"]
+__all__ = ["router"]

@@ -4,7 +4,25 @@ app = "backend.main:app"
 contracts = "schema"
 
 [codegen.targets.frontend]
-generator = "app-sdk"
 language = "typescript"
 output = "frontend/src/api/generated"
 package-name = "@circadia/api"
+
+[checks.errors]
+roots = ["backend/src"]
+fail-on = "warning"
+require-complete = true
+
+# fastapi-canon 0.47 reads isinstance(report, Home) as a call of Home(). The check fails
+# once that is fixed and this entry no longer matches.
+[[checks.errors.reviewed]]
+operations = [
+  "backend.features.home.presentation.preview.hold",
+  "backend.features.home.presentation.preview.show",
+  "backend.features.home.presentation.simulation.leave_room",
+  "backend.features.home.presentation.simulation.report_motion",
+  "backend.features.home.presentation.simulation.switch_lamp",
+]
+errors = ["backend.features.home.domain.errors.HomeRejectedError"]
+through = "backend.features.home.application.live._Watcher.notify"
+reason = "The watcher only compares the type of a report and never builds a home."

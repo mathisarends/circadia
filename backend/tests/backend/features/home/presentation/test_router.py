@@ -5,12 +5,11 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi_canon import Composition
-from fastapi_canon.testing import running
+from fastapi_canon.testing import WebSocketTestClient, running
 from fastapi_canon.websockets.testing import (
     CallFailed,
     HandshakeRejected,
     MessageStream,
-    WebSocketTestClient,
 )
 from httpx2 import ASGITransport, AsyncClient
 

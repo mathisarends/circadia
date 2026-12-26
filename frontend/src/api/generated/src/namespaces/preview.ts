@@ -18,7 +18,9 @@ export class PreviewApi extends Resource {
       readonly onReopen?: () => void | Promise<void>;
     },
   ): Promise<WebSocketStream<M.PreviewHeldEvent>> {
-    return this.websocket().then((c) => c.preview.hold(params, options));
+    return Resource.context(this).websocket().then(
+      (c) => c.preview.hold(params, options),
+    );
   }
 
   /**
@@ -30,6 +32,8 @@ export class PreviewApi extends Resource {
     params: M.PreviewShowParams,
     options?: WebSocketRequestOptions,
   ): Promise<void> {
-    return this.websocket().then((c) => c.preview.show(params, options));
+    return Resource.context(this).websocket().then(
+      (c) => c.preview.show(params, options),
+    );
   }
 }

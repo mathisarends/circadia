@@ -25,7 +25,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mosquitto
       - run: uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
       - run: uv run --locked pytest backend/tests --cov=backend/src/backend --cov-report=term-missing
-      - run: uv run --locked fastapi-canon check composition --app backend.main:app --fail-on warning
+      - run: uv run --locked fastapi-canon check composition --fail-on warning --require-complete
+      - run: uv run --locked fastapi-canon check errors
       - run: uv run --locked fastapi-canon generate --check --diff
       - run: uv build --all-packages
       - run: docker compose config --quiet && docker compose build ambient-engine

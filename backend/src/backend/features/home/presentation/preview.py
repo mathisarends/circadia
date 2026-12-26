@@ -1,20 +1,21 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon import Inject, Router
 
 from backend.features.home.application import PreviewSession
 from backend.features.home.domain import Light
-from backend.features.home.presentation.errors import (
+
+from .errors import (
     DEVICE_NOT_FOUND_ERROR,
     PREVIEW_NOT_HELD_ERROR,
 )
-from backend.features.home.presentation.schema import LightSchema, PreviewHeldEvent
+from .schema import LightSchema, PreviewHeldEvent
 
-namespace = WebSocketNamespace("preview", raises=[DEVICE_NOT_FOUND_ERROR])
+router = Router(namespace="preview", raises=[DEVICE_NOT_FOUND_ERROR])
 
 
-@namespace.stream(
+@router.ws.stream(
     summary="Keep the lamps of a room for this screen until the stream ends."
 )
 async def hold(
@@ -26,7 +27,7 @@ async def hold(
         await until_cancelled.wait()
 
 
-@namespace.method(
+@router.ws.method(
     summary="Show light on lamps of a held room.",
     raises=[PREVIEW_NOT_HELD_ERROR],
     idempotent=True,

@@ -7,14 +7,14 @@ import type {
   WebSocketRequestOptions,
   WebSocketStream,
 } from "../core.js";
-import { routes, notifications } from "../routes.js";
+import { routes, messageStreams } from "../routes.js";
 import type {
   PreviewHeldEvent,
   PreviewHoldParams,
   PreviewShowParams,
 } from "../models.js";
 
-export class Preview {
+export class PreviewNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;
@@ -37,7 +37,7 @@ export class Preview {
     },
   ): Promise<WebSocketStream<PreviewHeldEvent>> {
     return this.#core.openMessageStream(
-      notifications.previewHold,
+      messageStreams.previewHold,
       params,
       options,
     );

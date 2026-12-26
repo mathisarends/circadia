@@ -7,10 +7,10 @@ import type {
   WebSocketRequestOptions,
   WebSocketStream,
 } from "../core.js";
-import { routes, notifications } from "../routes.js";
+import { routes, messageStreams } from "../routes.js";
 import type { HomeChangeSchema, HomeEventSchema, HomeSchema } from "../models.js";
 
-export class Home {
+export class HomeNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;
@@ -30,7 +30,7 @@ export class Home {
     readonly onReopen?: () => void | Promise<void>;
   }): Promise<WebSocketStream<HomeEventSchema>> {
     return this.#core.openMessageStream(
-      notifications.homeWatch,
+      messageStreams.homeWatch,
       undefined,
       options,
     );

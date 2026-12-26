@@ -1,30 +1,56 @@
 export { createClient, type Client } from "./client.js";
-export type { ClientOptions, WebSocketConnectOptions } from "./context.js";
+export type {
+  ClientOptions,
+  WebSocketOptions,
+  WebSocketAdapter,
+  WebSocketConnectOptions,
+} from "./context.js";
 export type {
   ClientAuth,
   AuthContext,
   AuthCredentials,
 } from "./runtime/auth.js";
 export type * from "./models.js";
-export { HttpError, type HttpOptions } from "./runtime/http.js";
 export { problemFrom, type ProblemByCode } from "./problems.js";
 export {
-  ClientError,
+  ApiError,
   ProblemError,
   ProtocolError,
   TransportError,
   type Problem,
+  type ValidationIssue,
 } from "./runtime/problem.js";
+export type { HttpOptions } from "./runtime/http.js";
+export { HttpError, isHttpError } from "./runtime/http-errors.js";
+export type {
+  ClientTransport,
+  WebSocketClientCall,
+  WebSocketClientCallOutcome,
+  WebSocketClientMiddleware,
+  WebSocketConnectionState,
+  WebSocketStreamInfo,
+  WebSocketStreamOverflowHandler,
+  ConnectionName,
+  Endpoint,
+  WebSocketRequestOptions,
+} from "./runtime/websocket/index.js";
 export {
-  WebSocketClientError,
+  WebSocketError,
   WebSocketConnectError,
+  WebSocketConnectionLostError,
   WebSocketRemoteError,
+  WebSocketRequestTimeoutError,
+  WebSocketResponseValidationError,
+  WebSocketTransportError,
+  HomeRejectedError as WebSocketHomeRejectedError,
+  DeviceNotFoundError as WebSocketDeviceNotFoundError,
+  PreviewNotHeldError as WebSocketPreviewNotHeldError,
 } from "./runtime/websocket/index.js";
 export const problemCodes = {
   deviceNotFound: "device_not_found",
   forbiddenOrigin: "forbidden_origin",
   homeRejected: "home_rejected",
-  internalServerError: "internal_server_error",
+  internalError: "internal_error",
   previewNotHeld: "preview_not_held",
-  requestValidationError: "request_validation_error",
+  validationError: "validation_error",
 } as const;

@@ -4,11 +4,15 @@ import type { HttpOptions } from "../runtime/http.js";
 
 export class HealthApi extends Resource {
   /**
-   * Get Health
+   * Tell whether the API is up
    *
    * HTTP GET /health
    */
   get(options?: HttpOptions): Promise<M.HealthResponse> {
-    return this.http.get("/health", options);
+    return Resource.context(this).http.get("/health", {
+      ...options,
+      operation: "health.get",
+      responses: { "200": ["application/json"] },
+    });
   }
 }

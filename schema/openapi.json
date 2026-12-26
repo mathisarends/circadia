@@ -483,7 +483,7 @@
         "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
           "code": {
-            "const": "internal_server_error",
+            "const": "internal_error",
             "type": "string"
           },
           "detail": {
@@ -501,7 +501,7 @@
             "type": "string"
           },
           "type": {
-            "const": "https://github.com/mathisarends/circadia/problems/internal_server_error",
+            "const": "https://github.com/mathisarends/circadia/problems/internal_error",
             "format": "uri-reference",
             "type": "string"
           }
@@ -766,49 +766,52 @@
         "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
           "code": {
-            "const": "request_validation_error",
+            "const": "validation_error",
             "type": "string"
           },
           "detail": {
             "type": "string"
           },
-          "errors": {
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "issues": {
             "items": {
               "additionalProperties": false,
               "properties": {
                 "code": {
+                  "title": "Code",
                   "type": "string"
                 },
-                "detail": {
+                "message": {
+                  "title": "Message",
                   "type": "string"
                 },
-                "in": {
-                  "enum": [
-                    "path",
-                    "query",
-                    "header",
-                    "cookie"
-                  ],
-                  "type": "string"
-                },
-                "parameter": {
-                  "type": "string"
-                },
-                "pointer": {
-                  "type": "string"
+                "path": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "title": "Path",
+                  "type": "array"
                 }
               },
               "required": [
-                "code",
-                "detail"
+                "path",
+                "message",
+                "code"
               ],
+              "title": "ValidationIssue",
               "type": "object"
             },
             "type": "array"
-          },
-          "instance": {
-            "format": "uri-reference",
-            "type": "string"
           },
           "status": {
             "const": 422,
@@ -818,7 +821,7 @@
             "type": "string"
           },
           "type": {
-            "const": "https://github.com/mathisarends/circadia/problems/request_validation_error",
+            "const": "https://github.com/mathisarends/circadia/problems/validation_error",
             "format": "uri-reference",
             "type": "string"
           }
@@ -828,7 +831,7 @@
           "title",
           "status",
           "code",
-          "errors"
+          "issues"
         ],
         "title": "RequestValidationProblem",
         "type": "object",
@@ -1259,7 +1262,7 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "Get",
+        "summary": "Return the home as it is now",
         "tags": [
           "home"
         ]
@@ -1310,7 +1313,7 @@
                   "discriminator": {
                     "mapping": {
                       "home_rejected": "#/components/schemas/HomeRejectedProblem",
-                      "request_validation_error": "#/components/schemas/RequestValidationProblem"
+                      "validation_error": "#/components/schemas/RequestValidationProblem"
                     },
                     "propertyName": "code"
                   },
@@ -1544,7 +1547,7 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "Get Health",
+        "summary": "Tell whether the API is up",
         "tags": [
           "health"
         ]

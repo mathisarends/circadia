@@ -1,10 +1,10 @@
 import { makeContext, type ClientOptions } from "./context.js";
-import { HealthApi } from "./features/health.js";
-import { HomeApi } from "./features/home.js";
-import { PreviewApi } from "./features/preview.js";
-import { SimulationApi } from "./features/simulation.js";
+import { HealthApi } from "./namespaces/health.js";
+import { HomeApi } from "./namespaces/home.js";
+import { PreviewApi } from "./namespaces/preview.js";
+import { SimulationApi } from "./namespaces/simulation.js";
 
-export interface Client {
+export interface Client extends AsyncDisposable {
   readonly health: HealthApi;
   readonly home: HomeApi;
   readonly preview: PreviewApi;
@@ -20,5 +20,6 @@ export function createClient(config: ClientOptions): Client {
     preview: new PreviewApi(ctx),
     simulation: new SimulationApi(ctx),
     close: ctx.close,
+    [Symbol.asyncDispose]: ctx.close,
   };
 }

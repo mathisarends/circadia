@@ -22,7 +22,7 @@ export class PreviewNotHeldError extends ProblemError<PreviewNotHeldProblemEmbed
 }
 
 const problemTypes: Readonly<
-  Record<string, new (problem: any) => ProblemError>
+  Record<string, new (problem: any, numericCode: number) => ProblemError>
 > = {
   "https://github.com/mathisarends/circadia/problems/home_rejected": HomeRejectedError,
   "https://github.com/mathisarends/circadia/problems/device_not_found": DeviceNotFoundError,
@@ -41,5 +41,5 @@ export function errorFromResponse(
   }
   const parsed = parseProblem(problem, true);
   const ErrorType = problemTypes[parsed.type] ?? ProblemError<Problem>;
-  return new ErrorType(parsed);
+  return new ErrorType(parsed, numericCode);
 }
