@@ -96,6 +96,8 @@ def read_stays(
 ) -> tuple[Stay, ...]:
     if not 1 <= limit <= 500 or not 0 <= offset < 2**63:
         raise ValueError("Expected a non-negative offset and a limit of 1 to 500")
+    if filters.since is not None and stamp(filters.since) > stamp(now):
+        return ()
     sql = "SELECT * FROM stays WHERE started<=?"
     values: list[str | int] = [stamp(now)]
     for name, value in (
