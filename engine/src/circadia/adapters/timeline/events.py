@@ -25,6 +25,7 @@ class Kind(StrEnum):
     INTENT = "intent.received"
     PERSON = "person.presence"
     SPEAKER = "speaker.recognized"
+    MEDIA = "media.playback"
 
 
 PERSONAL_KINDS = (Kind.PERSON, Kind.SPEAKER)
@@ -41,6 +42,23 @@ class Origin(StrEnum):
     AUTOMATIC = "automatic"
     REQUESTED = "requested"
     MANUAL = "manual"
+    UNKNOWN = "unknown"
+
+
+class PlayState(StrEnum):
+    PLAYING = "playing"
+    PAUSED = "paused"
+    STOPPED = "stopped"
+    UNKNOWN = "unknown"
+
+
+class MediaSource(StrEnum):
+    SPOTIFY = "spotify"
+    RADIO = "radio"
+    TV = "tv"
+    LINE_IN = "line_in"
+    LIBRARY = "library"
+    STREAM = "stream"
     UNKNOWN = "unknown"
 
 
@@ -123,6 +141,19 @@ class Recognition(_Record):
     confidence: float = Field(ge=0, le=1, strict=True)
 
 
+class Media(_Record):
+    kind: Literal[Kind.MEDIA] = Kind.MEDIA
+    state: PlayState
+    source: MediaSource = MediaSource.UNKNOWN
+    title: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    queue_position: int | None = Field(default=None, ge=0)
+    volume: int | None = Field(default=None, ge=0, le=100)
+    coordinator: str | None = None
+    members: tuple[str, ...] = ()
+
+
 type Payload = Annotated[
     Recording
     | Activity
@@ -134,7 +165,8 @@ type Payload = Annotated[
     | Thermostat
     | Intent
     | PersonPresence
-    | Recognition,
+    | Recognition
+    | Media,
     Field(discriminator="kind"),
 ]
 
@@ -163,7 +195,7 @@ class Observation(_Record):
         if not isinstance(self.payload, Recording) and self.room is None:
             raise ValueError("This observation needs a room")
         if (
-            isinstance(self.payload, (Activity, Light, Thermostat))
+            isinstance(self.payload, (Activity, Light, Thermostat, Media))
             and self.device is None
         ):
             raise ValueError("This observation needs a device")

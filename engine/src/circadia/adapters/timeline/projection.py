@@ -8,7 +8,7 @@ from circadia.adapters.timeline.events import (
     Recording,
 )
 
-_REVISION = 4
+_REVISION = 5
 
 SCHEMA = """
         CREATE TABLE IF NOT EXISTS checkpoint (

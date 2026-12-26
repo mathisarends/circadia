@@ -203,10 +203,7 @@ class _Resolver:
     def resolve(self) -> Config:
         self._check_equipment()
         self._check_schedules()
-        if self._home.sonos and not self._home.presence.devices:
-            self._mistakes.add(
-                ("sonos",), "List the FRITZ!Box phone names in presence.devices."
-            )
+        self._check_sonos()
         for name, light in self._home.scenes.items():
             self._check_scene_name(("scenes", name))
             self._check_light(("scenes", name), light)
@@ -232,6 +229,20 @@ class _Resolver:
             raise ConfigError(self._mistakes.problems)
         hints = sorted(self._hints.problems, key=lambda hint: hint.line)
         return Config(self._home, rooms, tuple(hints), heating)
+
+    def _check_sonos(self) -> None:
+        settings = self._home.sonos
+        if settings is None:
+            return
+        if settings.pause_on_leave and not self._home.presence.devices:
+            self._mistakes.add(
+                ("sonos",), "List the FRITZ!Box phone names in presence.devices."
+            )
+        for room in settings.rooms:
+            if room not in self._home.rooms:
+                self._mistakes.add(
+                    ("sonos", "rooms", room), "Choose a configured Circadia room."
+                )
 
     def _check_climate(self, name: str, room: HomeRoom) -> None:
         place = ("rooms", name)

@@ -48,6 +48,7 @@ class Kind(StrEnum):
     INTENT_RECEIVED = 'intent.received'
     LIGHT_CHANGED = 'light.changed'
     LIGHTING_CHANGED = 'lighting.changed'
+    MEDIA_PLAYBACK = 'media.playback'
     PERSON_PRESENCE = 'person.presence'
     RECORDING = 'recording'
     SENSOR_ACTIVITY = 'sensor.activity'
@@ -55,9 +56,19 @@ class Kind(StrEnum):
     SPEAKER_RECOGNIZED = 'speaker.recognized'
     THERMOSTAT_REPORTED = 'thermostat.reported'
 
+class MediaSource(StrEnum):
+    LIBRARY = 'library'
+    LINE_IN = 'line_in'
+    RADIO = 'radio'
+    SPOTIFY = 'spotify'
+    STREAM = 'stream'
+    TV = 'tv'
+    UNKNOWN = 'unknown'
+
 class Metric(StrEnum):
     LIGHT_ON = 'light.on'
     LIGHTING_OVERRIDE = 'lighting.override'
+    MEDIA_PLAYING = 'media.playing'
     ROOM_VISIT = 'room.visit'
 
 class Origin(StrEnum):
@@ -72,6 +83,7 @@ class PayloadKind(StrEnum):
     INTENT_RECEIVED = 'intent.received'
     LIGHT_CHANGED = 'light.changed'
     LIGHTING_CHANGED = 'lighting.changed'
+    MEDIA_PLAYBACK = 'media.playback'
     PERSON_PRESENCE = 'person.presence'
     RECORDING = 'recording'
     SENSOR_ACTIVITY = 'sensor.activity'
@@ -82,6 +94,12 @@ class PayloadKind(StrEnum):
 class Place(StrEnum):
     PERSON_HOME = 'person.home'
     PERSON_VISIT = 'person.visit'
+
+class PlayState(StrEnum):
+    PAUSED = 'paused'
+    PLAYING = 'playing'
+    STOPPED = 'stopped'
+    UNKNOWN = 'unknown'
 
 class Status(StrEnum):
     LIVE = 'live'
@@ -217,6 +235,26 @@ class Lighting(BaseModel):
     scene: (str | None)
     simulated: bool
 
+class Media(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    album: (str | None) = None
+    artist: (str | None) = None
+    coordinator: (str | None) = None
+    kind: Literal[PayloadKind.MEDIA_PLAYBACK]
+    members: list[str] | None = None
+    queue_position: (Annotated[int, Field(ge=0.0)] | None) = None
+    source: MediaSource | None = None
+    state: PlayState
+    title: (str | None) = None
+    volume: (Annotated[int, Field(le=100.0, ge=0.0)] | None) = None
+
+    @field_validator('members', 'source', mode='before')
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError('Field may be omitted but cannot be null')
+        return value
+
 class Observation(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     correlation_id: (Annotated[str, Field(max_length=128, min_length=1)] | None) = None
@@ -259,7 +297,7 @@ class Page(BaseModel):
     events: list[Entry]
     has_more: bool
 
-type Payload = Annotated[Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent | PersonPresence | Recognition, Field(discriminator='kind')]
+type Payload = Annotated[Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent | PersonPresence | Recognition | Media, Field(discriminator='kind')]
 
 class Period(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -269,6 +307,7 @@ class Period(BaseModel):
     ended_at: (_formats.DateTime | None)
     ending: (Ending | None)
     estimated: bool
+    media: (Media | None) = None
     metric: Metric
     room: (str | None)
     start_sequence: int
@@ -358,6 +397,7 @@ class RoomStatus(BaseModel):
     observed_at: _formats.DateTime
     occupied: (bool | None)
     occupied_since: (_formats.DateTime | None)
+    playback: (Media | None)
     room: str
 
 class Snapshot(BaseModel):
@@ -534,6 +574,8 @@ LampStatus.model_rebuild()
 Light.model_rebuild()
 
 Lighting.model_rebuild()
+
+Media.model_rebuild()
 
 Observation.model_rebuild()
 

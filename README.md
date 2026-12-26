@@ -74,7 +74,8 @@ the optional radiator settings and the limits of temperature-based detection.
 
 [Connect Sonos](docs/sonos.md) to pause music once all tracked phones have
 left the FRITZ!Box network. Run `uv run circadia sonos` to see the rooms and
-their groups. Returning home leaves playback paused.
+their groups. Returning home leaves playback paused. You can also
+[record what is playing in each room](docs/playback.md) independently of phone tracking.
 
 ## Connect your lights
 

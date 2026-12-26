@@ -28,6 +28,8 @@ from .models import Kind as Kind
 from .models import LampStatus as LampStatus
 from .models import Light as Light
 from .models import Lighting as Lighting
+from .models import Media as Media
+from .models import MediaSource as MediaSource
 from .models import Metric as Metric
 from .models import Observation as Observation
 from .models import ObservationRejectedProblem as ObservationRejectedProblem
@@ -39,6 +41,7 @@ from .models import Period as Period
 from .models import PersonPresence as PersonPresence
 from .models import PersonStatus as PersonStatus
 from .models import Place as Place
+from .models import PlayState as PlayState
 from .models import ReceiptSchema as ReceiptSchema
 from .models import Recognition as Recognition
 from .models import Recording as Recording
@@ -122,6 +125,8 @@ __all__ = [
     "LampStatus",
     "Light",
     "Lighting",
+    "Media",
+    "MediaSource",
     "Metric",
     "Observation",
     "ObservationRejectedError",
@@ -134,6 +139,7 @@ __all__ = [
     "PersonPresence",
     "PersonStatus",
     "Place",
+    "PlayState",
     "Problem",
     "ProblemError",
     "ProtocolError",

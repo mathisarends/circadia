@@ -157,7 +157,7 @@ export type InternalServerProblem = {
   type: "https://github.com/mathisarends/circadia/problems/internal_error";
   [key: string]: unknown;
 };
-export type Kind = "recording" | "sensor.activity" | "sensor.availability" | "light.changed" | "lighting.changed" | "climate.measured" | "heating.target" | "thermostat.reported" | "intent.received" | "person.presence" | "speaker.recognized";
+export type Kind = "recording" | "sensor.activity" | "sensor.availability" | "light.changed" | "lighting.changed" | "climate.measured" | "heating.target" | "thermostat.reported" | "intent.received" | "person.presence" | "speaker.recognized" | "media.playback";
 export type LampChangedEvent = {
   lamp: LampStateSchema;
   type: "lamp";
@@ -216,7 +216,20 @@ export type Lighting = {
   simulated: boolean;
 };
 export type Lux = number;
-export type Metric = "room.visit" | "light.on" | "lighting.override";
+export type Media = {
+  album?: string | null;
+  artist?: string | null;
+  coordinator?: string | null;
+  kind: "media.playback";
+  members?: string[];
+  queuePosition?: number | null;
+  source?: MediaSource;
+  state: PlayState;
+  title?: string | null;
+  volume?: number | null;
+};
+export type MediaSource = "spotify" | "radio" | "tv" | "line_in" | "library" | "stream" | "unknown";
+export type Metric = "room.visit" | "light.on" | "lighting.override" | "media.playing";
 export type Name = string;
 export type Observation = {
   correlationId?: string | null;
@@ -244,7 +257,7 @@ export type Page = {
   events: Entry[];
   hasMore: boolean;
 };
-export type Payload = Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent | PersonPresence | Recognition;
+export type Payload = Recording | Activity | Availability | Light | Lighting | Climate | Heating | Thermostat | Intent | PersonPresence | Recognition | Media;
 export type Period = {
   device: string | null;
   durationSeconds: number;
@@ -252,6 +265,7 @@ export type Period = {
   endedAt: string | null;
   ending: Ending | null;
   estimated: boolean;
+  media?: Media | null;
   metric: Metric;
   room: string | null;
   startSequence: number;
@@ -284,6 +298,7 @@ export type PhaseSchema = {
   sun?: SunEvent | null;
 };
 export type Place = "person.home" | "person.visit";
+export type PlayState = "playing" | "paused" | "stopped" | "unknown";
 export type Point = [number, number];
 export type PreviewHeldEvent = {
   roomId: string;
@@ -383,6 +398,7 @@ export type RoomStatus = {
   observedAt: string;
   occupied: boolean | null;
   occupiedSince: string | null;
+  playback: Media | null;
   room: string;
 };
 export type RoomType = "buero" | "flur" | "schlafen" | "wohnen";

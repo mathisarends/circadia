@@ -145,10 +145,14 @@ class Presence(Model):
 
 
 class Sonos(Model):
-    """Pause active groups when all tracked phones have left."""
+    """Observe playback and optionally pause groups on departure."""
 
-    pause_on_leave: tuple[Label, ...] = Field(
-        min_length=1, description="Exact room names from the Sonos app."
+    rooms: Mapping[Name, Label] = Field(
+        default_factory=dict,
+        description="Map Circadia room IDs to exact Sonos room names for the timeline.",
+    )
+    pause_on_leave: tuple[Label, ...] | None = Field(
+        default=None, min_length=1, description="Exact room names from the Sonos app."
     )
     after: Wait = Field(default=120, description="How long all phones must be away.")
     speaker_ip: IPv4Address | None = Field(
@@ -158,8 +162,11 @@ class Sonos(Model):
 
     @model_validator(mode="after")
     def unique_rooms(self) -> Self:
-        if len(set(map(str.casefold, self.pause_on_leave))) != len(self.pause_on_leave):
-            raise advise("Use each Sonos room name only once.")
+        if not self.rooms and not self.pause_on_leave:
+            raise advise("Set sonos.rooms or sonos.pause_on_leave.")
+        for names in (self.rooms.values(), self.pause_on_leave or ()):
+            if len(set(map(str.casefold, names))) != len(names):
+                raise advise("Use each Sonos room name only once.")
         return self
 
 

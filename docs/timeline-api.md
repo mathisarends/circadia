@@ -3,6 +3,7 @@
 The [recorder](timeline.md) and home automations run without the backend or a connected client. HTTP readers open SQLite in read-only mode on the same host. Give the API access to the database and its WAL files. A separate, optional MQTT connection handles room commands.
 
 For individual presence, room history and external observations, see [private presence history](people.md).
+For current tracks, volume changes and group sessions, see [Sonos playback](playback.md).
 
 ## Read a recording
 

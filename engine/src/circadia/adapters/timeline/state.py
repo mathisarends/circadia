@@ -9,6 +9,7 @@ from circadia.adapters.timeline.events import (
     Climate,
     Heating,
     Lighting,
+    Media,
     Observation,
     Origin,
     stamp,
@@ -37,6 +38,7 @@ class RoomStatus:
     lamps: tuple[LampStatus, ...]
     climate: Climate | None
     heating: Heating | None
+    playback: Media | None
     observed_at: datetime
 
 
@@ -126,6 +128,7 @@ def _status(
     lighting = None
     climate = None
     heating = None
+    playback = None
     for event in observations:
         match event.payload:
             case Lighting() as scene:
@@ -134,6 +137,8 @@ def _status(
                 climate = air
             case Heating() as target:
                 heating = target
+            case Media() as music:
+                playback = music
     occupied, since, estimated = _visit(db, room, now)
     last_motion = db.execute(
         "SELECT max(movement) FROM detectors WHERE room=?", (room,)
@@ -148,6 +153,7 @@ def _status(
         lamps=_lamps(db, room),
         climate=climate,
         heating=heating,
+        playback=playback,
         observed_at=observations[-1].occurred_at,
     )
 
