@@ -566,7 +566,7 @@
         },
         "light": {
           "additionalProperties": {
-            "$ref": "#/$defs/PhaseLight"
+            "$ref": "#/$defs/SceneChoice_PhaseLight_"
           },
           "description": "The light of each phase. Takes the place of its entry in the schedule.",
           "propertyNames": {
@@ -586,15 +586,9 @@
         },
         "scenes": {
           "additionalProperties": {
-            "additionalProperties": {
-              "$ref": "#/$defs/Light"
-            },
-            "propertyNames": {
-              "$ref": "#/$defs/Name"
-            },
-            "type": "object"
+            "$ref": "#/$defs/SceneChoice_dict_Name__Light__"
           },
-          "description": "Lights for the lamps of this room. Lamps that a scene leaves out are off. In a rule they stay as they are.",
+          "description": "A Hue variant or a map of lamp settings. Lamps missing from a map are off, except in rules. A variant keeps the other lights of its base.",
           "propertyNames": {
             "$ref": "#/$defs/Name"
           },
@@ -608,6 +602,82 @@
     "HueId": {
       "minLength": 1,
       "type": "string"
+    },
+    "HueVariant": {
+      "additionalProperties": false,
+      "description": "Adjust a scene from this room's hue_scenes without editing it on the bridge.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Name",
+          "description": "An alias in this room's hue_scenes."
+        },
+        "brightness_factor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Multiply each saved lamp level by this fraction, e.g. 0.8.",
+          "title": "Brightness Factor"
+        },
+        "brightness": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absolute brightness in percent instead of brightness_factor.",
+          "title": "Brightness"
+        },
+        "dynamic": {
+          "default": false,
+          "description": "Play the Hue palette. Only absolute brightness can be adjusted.",
+          "title": "Dynamic",
+          "type": "boolean"
+        },
+        "adaptive": {
+          "default": false,
+          "description": "Scale by the room's adaptive brightness, keeping Hue colors.",
+          "title": "Adaptive",
+          "type": "boolean"
+        },
+        "lamps": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Light"
+              },
+              {
+                "const": "off",
+                "type": "string"
+              }
+            ]
+          },
+          "description": "Apply these lamp settings last.",
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "Lamps",
+          "type": "object"
+        }
+      },
+      "required": [
+        "base"
+      ],
+      "title": "HueVariant",
+      "type": "object"
     },
     "Ids": {
       "additionalProperties": false,
@@ -976,6 +1046,32 @@
       ],
       "title": "Rule",
       "type": "object"
+    },
+    "SceneChoice_PhaseLight_": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PhaseLight"
+        },
+        {
+          "$ref": "#/$defs/HueVariant"
+        }
+      ]
+    },
+    "SceneChoice_dict_Name__Light__": {
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Light"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/HueVariant"
+        }
+      ]
     },
     "ScheduleKey": {
       "pattern": "^[a-z][a-z0-9_-]*$|^([01][0-9]|2[0-3]):[0-5][0-9]$",

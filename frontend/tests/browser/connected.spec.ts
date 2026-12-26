@@ -198,3 +198,35 @@ test("a dropped connection comes back, and changes made meanwhile are saved", as
   };
   await expect.poll(saved, { timeout: 8000 }).toBeCloseTo(x + 0.5);
 });
+
+test("a Hue scene can be dimmed for just one phase and survives reload", async ({ home }) => {
+  await home.enter("arbeitszimmer");
+  await home.showTime(1200);
+  const picker = home.page.getByRole("button", { name: "Hue-Szene auswählen" });
+  await picker.click();
+  const scene = home.page.getByRole("combobox", { name: "Hue-Szene" });
+  await scene.selectOption({ label: "Sonnenuntergang" });
+  await home.page.getByRole("slider", { name: /Anteil der Szene/ }).fill("40");
+  expect((await home.room("arbeitszimmer")).draft.abend).toMatchObject({ hueBase: "sunset", brightness: 40 });
+  const dynamic = home.page.getByRole("checkbox", { name: "Dynamische Farben" });
+  await dynamic.check();
+  expect((await home.room("arbeitszimmer")).draft.abend).toMatchObject({ dynamic: true, absolute: true });
+  await expect(home.page.getByText("Einzelne Lampen")).toBeHidden();
+  await dynamic.uncheck();
+  await home.page.getByRole("checkbox", { name: "Absolute Helligkeit" }).uncheck();
+  await home.page.getByText("Einzelne Lampen").click();
+  await home.page.getByRole("checkbox", { name: "Leselampe aus" }).check();
+  expect(await readConfig()).not.toContain("brightness_factor:");
+  await picker.click();
+  await home.page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect.poll(readConfig).toContain("brightness_factor: 0.4");
+  expect(await readConfig()).toContain("leselampe: off");
+  await home.load();
+  await expect
+    .poll(async () => (await home.room("arbeitszimmer")).applied.abend)
+    .toMatchObject({
+      hueBase: "sunset",
+      brightness: 40,
+      lamps: { [READING_LAMP]: { brightness: 0 } },
+    });
+});

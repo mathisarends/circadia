@@ -30,10 +30,12 @@ const SAVED_ROOM_KEYS = [
   "lamps",
   "sensors",
   "applied",
+  "hueScenes",
+  "canAdapt",
   "wantsDoor",
 ] as const;
 
-const WAITING_ROOM_KEYS = ["id", "name", "holdSeconds", "applied"] as const;
+const WAITING_ROOM_KEYS = ["id", "name", "holdSeconds", "applied", "hueScenes", "canAdapt"] as const;
 const LAMP_PLACE_KEYS = ["kind", "x", "z"] as const;
 const SENSOR_PLACE_KEYS = ["x", "y", "z", "nx", "nz"] as const;
 const SENSOR_STATE_KEYS = ["roomId", ...SENSOR_PLACE_KEYS] as const;

@@ -36,7 +36,11 @@ const ROOM_KEYS = [
   "wantsDoor",
 ] as const;
 
-const lightFrom = ({ brightness, warmth, lamps }: RoomLightSchema): RoomLight => ({
+const sceneOptions = ({ hueBase, absolute, dynamic, adaptive }: Partial<RoomLightSchema>) =>
+  hueBase ? { hueBase, absolute: !!absolute, dynamic: !!dynamic, adaptive: !!adaptive } : {};
+
+const lightFrom = ({ brightness, warmth, lamps, ...options }: RoomLightSchema): RoomLight => ({
+  ...sceneOptions(options),
   brightness,
   warmth,
   ...(lamps && Object.keys(lamps).length && { lamps }),
@@ -69,10 +73,15 @@ export const savedHomeFrom = (home: HomeSchema): SavedHome => ({
   })),
 });
 
-const plainLight = ({ brightness, warmth }: Light) => ({ brightness, warmth });
+const plainLight = ({ brightness, warmth, color }: Light) => ({
+  brightness,
+  warmth,
+  ...(color && { color }),
+});
 
 const lightOnWire = (light: RoomLight): RoomLightSchema => ({
   ...plainLight(light),
+  ...sceneOptions(light),
   lamps: Object.fromEntries(
     Object.keys(light.lamps ?? {})
       .sort()

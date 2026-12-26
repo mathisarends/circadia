@@ -409,6 +409,42 @@
         "title": "LampKind",
         "type": "string"
       },
+      "LampLightSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brightness": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Brightness",
+            "type": "number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Color"
+          },
+          "warmth": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Warmth",
+            "type": "number"
+          }
+        },
+        "required": [
+          "brightness",
+          "warmth"
+        ],
+        "title": "LampLightSchema",
+        "type": "object"
+      },
       "LampSchema": {
         "additionalProperties": false,
         "properties": {
@@ -741,15 +777,43 @@
       "RoomLightSchema": {
         "additionalProperties": false,
         "properties": {
+          "absolute": {
+            "default": false,
+            "title": "Absolute",
+            "type": "boolean"
+          },
+          "adaptive": {
+            "default": false,
+            "title": "Adaptive",
+            "type": "boolean"
+          },
           "brightness": {
             "maximum": 100,
             "minimum": 0,
             "title": "Brightness",
             "type": "number"
           },
+          "dynamic": {
+            "default": false,
+            "title": "Dynamic",
+            "type": "boolean"
+          },
+          "hueBase": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Huebase"
+          },
           "lamps": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/LightSchema"
+              "$ref": "#/components/schemas/LampLightSchema"
             },
             "propertyNames": {
               "minLength": 1
@@ -784,6 +848,11 @@
             "title": "Applied",
             "type": "object"
           },
+          "canAdapt": {
+            "default": false,
+            "title": "Canadapt",
+            "type": "boolean"
+          },
           "depth": {
             "exclusiveMinimum": 0,
             "title": "Depth",
@@ -793,6 +862,16 @@
             "exclusiveMinimum": 0,
             "title": "Holdseconds",
             "type": "number"
+          },
+          "hueScenes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Huescenes",
+            "type": "object"
           },
           "id": {
             "minLength": 1,
@@ -1090,9 +1169,24 @@
             "title": "Applied",
             "type": "object"
           },
+          "canAdapt": {
+            "default": false,
+            "title": "Canadapt",
+            "type": "boolean"
+          },
           "holdSeconds": {
             "title": "Holdseconds",
             "type": "number"
+          },
+          "hueScenes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "title": "Huescenes",
+            "type": "object"
           },
           "id": {
             "minLength": 1,

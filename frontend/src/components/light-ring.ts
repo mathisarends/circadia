@@ -79,6 +79,10 @@ export class LightRing extends StudioElement {
         pointer-events: none;
         touch-action: none;
       }
+      :host([scene]) .warmth,
+      :host([scene]) .of-warmth {
+        display: none;
+      }
       :host([open]) {
         pointer-events: auto;
       }
@@ -232,8 +236,14 @@ export class LightRing extends StudioElement {
     return isMine ? drag : null;
   }
 
+  private get sceneControls() {
+    const { studio, target } = this;
+    return !studio.isAtHome && !target.lamp && !!studio.view.room.draft[target.phaseId]?.hueBase;
+  }
+
   protected override updated() {
     const { pull, studio, target } = this;
+    this.toggleAttribute("scene", this.sceneControls);
     this.setAttribute("axis", pull?.axis ?? "");
     this.toggleAttribute("held", Boolean(pull?.hasChanged));
     this.toggleAttribute("inviting", !studio.hints.lightWasChanged);
@@ -295,6 +305,7 @@ export class LightRing extends StudioElement {
     event.stopPropagation();
     const start = screenPointOf(event);
     const { axis, fromCenter } = this.read(start);
+    if (this.sceneControls && axis === "warmth") return;
     if (event.button || fromCenter < INNER_EDGE || this.studio.drag) return;
     this.setPointerCapture(event.pointerId);
     const valueAt = (point: ScreenPoint) => this.read(point).value;

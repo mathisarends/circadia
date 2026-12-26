@@ -4,10 +4,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 from zoneinfo import available_timezones
 
-from circadia.config.behavior import AdaptiveRange, Behavior, Light, Rule
+from circadia.config.behavior import AdaptiveRange, Behavior, HueVariant, Light, Rule
 from circadia.config.documents import Document, read_document
 from circadia.config.home import Home, HomeRoom, Sensor, light_scenes
 from circadia.config.names import look_up
@@ -81,6 +82,15 @@ _LAMP_OFF = Setting(0)
 @dataclass(frozen=True, slots=True)
 class HueScene:
     id: UUID
+    brightness_factor: float | None = None
+    brightness: float | None = None
+    dynamic: bool = False
+    adaptive: bool = False
+    lamps: Mapping[UUID, Setting] = field(default_factory=dict)
+
+    @property
+    def native(self) -> bool:
+        return not self.lamps and self.brightness_factor is None and not self.adaptive
 
 
 type Recipe = Mapping[UUID, Setting]
@@ -360,6 +370,8 @@ class _Resolver:
             self._hints.add(place, message)
             return None
         for scene, lights in room.scenes.items():
+            if isinstance(lights, HueVariant):
+                continue
             off = [lamp for lamp in room.lamps if lamp not in lights]
             if off and scene in (*room.schedule.values(), *room.modes.values()):
                 message = (
@@ -382,6 +394,8 @@ class _Resolver:
                     (*place, "schedule", phase),
                     f"light already sets {phase}. Remove one of them.",
                 )
+            if isinstance(light, HueVariant):
+                continue
             self._check_light(where, light)
             for alias, own_light in light.lamps.items():
                 lamp = room.lamps.get(alias)
@@ -404,6 +418,10 @@ class _Resolver:
                 for lamp in room.lamps.values()
             }
         for name, light in light_scenes(room).items():
+            if isinstance(light, HueVariant):
+                where = (*place, "light", name.removeprefix("light."))
+                scenes[name] = self._variant(where, room, light)
+                continue
             scenes[name] = {
                 lamp.hue: _setting(
                     light.lamps.get(alias, light), fixed=lamp.tone == "fixed"
@@ -415,18 +433,11 @@ class _Resolver:
             self._check_scene_name(where)
             if name in self._home.scenes:
                 self._mistakes.add(where, f"{name} is already a scene for all rooms.")
+            if isinstance(lights, HueVariant):
+                scenes[name] = self._variant(where, room, lights)
+                continue
             recipe = {lamp.hue: _LAMP_OFF for lamp in room.lamps.values()}
-            for alias, light in lights.items():
-                lamp = room.lamps.get(alias)
-                if lamp is None:
-                    message = f'There is no lamp "{alias}" in this room.'
-                    self._mistakes.add(
-                        (*where, alias), suggest(message, alias, room.lamps)
-                    )
-                    continue
-                fixed = lamp.tone == "fixed"
-                self._check_light((*where, alias), light, fixed=fixed)
-                recipe[lamp.hue] = _setting(light, fixed=fixed)
+            recipe.update(self._lamp_settings(where, room, lights))
             scenes[name] = recipe
         for name, identifier in room.hue_scenes.items():
             if name in scenes or name in _RESERVED:
@@ -436,6 +447,48 @@ class _Resolver:
                 )
             scenes[name] = HueScene(identifier)
         return scenes
+
+    def _variant(
+        self, where: Place, room: HomeRoom, variant: HueVariant
+    ) -> HueScene | Recipe:
+        identifier = room.hue_scenes.get(variant.base)
+        if identifier is None:
+            message = f'There is no Hue scene "{variant.base}" in this room.'
+            self._mistakes.add(
+                (*where, "base"), suggest(message, variant.base, room.hue_scenes)
+            )
+            return {}
+        if variant.adaptive and room.adaptive is None:
+            self._mistakes.add(
+                (*where, "adaptive"), "Configure adaptive light in this room first."
+            )
+        lamps = self._lamp_settings((*where, "lamps"), room, variant.lamps)
+        return HueScene(
+            identifier,
+            brightness_factor=variant.brightness_factor,
+            brightness=variant.brightness,
+            dynamic=variant.dynamic,
+            adaptive=variant.adaptive,
+            lamps=lamps,
+        )
+
+    def _lamp_settings(
+        self, where: Place, room: HomeRoom, lights: Mapping[str, Light | Literal["off"]]
+    ) -> dict[UUID, Setting]:
+        lamps = {}
+        for alias, light in lights.items():
+            lamp = room.lamps.get(alias)
+            entry = (*where, alias)
+            if lamp is None:
+                message = f'There is no lamp "{alias}" in this room.'
+                self._mistakes.add(entry, suggest(message, alias, room.lamps))
+            elif light == "off":
+                lamps[lamp.hue] = _LAMP_OFF
+            else:
+                fixed = lamp.tone == "fixed"
+                self._check_light(entry, light, fixed=fixed)
+                lamps[lamp.hue] = _setting(light, fixed=fixed)
+        return lamps
 
     def _check_scene_name(self, place: Place) -> None:
         name = str(place[-1])
@@ -701,7 +754,9 @@ class _Resolver:
             interval_seconds=plan.interval,
             hysteresis_lux=room.adaptive_step_lux,
             exempt_scenes=frozenset(
-                name for name, scene in scenes.items() if isinstance(scene, HueScene)
+                name
+                for name, scene in scenes.items()
+                if isinstance(scene, HueScene) and not scene.adaptive
             )
             | {OFF, HANDS_OFF},
         )
@@ -747,7 +802,7 @@ class _Resolver:
 
     def _rule_lamps(self, where: Place, room: HomeRoom, rule: Rule) -> tuple[UUID, ...]:
         room_scene = room.scenes.get(rule.scene)
-        if room_scene is not None:
+        if isinstance(room_scene, dict):
             return tuple(
                 room.lamps[alias].hue for alias in room_scene if alias in room.lamps
             )
@@ -789,7 +844,12 @@ def _daylight_sensors(room: HomeRoom) -> dict[str, Sensor]:
 
 def _is_faint(recipe: Recipe | HueScene) -> bool:
     if isinstance(recipe, HueScene):
-        return False
+        limit = recipe.brightness
+        if recipe.brightness_factor is not None:
+            limit = recipe.brightness_factor * 100
+        if limit is None or limit > _FAINT_BRIGHTNESS:
+            return False
+        recipe = recipe.lamps
     return all(setting.brightness <= _FAINT_BRIGHTNESS for setting in recipe.values())
 
 

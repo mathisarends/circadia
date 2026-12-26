@@ -58,8 +58,15 @@ export class Arranging {
     return room;
   }
 
-  roomFrom({ id, name, holdSeconds, applied }: WaitingRoom): Room {
-    const room = Object.assign(this.newRoom(), { id, name, holdSeconds, applied: structuredClone(applied) });
+  roomFrom({ id, name, holdSeconds, applied, hueScenes, canAdapt }: WaitingRoom): Room {
+    const room = Object.assign(this.newRoom(), {
+      id,
+      name,
+      holdSeconds,
+      hueScenes,
+      canAdapt,
+      applied: structuredClone(applied),
+    });
     Object.assign(room.draft, structuredClone(applied));
     return room;
   }

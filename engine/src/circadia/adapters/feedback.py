@@ -17,6 +17,7 @@ class ExpectedUpdate:
     sent: float
     duration_seconds: float
     echo_after_fade_seconds: float = _ECHO_SECONDS
+    dynamic: bool = False
 
     def brightness_at(self, now: float) -> float | None:
         start, end = self.start, self.desired.brightness
@@ -34,7 +35,12 @@ class ExpectedUpdate:
         elapsed = now - self.sent
         too_late = elapsed > self.duration_seconds + self.echo_after_fade_seconds
         other_power = event.is_on is not None and event.is_on != self.desired.is_on
-        if too_late or other_power:
+        if other_power:
+            return False
+        palette = (
+            event.dynamics is not None and event.dynamics.status == "dynamic_palette"
+        )
+        if too_late and not (self.dynamic and palette):
             return False
         off_acknowledged = event.is_on is False
         if off_acknowledged:
@@ -44,11 +50,8 @@ class ExpectedUpdate:
             for value, expected in zip(_extra(event), _extra(self.desired), strict=True)
         )
         fade = _Fade(elapsed, self.duration_seconds)
-        return (
-            same_extras
-            and self._brightness_matches(event, fade)
-            and self._color_matches(event, fade)
-        )
+        same_color = self.dynamic or self._color_matches(event, fade)
+        return same_extras and self._brightness_matches(event, fade) and same_color
 
     def _brightness_matches(self, event: LightEvent, fade: _Fade) -> bool:
         before = self.start

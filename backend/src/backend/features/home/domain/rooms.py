@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -50,6 +50,8 @@ class WaitingRoom:
     name: str
     hold_seconds: float
     applied: Mapping[PhaseId, RoomLight]
+    hue_scenes: Mapping[str, str] = field(default_factory=dict)
+    can_adapt: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +65,8 @@ class Room(Floor):
     sensors: tuple[Sensor, ...]
     applied: Mapping[PhaseId, RoomLight]
     wants_door: bool
+    hue_scenes: Mapping[str, str] = field(default_factory=dict)
+    can_adapt: bool = False
 
     @property
     def devices(self) -> tuple[Device, ...]:

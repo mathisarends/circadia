@@ -103,6 +103,10 @@ def validate[T: Model](
         return model.model_validate(repaired), problems
     except ValidationError as exc:
         errors = exc.errors(include_url=False)
+    for error in errors:
+        error["loc"] = tuple(
+            part for part in error["loc"] if part not in ("@light", "@hue")
+        )
     misspelled: set[Place] = set()
     for error in errors:
         if error["type"] == "extra_forbidden":
@@ -239,5 +243,8 @@ def _descend(
             (item for item in inner.get("anyOf", ()) if item.get("$ref")), inner
         )
         name = inner.get("$ref", "").removeprefix("#/$defs/")
+        if name.startswith("SceneChoice_"):
+            inner = schema["$defs"][name]["oneOf"][0]
+            name = inner.get("$ref", "").removeprefix("#/$defs/")
         levels.append((name, schema["$defs"][name] if name else inner))
     return levels
