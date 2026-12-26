@@ -1,9 +1,16 @@
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class Kind(StrEnum):
@@ -11,6 +18,10 @@ class Kind(StrEnum):
     ACTIVITY = "sensor.activity"
     AVAILABILITY = "sensor.availability"
     LIGHT = "light.changed"
+    LIGHTING = "lighting.changed"
+    CLIMATE = "climate.measured"
+    HEATING = "heating.target"
+    THERMOSTAT = "thermostat.reported"
 
 
 class Boundary(StrEnum):
@@ -59,8 +70,44 @@ class Light(_Record):
     properties: tuple[str, ...] = ()
 
 
+class Lighting(_Record):
+    kind: Literal[Kind.LIGHTING] = Kind.LIGHTING
+    on: bool | None
+    scene: str | None
+    mode: str | None
+    manual: bool
+    simulated: bool
+
+
+class Climate(_Record):
+    kind: Literal[Kind.CLIMATE] = Kind.CLIMATE
+    temperature: float | None
+    humidity: float | None
+
+
+class Heating(_Record):
+    kind: Literal[Kind.HEATING] = Kind.HEATING
+    temperature: float
+    reason: str
+
+
+class Thermostat(_Record):
+    kind: Literal[Kind.THERMOSTAT] = Kind.THERMOSTAT
+    measured: float | None
+    setpoint: float | None
+    switched_off: bool | None
+
+
 type Payload = Annotated[
-    Recording | Activity | Availability | Light, Field(discriminator="kind")
+    Recording
+    | Activity
+    | Availability
+    | Light
+    | Lighting
+    | Climate
+    | Heating
+    | Thermostat,
+    Field(discriminator="kind"),
 ]
 
 
@@ -69,8 +116,8 @@ class Observation(_Record):
     id: UUID = Field(default_factory=uuid4)
     occurred_at: AwareDatetime
     source: str = Field(min_length=1, max_length=80)
-    room: str | None = None
-    device: str | None = None
+    room: str | None = Field(default=None, min_length=1)
+    device: str | None = Field(default=None, min_length=1)
     correlation_id: str | None = Field(default=None, min_length=1, max_length=128)
     payload: Payload
 
@@ -78,6 +125,23 @@ class Observation(_Record):
     @classmethod
     def in_utc(cls, value: datetime) -> datetime:
         return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def check_address(self) -> Self:
+        if not isinstance(self.payload, Recording) and self.room is None:
+            raise ValueError("This observation needs a room")
+        if (
+            isinstance(self.payload, (Activity, Light, Thermostat))
+            and self.device is None
+        ):
+            raise ValueError("This observation needs a device")
+        return self
+
+
+def stamp(value: datetime) -> str:
+    if value.utcoffset() is None:
+        raise ValueError("Timeline timestamps must include an offset")
+    return value.astimezone(UTC).isoformat(timespec="microseconds")
 
 
 class Entry(_Record):

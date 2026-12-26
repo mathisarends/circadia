@@ -5,8 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from circadia.adapters.timeline import projection
-from circadia.adapters.timeline.events import Entry, Observation
-from circadia.adapters.timeline.queries import stamp
+from circadia.adapters.timeline.events import Entry, Observation, stamp
 
 _APPLICATION = 0x43495243
 _SCHEMA = 1
@@ -33,6 +32,7 @@ class EventStore:
                         Entry(sequence=sequence, recorded_at=now, event=event)
                     )
             projection.advance(db, rebuild=changed)
+            db.execute("INSERT OR REPLACE INTO heartbeat VALUES(1, ?)", (recorded,))
             return entries
 
     def rebuild(self) -> None:
