@@ -11,13 +11,14 @@ from circadia import heating, thermostats
 from circadia.adapters.clock import SystemClock
 from circadia.adapters.diagnostics import Discovery, inventory, read_room
 from circadia.adapters.fritz import PhoneWatch
-from circadia.adapters.hue import connect_hue
+from circadia.adapters.hue import HueLights, connect_hue
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import DryRunLights
 from circadia.adapters.radiators import Radiators
 from circadia.adapters.room_api import RoomReport
 from circadia.adapters.sonos import Playback, list_speakers
+from circadia.adapters.timeline import Capture, recording
 from circadia.adapters.weather import Weather
 from circadia.adapters.zigbee import ZigbeeLink, mqtt_transport
 from circadia.application import Engine, RoomInbox
@@ -94,25 +95,56 @@ async def serve(
     path: Path | None = None,
 ) -> None:
     clock = SystemClock(ZoneInfo(config.timezone))
+    log = JsonLog(clock)
+    async with recording(config, clock, log) as capture:
+        controls = _Controls(
+            heating=control_heating,
+            sonos=control_sonos,
+            simulate_lights=simulate_lights,
+        )
+        await _operate(
+            config, clock, log, controls=controls, path=path, capture=capture
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _Controls:
+    heating: bool
+    sonos: bool
+    simulate_lights: bool
+
+
+async def _operate(
+    config: Config,
+    clock: SystemClock,
+    log: JsonLog,
+    *,
+    controls: _Controls,
+    path: Path | None,
+    capture: Capture | None,
+) -> None:
     async with (
         nullcontext(DryRunLights())
-        if simulate_lights or not config.rooms
+        if controls.simulate_lights or not config.rooms
         else connect_hue(config, clock)
     ) as lights:
-        log = JsonLog(clock)
         gateway = MqttGateway(config, clock, log)
         with assemble(
             config=config, clock=clock, lights=lights, publisher=gateway, journal=log
         ) as container:
             settings = container.get(MqttSettings)
             engine = container.get(Engine)
+            if capture is not None:
+                engine.observe_input = capture.observe
+                if isinstance(lights, HueLights):
+                    lights.capture = capture
             inbox = RoomInbox(engine)
             household = _Household(
                 config,
                 clock,
                 log,
                 inbox,
-                _Controls(heating=control_heating, sonos=control_sonos),
+                controls,
             )
             zigbee = ZigbeeLink(config, inbox.put, log, radiators=household.radiators)
 
@@ -122,6 +154,8 @@ async def serve(
                     changed_scenes=_changed_scenes(active, candidate),
                 )
                 inbox.follow_rooms()
+                if capture is not None:
+                    capture.rebind(candidate)
                 lights.rebind(candidate)
                 household.rebind(candidate)
                 zigbee.rebind(candidate)
@@ -136,12 +170,6 @@ async def serve(
             if path is not None:
                 background.append(_follow_file(path, config, adopt, log=log))
             await _run_alongside(background, gateway.run(engine, inbox, settings))
-
-
-@dataclass(frozen=True, slots=True)
-class _Controls:
-    heating: bool
-    sonos: bool
 
 
 class _Household:

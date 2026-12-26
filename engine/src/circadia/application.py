@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import KeysView, Mapping, Set
+from collections.abc import Callable, KeysView, Mapping, Set
 from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
@@ -75,6 +75,7 @@ class Engine:
         self._lights = lights
         self._publisher = publisher
         self._journal = journal
+        self.observe_input: Callable[[str, Event, State], None] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._changed_scenes: dict[str, set[str]] = {}
         self._decided_with: dict[str, Policy] = {}
@@ -126,6 +127,8 @@ class Engine:
             pending.clear()
             policy = self._policies[room]
             state = _adopt(policy, self._decided_with[room], state)
+            if self.observe_input is not None:
+                self.observe_input(room, event, state)
             state, command = decide(policy, state, event, now, local)
             if command is not None:
                 trigger = (

@@ -33,6 +33,7 @@ from circadia.adapters.fade import fade_over
 from circadia.adapters.feedback import ExpectedUpdate, changed_properties
 from circadia.adapters.hue_targets import HueTargets
 from circadia.adapters.reachability import Reachability
+from circadia.adapters.timeline import Capture, Light, Origin
 from circadia.application import Clock, LightUnavailable
 from circadia.config import Config, HueScene, HueSettings, Recipe, Setting
 from circadia.domain import (
@@ -56,6 +57,7 @@ type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], 
 class HueLights:
     def __init__(self, hue: Hue, config: Config, clock: Clock) -> None:
         self._hue = hue
+        self.capture: Capture | None = None
         self._config = config
         self._clock = clock
         self._rooms_by_light = _rooms_by_light(config)
@@ -130,6 +132,13 @@ class HueLights:
                         lights = await self._reachability.refresh(
                             missed, self._expected_updates
                         )
+                        if self.capture is not None:
+                            for lamp in lights:
+                                current = self._reachability.restore(lamp.id, 0)
+                                if current and not self._reachability.restarting(
+                                    lamp.id
+                                ):
+                                    self._observe(lamp.id, current, Origin.UNKNOWN)
                         await self._targets.prepare(self._config, lights)
                         async for event in changes_in_order:
                             self._handle(event, report)
@@ -160,6 +169,7 @@ class HueLights:
         if not properties or self._reachability.restarting(event.id) or matches:
             return
         self._reachability.remember(event.id, event)
+        self._observe(event.id, event, Origin.MANUAL)
         self._expected_updates.pop(event.id, None)
         on = self._reachability.room_is_on(room)
         feedback_after_off = on is False and event.is_on is None
@@ -376,6 +386,28 @@ class HueLights:
                 light
             ) is expected and self._reachability.available(light):
                 self._reachability.remember(light, expected.desired)
+                self._observe(light, expected.desired, Origin.AUTOMATIC)
+
+    def _observe(
+        self, key: UUID, update: LightUpdate | LightEvent, origin: Origin
+    ) -> None:
+        room = self._rooms_by_light.get(key)
+        if self.capture is None or room is None:
+            return
+        properties = (
+            tuple(sorted(changed_properties(update)))
+            if isinstance(update, LightEvent)
+            else ()
+        )
+        light = Light(
+            origin=origin,
+            snapshot=origin is Origin.UNKNOWN,
+            on=update.is_on,
+            brightness=update.brightness,
+            mirek=update.mirek,
+            properties=properties,
+        )
+        self.capture.lamp(room, str(key), light)
 
     async def _expect(
         self, updates: Mapping[UUID, ExpectedUpdate], write: Awaitable[None]

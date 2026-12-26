@@ -51,6 +51,7 @@ class Availability(_Record):
 class Light(_Record):
     kind: Literal[Kind.LIGHT] = Kind.LIGHT
     origin: Origin
+    snapshot: bool = False
     on: bool | None = None
     brightness: float | None = None
     mirek: int | None = None

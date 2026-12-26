@@ -31,7 +31,7 @@ from circadia.config.resolve import (
     read_text,
 )
 from circadia.config.schema import home_schema
-from circadia.config.settings import HueSettings, MqttSettings
+from circadia.config.settings import HueSettings, MqttSettings, TimelineSettings
 from circadia.config.types import Address, duration
 
 __all__ = [
@@ -60,6 +60,7 @@ __all__ = [
     "Room",
     "Sensor",
     "Setting",
+    "TimelineSettings",
     "compact_rooms",
     "duration",
     "expanded",
