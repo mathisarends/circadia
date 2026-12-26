@@ -5,12 +5,19 @@ from uuid import uuid4
 from pydantic import AwareDatetime, Field, model_validator
 
 from backend.presentation import Schema
-from circadia.adapters.timeline import EventFilter, Kind, Metric, PeriodFilter
+from circadia.adapters.timeline import (
+    Audience,
+    EventFilter,
+    Kind,
+    Metric,
+    PeriodFilter,
+    Place,
+    StayFilter,
+)
 
 
 class _Window(Schema):
     room: str | None = None
-    device: str | None = None
     since: AwareDatetime | None = None
     until: AwareDatetime | None = None
     limit: int = Field(default=100, ge=1, le=500)
@@ -27,6 +34,7 @@ class _Window(Schema):
 
 
 class EventQuery(_Window):
+    device: str | None = None
     kind: Kind | None = None
     after: int = Field(default=0, ge=0, lt=2**63)
 
@@ -41,6 +49,7 @@ class EventQuery(_Window):
 
 
 class PeriodQuery(_Window):
+    device: str | None = None
     metric: Metric | None = None
     offset: int = Field(default=0, ge=0, lt=2**63)
 
@@ -48,6 +57,37 @@ class PeriodQuery(_Window):
         return PeriodFilter(
             room=self.room,
             device=self.device,
+            metric=self.metric,
+            since=self.since,
+            until=self.until,
+        )
+
+
+class PersonalQuery(_Window):
+    person: str | None = None
+    kind: Kind | None = None
+    after: int = Field(default=0, ge=0, lt=2**63)
+
+    def filters(self) -> EventFilter:
+        return EventFilter(
+            audience=Audience.PEOPLE,
+            person=self.person,
+            room=self.room,
+            kind=self.kind,
+            since=self.since,
+            until=self.until,
+        )
+
+
+class StayQuery(_Window):
+    person: str | None = None
+    metric: Place | None = None
+    offset: int = Field(default=0, ge=0, lt=2**63)
+
+    def filters(self) -> StayFilter:
+        return StayFilter(
+            person=self.person,
+            room=self.room,
             metric=self.metric,
             since=self.since,
             until=self.until,

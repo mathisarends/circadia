@@ -107,17 +107,41 @@ class Thermostat(Model):
     zigbee: ZigbeeId
 
 
+class Person(Model):
+    """A stable local ID links optional phones and recognized speech."""
+
+    devices: tuple[Label, ...] = ()
+
+
 class Presence(Model):
     """Home occupancy is independent of motion in individual rooms."""
 
     devices: tuple[Label, ...] = ()
     away_after: Wait = 1200
+    people: Mapping[Name, Person] = Field(default_factory=dict)
+    accept_speakers: bool = False
+    infer_single_occupant: bool = False
 
     @model_validator(mode="after")
     def unique_devices(self) -> Self:
         if len(set(map(str.casefold, self.devices))) != len(self.devices):
             raise advise("Use each FRITZ!Box device name only once.")
+        phones = self.personal_devices()
+        if len(set(phones)) != len(phones):
+            raise advise("Assign each phone to only one person.")
+        if self.accept_speakers and not self.people:
+            raise advise("List the speakers under presence.people.")
+        if self.infer_single_occupant and (
+            not self.people or any(not p.devices for p in self.people.values())
+        ):
+            raise advise("Room estimates require a phone for every person.")
         return self
+
+    def personal_devices(self) -> tuple[str, ...]:
+        names: list[str] = []
+        for profile in self.people.values():
+            names.extend(map(str.casefold, profile.devices))
+        return tuple(names)
 
 
 class Sonos(Model):

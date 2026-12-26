@@ -4,6 +4,7 @@ topic read zigbee2mqtt/#
 topic readwrite z2mify/sync/circadia-zigbee
 topic readwrite z2mify/sync/circadia-discover
 topic read circadia/rooms/+/intent
+topic read circadia/observations/speaker
 topic readwrite circadia/rooms/+/state
 topic readwrite circadia/status
 topic write circadia/events
@@ -11,6 +12,10 @@ topic write circadia/events
 user circadia-api
 topic read circadia/status
 topic write circadia/rooms/+/intent
+topic write circadia/observations/speaker
+
+user circadia-observer
+topic write circadia/observations/speaker
 
 user circadia-reader
 topic read circadia/events

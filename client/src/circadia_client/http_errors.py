@@ -13,6 +13,10 @@ class InternalServerError(ProblemError[models.InternalServerProblem]):
     pass
 
 
+class ObservationRejectedError(ProblemError[models.ObservationRejectedProblem]):
+    pass
+
+
 class TimelineForbiddenError(ProblemError[models.TimelineForbiddenProblem]):
     pass
 
@@ -38,6 +42,10 @@ PROBLEMS = ProblemTypes(
         "https://github.com/mathisarends/circadia/problems/internal_error": (
             InternalServerError,
             TypeAdapter(models.InternalServerProblem),
+        ),
+        "https://github.com/mathisarends/circadia/problems/observation_rejected": (
+            ObservationRejectedError,
+            TypeAdapter(models.ObservationRejectedProblem),
         ),
         "https://github.com/mathisarends/circadia/problems/timeline_forbidden": (
             TimelineForbiddenError,

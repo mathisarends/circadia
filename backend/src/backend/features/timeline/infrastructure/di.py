@@ -21,6 +21,8 @@ class TimelineProvider(Provider):
         configured = {
             Permission.READ: settings.timeline_read_token,
             Permission.CONTROL: settings.timeline_control_token,
+            Permission.PEOPLE: settings.timeline_people_token,
+            Permission.OBSERVE: settings.timeline_observe_token,
         }
         tokens = {
             name: secret.get_secret_value()

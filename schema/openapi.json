@@ -380,6 +380,14 @@
         "title": "DoorSchema",
         "type": "object"
       },
+      "Doubt": {
+        "enum": [
+          "low_confidence",
+          "conflicting_signals"
+        ],
+        "title": "Doubt",
+        "type": "string"
+      },
       "Ending": {
         "enum": [
           "cleared",
@@ -413,6 +421,15 @@
         ],
         "title": "Entry",
         "type": "object"
+      },
+      "Evidence": {
+        "enum": [
+          "phone",
+          "voice",
+          "inferred"
+        ],
+        "title": "Evidence",
+        "type": "string"
       },
       "ForbiddenOriginProblem": {
         "additionalProperties": true,
@@ -654,6 +671,44 @@
         "title": "HomeSchema",
         "type": "object"
       },
+      "Household": {
+        "properties": {
+          "cursor": {
+            "title": "Cursor",
+            "type": "integer"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PersonStatus"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "cursor",
+          "updated_at",
+          "status",
+          "people"
+        ],
+        "title": "Household",
+        "type": "object"
+      },
       "Intent": {
         "additionalProperties": false,
         "properties": {
@@ -830,7 +885,9 @@
           "climate.measured",
           "heating.target",
           "thermostat.reported",
-          "intent.received"
+          "intent.received",
+          "person.presence",
+          "speaker.recognized"
         ],
         "title": "Kind",
         "type": "string"
@@ -1220,6 +1277,44 @@
         "title": "Observation",
         "type": "object"
       },
+      "ObservationRejectedProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "observation_rejected",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 422,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/observation_rejected",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "ObservationRejectedProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
       "Origin": {
         "enum": [
           "automatic",
@@ -1269,9 +1364,11 @@
             "intent.received": "#/components/schemas/Intent",
             "light.changed": "#/components/schemas/Light",
             "lighting.changed": "#/components/schemas/Lighting",
+            "person.presence": "#/components/schemas/PersonPresence",
             "recording": "#/components/schemas/Recording",
             "sensor.activity": "#/components/schemas/Activity",
             "sensor.availability": "#/components/schemas/Availability",
+            "speaker.recognized": "#/components/schemas/Recognition",
             "thermostat.reported": "#/components/schemas/Thermostat"
           },
           "propertyName": "kind"
@@ -1303,6 +1400,12 @@
           },
           {
             "$ref": "#/components/schemas/Intent"
+          },
+          {
+            "$ref": "#/components/schemas/PersonPresence"
+          },
+          {
+            "$ref": "#/components/schemas/Recognition"
           }
         ]
       },
@@ -1399,6 +1502,147 @@
         "title": "Period",
         "type": "object"
       },
+      "PersonPresence": {
+        "additionalProperties": false,
+        "properties": {
+          "home": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home"
+          },
+          "infer_room": {
+            "default": false,
+            "title": "Infer Room",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "person.presence",
+            "default": "person.presence",
+            "title": "Kind",
+            "type": "string"
+          },
+          "person": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Person",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "home"
+        ],
+        "title": "PersonPresence",
+        "type": "object"
+      },
+      "PersonStatus": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "doubt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Doubt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home"
+          },
+          "home_changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Changed At"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "person": {
+            "title": "Person",
+            "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room"
+          },
+          "room_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Since"
+          }
+        },
+        "required": [
+          "person",
+          "home",
+          "home_changed_at",
+          "room",
+          "room_since",
+          "evidence",
+          "confidence",
+          "doubt",
+          "observed_at"
+        ],
+        "title": "PersonStatus",
+        "type": "object"
+      },
       "PhaseSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1445,6 +1689,14 @@
         ],
         "title": "PhaseSchema",
         "type": "object"
+      },
+      "Place": {
+        "enum": [
+          "person.home",
+          "person.visit"
+        ],
+        "title": "Place",
+        "type": "string"
       },
       "Point": {
         "maxItems": 2,
@@ -1549,6 +1801,34 @@
           "correlationId"
         ],
         "title": "ReceiptSchema",
+        "type": "object"
+      },
+      "Recognition": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "kind": {
+            "const": "speaker.recognized",
+            "default": "speaker.recognized",
+            "title": "Kind",
+            "type": "string"
+          },
+          "person": {
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Person",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "confidence"
+        ],
+        "title": "Recognition",
         "type": "object"
       },
       "Recording": {
@@ -2085,6 +2365,48 @@
         "title": "Snapshot",
         "type": "object"
       },
+      "SpeakerReport": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "person": {
+            "maxLength": 128,
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "title": "Person",
+            "type": "string"
+          },
+          "room": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "occurred_at",
+          "room",
+          "person",
+          "confidence"
+        ],
+        "title": "SpeakerReport",
+        "type": "object"
+      },
       "Status": {
         "enum": [
           "live",
@@ -2094,6 +2416,103 @@
         ],
         "title": "Status",
         "type": "string"
+      },
+      "Stay": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "end_sequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Sequence"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "ending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ending"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Place"
+          },
+          "person": {
+            "title": "Person",
+            "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room"
+          },
+          "start_sequence": {
+            "title": "Start Sequence",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "metric",
+          "room",
+          "evidence",
+          "confidence",
+          "started_at",
+          "ended_at",
+          "duration_seconds",
+          "ending",
+          "start_sequence",
+          "end_sequence"
+        ],
+        "title": "Stay",
+        "type": "object"
       },
       "SunEvent": {
         "enum": [
@@ -2682,22 +3101,6 @@
           },
           {
             "in": "query",
-            "name": "device",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Device"
-            }
-          },
-          {
-            "in": "query",
             "name": "since",
             "required": false,
             "schema": {
@@ -2740,6 +3143,22 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device"
             }
           },
           {
@@ -2865,9 +3284,217 @@
         ]
       }
     },
-    "/api/v1/timeline/periods": {
+    "/api/v1/timeline/observations/speaker": {
+      "post": {
+        "operationId": "timeline.recognize",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakerReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptSchema"
+                }
+              }
+            },
+            "description": "JSON response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "observation_rejected": "#/components/schemas/ObservationRejectedProblem",
+                      "validation_error": "#/components/schemas/RequestValidationProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ObservationRejectedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestValidationProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Observation rejected"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit recent voice recognition metadata with an observation token",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/people": {
       "get": {
-        "operationId": "timeline.periods",
+        "operationId": "timeline.people",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read private home and room evidence with a people token",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/people/events": {
+      "get": {
+        "operationId": "timeline.reports",
         "parameters": [
           {
             "in": "query",
@@ -2883,22 +3510,6 @@
                 }
               ],
               "title": "Room"
-            }
-          },
-          {
-            "in": "query",
-            "name": "device",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Device"
             }
           },
           {
@@ -2945,6 +3556,436 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Kind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "exclusiveMaximum": 9223372036854775808,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catch up on private phone and voice reports",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/people/stays": {
+      "get": {
+        "operationId": "timeline.stays",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Room"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Place"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "exclusiveMaximum": 9223372036854775808,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Stay"
+                  },
+                  "title": "Response Timeline.Stays",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnauthenticatedProblem"
+                }
+              }
+            },
+            "description": "Timeline unauthenticated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List individual home and room stays, newest first",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/periods": {
+      "get": {
+        "operationId": "timeline.periods",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Room"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device"
             }
           },
           {

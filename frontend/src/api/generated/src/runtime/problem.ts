@@ -103,6 +103,7 @@ const httpProblems = new Map<string, [string, number, string[]]>([
   ["https://github.com/mathisarends/circadia/problems/home_rejected", ["home_rejected", 422, ["reason"]]],
   ["https://github.com/mathisarends/circadia/problems/intent_rejected", ["intent_rejected", 422, []]],
   ["https://github.com/mathisarends/circadia/problems/internal_error", ["internal_error", 500, []]],
+  ["https://github.com/mathisarends/circadia/problems/observation_rejected", ["observation_rejected", 422, []]],
   ["https://github.com/mathisarends/circadia/problems/preview_not_held", ["preview_not_held", 409, []]],
   ["https://github.com/mathisarends/circadia/problems/timeline_forbidden", ["timeline_forbidden", 403, []]],
   ["https://github.com/mathisarends/circadia/problems/timeline_unauthenticated", ["timeline_unauthenticated", 401, []]],

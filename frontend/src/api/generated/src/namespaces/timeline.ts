@@ -12,10 +12,10 @@ export class TimelineApi extends Resource {
   events(
     input: {
       room?: string | null;
-      device?: string | null;
       since?: string | null;
       until?: string | null;
       limit?: number;
+      device?: string | null;
       kind?: M.Kind | null;
       after?: number;
     } = {},
@@ -27,13 +27,26 @@ export class TimelineApi extends Resource {
       responses: { "200": ["application/json"] },
       query: {
         room: input.room,
-        device: input.device,
         since: input.since,
         until: input.until,
         limit: input.limit,
+        device: input.device,
         kind: input.kind,
         after: input.after,
       },
+    });
+  }
+
+  /**
+   * Read private home and room evidence with a people token
+   *
+   * HTTP GET /api/v1/timeline/people
+   */
+  people(options?: HttpOptions): Promise<M.Household> {
+    return Resource.context(this).http.get("/api/v1/timeline/people", {
+      ...options,
+      operation: "timeline.people",
+      responses: { "200": ["application/json"] },
     });
   }
 
@@ -45,10 +58,10 @@ export class TimelineApi extends Resource {
   periods(
     input: {
       room?: string | null;
-      device?: string | null;
       since?: string | null;
       until?: string | null;
       limit?: number;
+      device?: string | null;
       metric?: M.Metric | null;
       offset?: number;
     } = {},
@@ -60,12 +73,65 @@ export class TimelineApi extends Resource {
       responses: { "200": ["application/json"] },
       query: {
         room: input.room,
-        device: input.device,
         since: input.since,
         until: input.until,
         limit: input.limit,
+        device: input.device,
         metric: input.metric,
         offset: input.offset,
+      },
+    });
+  }
+
+  /**
+   * Submit recent voice recognition metadata with an observation token
+   *
+   * HTTP POST /api/v1/timeline/observations/speaker
+   */
+  recognize(
+    input: { body: M.SpeakerReport },
+    options?: HttpOptions,
+  ): Promise<M.ReceiptSchema> {
+    return Resource.context(this).http.post(
+      "/api/v1/timeline/observations/speaker",
+      {
+        ...options,
+        operation: "timeline.recognize",
+        responses: { "202": ["application/json"] },
+        body: input.body,
+      },
+    );
+  }
+
+  /**
+   * Catch up on private phone and voice reports
+   *
+   * HTTP GET /api/v1/timeline/people/events
+   */
+  reports(
+    input: {
+      room?: string | null;
+      since?: string | null;
+      until?: string | null;
+      limit?: number;
+      person?: string | null;
+      kind?: M.Kind | null;
+      after?: number;
+    } = {},
+    options?: HttpOptions,
+  ): Promise<M.Page> {
+    return Resource.context(this).http.get("/api/v1/timeline/people/events", {
+      ...options,
+      operation: "timeline.reports",
+      responses: { "200": ["application/json"] },
+      query: {
+        room: input.room,
+        since: input.since,
+        until: input.until,
+        limit: input.limit,
+        person: input.person,
+        kind: input.kind,
+        after: input.after,
       },
     });
   }
@@ -104,6 +170,39 @@ export class TimelineApi extends Resource {
       operation: "timeline.state",
       responses: { "200": ["application/json"] },
       query: { room: input.room },
+    });
+  }
+
+  /**
+   * List individual home and room stays, newest first
+   *
+   * HTTP GET /api/v1/timeline/people/stays
+   */
+  stays(
+    input: {
+      room?: string | null;
+      since?: string | null;
+      until?: string | null;
+      limit?: number;
+      person?: string | null;
+      metric?: M.Place | null;
+      offset?: number;
+    } = {},
+    options?: HttpOptions,
+  ): Promise<M.Stay[]> {
+    return Resource.context(this).http.get("/api/v1/timeline/people/stays", {
+      ...options,
+      operation: "timeline.stays",
+      responses: { "200": ["application/json"] },
+      query: {
+        room: input.room,
+        since: input.since,
+        until: input.until,
+        limit: input.limit,
+        person: input.person,
+        metric: input.metric,
+        offset: input.offset,
+      },
     });
   }
 }

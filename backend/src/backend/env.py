@@ -17,11 +17,18 @@ class EnvSettings(BaseSettings):
     engine_config: Path | None = None
     timeline_read_token: SecretStr | None = Field(default=None, min_length=24)
     timeline_control_token: SecretStr | None = Field(default=None, min_length=24)
+    timeline_people_token: SecretStr | None = Field(default=None, min_length=24)
+    timeline_observe_token: SecretStr | None = Field(default=None, min_length=24)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     @model_validator(mode="after")
     def separate_tokens(self) -> Self:
-        credentials = (self.timeline_read_token, self.timeline_control_token)
+        credentials = (
+            self.timeline_read_token,
+            self.timeline_control_token,
+            self.timeline_people_token,
+            self.timeline_observe_token,
+        )
         tokens = [secret for secret in credentials if secret is not None]
         if len(set(tokens)) != len(tokens):
             raise ValueError("Use a different token for each timeline permission")

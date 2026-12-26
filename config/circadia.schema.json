@@ -888,6 +888,22 @@
       "minimum": 0,
       "type": "number"
     },
+    "Person": {
+      "additionalProperties": false,
+      "description": "A stable local ID links optional phones and recognized speech.",
+      "properties": {
+        "devices": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Label"
+          },
+          "title": "Devices",
+          "type": "array"
+        }
+      },
+      "title": "Person",
+      "type": "object"
+    },
     "Phase": {
       "additionalProperties": false,
       "description": "A part of the day that every room shares.",
@@ -998,6 +1014,26 @@
         "away_after": {
           "$ref": "#/$defs/Wait",
           "default": "20m"
+        },
+        "people": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Person"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Name"
+          },
+          "title": "People",
+          "type": "object"
+        },
+        "accept_speakers": {
+          "default": false,
+          "title": "Accept Speakers",
+          "type": "boolean"
+        },
+        "infer_single_occupant": {
+          "default": false,
+          "title": "Infer Single Occupant",
+          "type": "boolean"
         }
       },
       "title": "Presence",

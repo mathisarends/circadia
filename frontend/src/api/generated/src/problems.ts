@@ -8,6 +8,7 @@ export interface ProblemByCode {
   home_rejected: M.HomeRejectedProblem | M.HomeRejectedProblemEmbedded;
   intent_rejected: M.IntentRejectedProblem;
   internal_error: M.InternalServerProblem;
+  observation_rejected: M.ObservationRejectedProblem;
   preview_not_held: M.PreviewNotHeldProblem | M.PreviewNotHeldProblemEmbedded;
   timeline_forbidden: M.TimelineForbiddenProblem;
   timeline_unauthenticated: M.TimelineUnauthenticatedProblem;

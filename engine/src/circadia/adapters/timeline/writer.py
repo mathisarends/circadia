@@ -41,12 +41,9 @@ class Writer:
         device: str | None = None,
         correlation_id: str | None = None,
     ) -> None:
-        if len(self._pending) >= _CAPACITY:
-            self._overflow += 1
-            return
         if correlation_id is None:
             correlation_id = REQUEST_ID.get()
-        self._pending.append(
+        self.enqueue(
             Observation(
                 occurred_at=self._clock.local(),
                 source=source,
@@ -56,6 +53,12 @@ class Writer:
                 correlation_id=correlation_id,
             )
         )
+
+    def enqueue(self, observation: Observation) -> None:
+        if len(self._pending) >= _CAPACITY:
+            self._overflow += 1
+            return
+        self._pending.append(observation)
         self._ready.set()
 
     @asynccontextmanager

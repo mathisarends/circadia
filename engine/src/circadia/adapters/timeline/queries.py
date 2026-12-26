@@ -3,15 +3,37 @@ from collections.abc import Generator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 
-from circadia.adapters.timeline.events import Entry, Kind, Observation, stamp
+from circadia.adapters.timeline.events import (
+    PERSONAL_KINDS,
+    Entry,
+    Kind,
+    Observation,
+    stamp,
+)
 from circadia.adapters.timeline.periods import Period, PeriodFilter, read_periods
 from circadia.adapters.timeline.state import Snapshot, observation_limit, snapshot
+from circadia.adapters.timeline.stays import (
+    Household,
+    Stay,
+    StayFilter,
+    household,
+    read_stays,
+)
+
+
+class Audience(StrEnum):
+    HOUSE = "house"
+    PEOPLE = "people"
+    ALL = "all"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EventFilter:
+    audience: Audience = Audience.HOUSE
+    person: str | None = None
     room: str | None = None
     device: str | None = None
     kind: Kind | None = None
@@ -28,6 +50,8 @@ class Page:
 
 
 _ALL_PERIODS = PeriodFilter()
+_ALL_STAYS = StayFilter()
+_PRIVATE_MARKS = ",".join("?" for _ in PERSONAL_KINDS)
 
 
 class Timeline:
@@ -41,6 +65,13 @@ class Timeline:
             raise ValueError("Expected a non-negative cursor and a limit of 1 to 500")
         sql = "SELECT sequence, recorded_at, body FROM events WHERE sequence > ?"
         values: list[str | int] = [after]
+        if filters.audience != Audience.ALL:
+            operator = "IN" if filters.audience == Audience.PEOPLE else "NOT IN"
+            sql += f" AND kind {operator} ({_PRIVATE_MARKS})"
+            values.extend(PERSONAL_KINDS)
+        if filters.person is not None:
+            sql += " AND json_extract(body,'$.payload.person')=?"
+            values.append(filters.person)
         for name, value in (
             ("room", filters.room),
             ("device", filters.device),
@@ -86,6 +117,22 @@ class Timeline:
         with self._snapshot() as db:
             through = observation_limit(db, now)
             return read_periods(db, filters, through, limit=limit, offset=offset)
+
+    def people(self, now: datetime) -> Household:
+        with self._snapshot() as db:
+            return household(db, now)
+
+    def stays(
+        self,
+        now: datetime,
+        filters: StayFilter = _ALL_STAYS,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[Stay, ...]:
+        with self._snapshot() as db:
+            through = observation_limit(db, now)
+            return read_stays(db, filters, through, limit=limit, offset=offset)
 
     def latest(self) -> tuple[Entry, ...]:
         with self._snapshot() as db:

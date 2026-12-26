@@ -8,6 +8,7 @@
 | `zigbee2mqtt/bridge/state` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>/availability` | `{"state":"online"}` or `{"state":"offline"}` |
 | `zigbee2mqtt/<name>` | Live sensor data, such as `{"occupancy":true,"illuminance":24}` |
+| `circadia/observations/speaker` | Optional [voice recognition metadata](people.md), sent without retain |
 | `circadia/rooms/<room>/intent` | A request from you or another client, sent without retain |
 | `z2mify/sync/circadia-zigbee` | Broker echoes used on connection and before room deadline checks |
 

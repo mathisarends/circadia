@@ -14,183 +14,201 @@ interface Shape {
 
 const roots = new Map<string, number>([
   [
+    "[\"body\",\"timeline.recognize\",\"application/json\"]",
+    343
+  ],
+  [
     "[\"params\",\"preview.hold\",\"\"]",
-    571
+    646
   ],
   [
     "[\"params\",\"preview.show\",\"\"]",
-    545
+    620
   ],
   [
     "[\"response\",\"timeline.events\",\"200:application/json\"]",
-    233
+    240
+  ],
+  [
+    "[\"response\",\"timeline.people\",\"200:application/json\"]",
+    351
   ],
   [
     "[\"response\",\"timeline.periods\",\"200:application/json\"]",
-    325
+    404
+  ],
+  [
+    "[\"response\",\"timeline.reports\",\"200:application/json\"]",
+    240
   ],
   [
     "[\"response\",\"timeline.state\",\"200:application/json\"]",
-    366
+    442
+  ],
+  [
+    "[\"response\",\"timeline.stays\",\"200:application/json\"]",
+    382
   ]
 ]);
 const shapes: Readonly<Record<number, Shape>> = {
-  "233": {
+  "240": {
     "fields": [
       [
         "cursor",
         "cursor",
-        234,
+        241,
         true
       ],
       [
         "discarded_through",
         "discardedThrough",
-        235,
+        242,
         true
       ],
       [
         "events",
         "events",
-        236,
+        243,
         true
       ],
       [
         "has_more",
         "hasMore",
-        324,
+        342,
         true
       ]
     ],
     "kind": "object"
   },
-  "234": {
+  "241": {
     "kind": "integer"
   },
-  "235": {
+  "242": {
     "kind": "integer"
   },
-  "236": {
-    "items": 237,
+  "243": {
+    "items": 244,
     "kind": "array"
   },
-  "237": {
+  "244": {
     "fields": [
       [
         "event",
         "event",
-        238,
+        245,
         true
       ],
       [
         "recorded_at",
         "recordedAt",
-        322,
+        340,
         true
       ],
       [
         "sequence",
         "sequence",
-        323,
+        341,
         true
       ]
     ],
     "kind": "object"
   },
-  "238": {
+  "245": {
     "fields": [
       [
         "correlation_id",
         "correlationId",
-        239,
+        246,
         false
       ],
       [
         "device",
         "device",
-        242,
+        249,
         false
       ],
       [
         "id",
         "id",
-        245,
+        252,
         false
       ],
       [
         "occurred_at",
         "occurredAt",
-        246,
+        253,
         true
       ],
       [
         "payload",
         "payload",
-        247,
+        254,
         true
       ],
       [
         "room",
         "room",
-        317,
+        335,
         false
       ],
       [
         "source",
         "source",
-        320,
+        338,
         true
       ],
       [
         "version",
         "version",
-        321,
+        339,
         false
       ]
     ],
     "kind": "object"
   },
-  "239": {
-    "one": [
-      240,
-      241
-    ]
-  },
-  "240": {
-    "kind": "string"
-  },
-  "241": {
-    "kind": "null"
-  },
-  "242": {
-    "one": [
-      243,
-      244
-    ]
-  },
-  "243": {
-    "kind": "string"
-  },
-  "244": {
-    "kind": "null"
-  },
-  "245": {
-    "kind": "string"
-  },
   "246": {
-    "kind": "string"
+    "one": [
+      247,
+      248
+    ]
   },
   "247": {
+    "kind": "string"
+  },
+  "248": {
+    "kind": "null"
+  },
+  "249": {
     "one": [
-      248,
-      252,
-      257,
-      260,
-      278,
-      291,
-      299,
-      303,
-      314
+      250,
+      251
+    ]
+  },
+  "250": {
+    "kind": "string"
+  },
+  "251": {
+    "kind": "null"
+  },
+  "252": {
+    "kind": "string"
+  },
+  "253": {
+    "kind": "string"
+  },
+  "254": {
+    "one": [
+      255,
+      259,
+      264,
+      267,
+      285,
+      298,
+      306,
+      310,
+      321,
+      324,
+      331
     ],
     "tag": [
       "kind",
@@ -198,76 +216,84 @@ const shapes: Readonly<Record<number, Shape>> = {
       [
         [
           "climate.measured",
-          291
+          298
         ],
         [
           "heating.target",
-          299
+          306
         ],
         [
           "intent.received",
-          314
+          321
         ],
         [
           "light.changed",
-          260
+          267
         ],
         [
           "lighting.changed",
-          278
+          285
+        ],
+        [
+          "person.presence",
+          324
         ],
         [
           "recording",
-          248
+          255
         ],
         [
           "sensor.activity",
-          252
+          259
         ],
         [
           "sensor.availability",
-          257
+          264
+        ],
+        [
+          "speaker.recognized",
+          331
         ],
         [
           "thermostat.reported",
-          303
+          310
         ]
       ]
     ]
   },
-  "248": {
+  "255": {
     "fields": [
       [
         "kind",
         "kind",
-        249,
+        256,
         true
       ],
       [
         "lost",
         "lost",
-        250,
+        257,
         false
       ],
       [
         "state",
         "state",
-        251,
+        258,
         true
       ]
     ],
     "kind": "object"
   },
-  "249": {
+  "256": {
     "values": [
       "recording"
     ],
     "kind": "string"
   },
-  "250": {
+  "257": {
     "kind": "integer"
   },
-  "251": {
+  "258": {
     "values": [
       "started",
       "stopped",
@@ -276,162 +302,132 @@ const shapes: Readonly<Record<number, Shape>> = {
     ],
     "kind": "string"
   },
-  "252": {
+  "259": {
     "fields": [
       [
         "active",
         "active",
-        253,
+        260,
         true
       ],
       [
         "detector",
         "detector",
-        254,
+        261,
         true
       ],
       [
         "hold_seconds",
         "holdSeconds",
-        255,
+        262,
         false
       ],
       [
         "kind",
         "kind",
-        256,
+        263,
         true
       ]
     ],
     "kind": "object"
   },
-  "253": {
+  "260": {
     "kind": "boolean"
   },
-  "254": {
+  "261": {
     "values": [
       "motion",
       "presence"
     ],
     "kind": "string"
   },
-  "255": {
+  "262": {
     "kind": "number"
   },
-  "256": {
+  "263": {
     "values": [
       "sensor.activity"
     ],
     "kind": "string"
   },
-  "257": {
+  "264": {
     "fields": [
       [
         "kind",
         "kind",
-        258,
+        265,
         true
       ],
       [
         "online",
         "online",
-        259,
+        266,
         true
       ]
     ],
     "kind": "object"
   },
-  "258": {
+  "265": {
     "values": [
       "sensor.availability"
     ],
     "kind": "string"
   },
-  "259": {
+  "266": {
     "kind": "boolean"
   },
-  "260": {
+  "267": {
     "fields": [
       [
         "brightness",
         "brightness",
-        261,
-        false
-      ],
-      [
-        "kind",
-        "kind",
-        264,
-        true
-      ],
-      [
-        "mirek",
-        "mirek",
-        265,
-        false
-      ],
-      [
-        "on",
-        "on",
         268,
         false
       ],
       [
-        "origin",
-        "origin",
+        "kind",
+        "kind",
         271,
+        true
+      ],
+      [
+        "mirek",
+        "mirek",
+        272,
+        false
+      ],
+      [
+        "on",
+        "on",
+        275,
+        false
+      ],
+      [
+        "origin",
+        "origin",
+        278,
         true
       ],
       [
         "properties",
         "properties",
-        272,
+        279,
         false
       ],
       [
         "scene",
         "scene",
-        274,
+        281,
         false
       ],
       [
         "snapshot",
         "snapshot",
-        277,
+        284,
         false
       ]
     ],
     "kind": "object"
-  },
-  "261": {
-    "one": [
-      262,
-      263
-    ]
-  },
-  "262": {
-    "kind": "number"
-  },
-  "263": {
-    "kind": "null"
-  },
-  "264": {
-    "values": [
-      "light.changed"
-    ],
-    "kind": "string"
-  },
-  "265": {
-    "one": [
-      266,
-      267
-    ]
-  },
-  "266": {
-    "kind": "integer"
-  },
-  "267": {
-    "kind": "null"
   },
   "268": {
     "one": [
@@ -440,12 +436,42 @@ const shapes: Readonly<Record<number, Shape>> = {
     ]
   },
   "269": {
-    "kind": "boolean"
+    "kind": "number"
   },
   "270": {
     "kind": "null"
   },
   "271": {
+    "values": [
+      "light.changed"
+    ],
+    "kind": "string"
+  },
+  "272": {
+    "one": [
+      273,
+      274
+    ]
+  },
+  "273": {
+    "kind": "integer"
+  },
+  "274": {
+    "kind": "null"
+  },
+  "275": {
+    "one": [
+      276,
+      277
+    ]
+  },
+  "276": {
+    "kind": "boolean"
+  },
+  "277": {
+    "kind": "null"
+  },
+  "278": {
     "values": [
       "automatic",
       "requested",
@@ -454,77 +480,12 @@ const shapes: Readonly<Record<number, Shape>> = {
     ],
     "kind": "string"
   },
-  "272": {
-    "items": 273,
+  "279": {
+    "items": 280,
     "kind": "array"
   },
-  "273": {
-    "kind": "string"
-  },
-  "274": {
-    "one": [
-      275,
-      276
-    ]
-  },
-  "275": {
-    "kind": "string"
-  },
-  "276": {
-    "kind": "null"
-  },
-  "277": {
-    "kind": "boolean"
-  },
-  "278": {
-    "fields": [
-      [
-        "kind",
-        "kind",
-        279,
-        true
-      ],
-      [
-        "manual",
-        "manual",
-        280,
-        true
-      ],
-      [
-        "mode",
-        "mode",
-        281,
-        true
-      ],
-      [
-        "on",
-        "on",
-        284,
-        true
-      ],
-      [
-        "scene",
-        "scene",
-        287,
-        true
-      ],
-      [
-        "simulated",
-        "simulated",
-        290,
-        true
-      ]
-    ],
-    "kind": "object"
-  },
-  "279": {
-    "values": [
-      "lighting.changed"
-    ],
-    "kind": "string"
-  },
   "280": {
-    "kind": "boolean"
+    "kind": "string"
   },
   "281": {
     "one": [
@@ -539,663 +500,645 @@ const shapes: Readonly<Record<number, Shape>> = {
     "kind": "null"
   },
   "284": {
-    "one": [
-      285,
-      286
-    ]
+    "kind": "boolean"
   },
   "285": {
-    "kind": "boolean"
-  },
-  "286": {
-    "kind": "null"
-  },
-  "287": {
-    "one": [
-      288,
-      289
-    ]
-  },
-  "288": {
-    "kind": "string"
-  },
-  "289": {
-    "kind": "null"
-  },
-  "290": {
-    "kind": "boolean"
-  },
-  "291": {
     "fields": [
       [
-        "humidity",
-        "humidity",
-        292,
+        "kind",
+        "kind",
+        286,
         true
       ],
       [
-        "kind",
-        "kind",
-        295,
+        "manual",
+        "manual",
+        287,
         true
       ],
       [
-        "temperature",
-        "temperature",
-        296,
+        "mode",
+        "mode",
+        288,
+        true
+      ],
+      [
+        "on",
+        "on",
+        291,
+        true
+      ],
+      [
+        "scene",
+        "scene",
+        294,
+        true
+      ],
+      [
+        "simulated",
+        "simulated",
+        297,
         true
       ]
     ],
     "kind": "object"
   },
-  "292": {
+  "286": {
+    "values": [
+      "lighting.changed"
+    ],
+    "kind": "string"
+  },
+  "287": {
+    "kind": "boolean"
+  },
+  "288": {
     "one": [
-      293,
-      294
+      289,
+      290
     ]
   },
-  "293": {
-    "kind": "number"
+  "289": {
+    "kind": "string"
   },
-  "294": {
+  "290": {
     "kind": "null"
   },
+  "291": {
+    "one": [
+      292,
+      293
+    ]
+  },
+  "292": {
+    "kind": "boolean"
+  },
+  "293": {
+    "kind": "null"
+  },
+  "294": {
+    "one": [
+      295,
+      296
+    ]
+  },
   "295": {
+    "kind": "string"
+  },
+  "296": {
+    "kind": "null"
+  },
+  "297": {
+    "kind": "boolean"
+  },
+  "298": {
+    "fields": [
+      [
+        "humidity",
+        "humidity",
+        299,
+        true
+      ],
+      [
+        "kind",
+        "kind",
+        302,
+        true
+      ],
+      [
+        "temperature",
+        "temperature",
+        303,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "299": {
+    "one": [
+      300,
+      301
+    ]
+  },
+  "300": {
+    "kind": "number"
+  },
+  "301": {
+    "kind": "null"
+  },
+  "302": {
     "values": [
       "climate.measured"
     ],
     "kind": "string"
   },
-  "296": {
+  "303": {
     "one": [
-      297,
-      298
+      304,
+      305
     ]
   },
-  "297": {
+  "304": {
     "kind": "number"
   },
-  "298": {
+  "305": {
     "kind": "null"
   },
-  "299": {
+  "306": {
     "fields": [
       [
         "kind",
         "kind",
-        300,
+        307,
         true
       ],
       [
         "reason",
         "reason",
-        301,
+        308,
         true
       ],
       [
         "temperature",
         "temperature",
-        302,
+        309,
         true
       ]
     ],
     "kind": "object"
   },
-  "300": {
+  "307": {
     "values": [
       "heating.target"
     ],
     "kind": "string"
   },
-  "301": {
-    "kind": "string"
-  },
-  "302": {
-    "kind": "number"
-  },
-  "303": {
-    "fields": [
-      [
-        "kind",
-        "kind",
-        304,
-        true
-      ],
-      [
-        "measured",
-        "measured",
-        305,
-        true
-      ],
-      [
-        "setpoint",
-        "setpoint",
-        308,
-        true
-      ],
-      [
-        "switched_off",
-        "switchedOff",
-        311,
-        true
-      ]
-    ],
-    "kind": "object"
-  },
-  "304": {
-    "values": [
-      "thermostat.reported"
-    ],
-    "kind": "string"
-  },
-  "305": {
-    "one": [
-      306,
-      307
-    ]
-  },
-  "306": {
-    "kind": "number"
-  },
-  "307": {
-    "kind": "null"
-  },
   "308": {
-    "one": [
-      309,
-      310
-    ]
+    "kind": "string"
   },
   "309": {
     "kind": "number"
   },
   "310": {
-    "kind": "null"
-  },
-  "311": {
-    "one": [
-      312,
-      313
-    ]
-  },
-  "312": {
-    "kind": "boolean"
-  },
-  "313": {
-    "kind": "null"
-  },
-  "314": {
     "fields": [
       [
-        "action",
-        "action",
+        "kind",
+        "kind",
+        311,
+        true
+      ],
+      [
+        "measured",
+        "measured",
+        312,
+        true
+      ],
+      [
+        "setpoint",
+        "setpoint",
         315,
         true
       ],
       [
-        "kind",
-        "kind",
-        316,
+        "switched_off",
+        "switchedOff",
+        318,
         true
       ]
     ],
     "kind": "object"
   },
-  "315": {
-    "kind": "string"
-  },
-  "316": {
+  "311": {
     "values": [
-      "intent.received"
+      "thermostat.reported"
     ],
     "kind": "string"
   },
-  "317": {
+  "312": {
     "one": [
-      318,
-      319
+      313,
+      314
     ]
   },
-  "318": {
-    "kind": "string"
+  "313": {
+    "kind": "number"
   },
-  "319": {
+  "314": {
     "kind": "null"
   },
+  "315": {
+    "one": [
+      316,
+      317
+    ]
+  },
+  "316": {
+    "kind": "number"
+  },
+  "317": {
+    "kind": "null"
+  },
+  "318": {
+    "one": [
+      319,
+      320
+    ]
+  },
+  "319": {
+    "kind": "boolean"
+  },
   "320": {
-    "kind": "string"
+    "kind": "null"
   },
   "321": {
-    "values": [
-      1
+    "fields": [
+      [
+        "action",
+        "action",
+        322,
+        true
+      ],
+      [
+        "kind",
+        "kind",
+        323,
+        true
+      ]
     ],
-    "kind": "integer"
+    "kind": "object"
   },
   "322": {
     "kind": "string"
   },
   "323": {
-    "kind": "integer"
+    "values": [
+      "intent.received"
+    ],
+    "kind": "string"
   },
   "324": {
-    "kind": "boolean"
-  },
-  "325": {
-    "items": 326,
-    "kind": "array"
-  },
-  "326": {
     "fields": [
       [
-        "device",
-        "device",
-        327,
+        "home",
+        "home",
+        325,
         true
       ],
       [
-        "duration_seconds",
-        "durationSeconds",
+        "infer_room",
+        "inferRoom",
+        328,
+        false
+      ],
+      [
+        "kind",
+        "kind",
+        329,
+        true
+      ],
+      [
+        "person",
+        "person",
         330,
-        true
-      ],
-      [
-        "end_sequence",
-        "endSequence",
-        331,
-        true
-      ],
-      [
-        "ended_at",
-        "endedAt",
-        334,
-        true
-      ],
-      [
-        "ending",
-        "ending",
-        337,
-        true
-      ],
-      [
-        "estimated",
-        "estimated",
-        340,
-        true
-      ],
-      [
-        "metric",
-        "metric",
-        341,
-        true
-      ],
-      [
-        "room",
-        "room",
-        342,
-        true
-      ],
-      [
-        "start_sequence",
-        "startSequence",
-        345,
-        true
-      ],
-      [
-        "started_at",
-        "startedAt",
-        346,
         true
       ]
     ],
     "kind": "object"
   },
-  "327": {
+  "325": {
     "one": [
-      328,
-      329
+      326,
+      327
     ]
+  },
+  "326": {
+    "kind": "boolean"
+  },
+  "327": {
+    "kind": "null"
   },
   "328": {
-    "kind": "string"
+    "kind": "boolean"
   },
   "329": {
-    "kind": "null"
-  },
-  "330": {
-    "kind": "number"
-  },
-  "331": {
-    "one": [
-      332,
-      333
-    ]
-  },
-  "332": {
-    "kind": "integer"
-  },
-  "333": {
-    "kind": "null"
-  },
-  "334": {
-    "one": [
-      335,
-      336
-    ]
-  },
-  "335": {
+    "values": [
+      "person.presence"
+    ],
     "kind": "string"
   },
-  "336": {
-    "kind": "null"
+  "330": {
+    "kind": "string"
   },
-  "337": {
+  "331": {
+    "fields": [
+      [
+        "confidence",
+        "confidence",
+        332,
+        true
+      ],
+      [
+        "kind",
+        "kind",
+        333,
+        true
+      ],
+      [
+        "person",
+        "person",
+        334,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "332": {
+    "kind": "number"
+  },
+  "333": {
+    "values": [
+      "speaker.recognized"
+    ],
+    "kind": "string"
+  },
+  "334": {
+    "kind": "string"
+  },
+  "335": {
     "one": [
-      338,
-      339
+      336,
+      337
     ]
   },
+  "336": {
+    "kind": "string"
+  },
+  "337": {
+    "kind": "null"
+  },
   "338": {
-    "values": [
-      "cleared",
-      "expired",
-      "interrupted",
-      "changed"
-    ],
     "kind": "string"
   },
   "339": {
-    "kind": "null"
+    "values": [
+      1
+    ],
+    "kind": "integer"
   },
   "340": {
-    "kind": "boolean"
+    "kind": "string"
   },
   "341": {
-    "values": [
-      "room.visit",
-      "light.on",
-      "lighting.override"
-    ],
-    "kind": "string"
+    "kind": "integer"
   },
   "342": {
-    "one": [
-      343,
-      344
-    ]
+    "kind": "boolean"
   },
   "343": {
-    "kind": "string"
+    "fields": [
+      [
+        "confidence",
+        "confidence",
+        344,
+        true
+      ],
+      [
+        "id",
+        "id",
+        345,
+        true
+      ],
+      [
+        "occurred_at",
+        "occurredAt",
+        346,
+        true
+      ],
+      [
+        "person",
+        "person",
+        347,
+        true
+      ],
+      [
+        "room",
+        "room",
+        348,
+        true
+      ]
+    ],
+    "kind": "object"
   },
   "344": {
-    "kind": "null"
+    "kind": "number"
   },
   "345": {
-    "kind": "integer"
+    "kind": "string"
   },
   "346": {
     "kind": "string"
   },
-  "366": {
+  "347": {
+    "kind": "string"
+  },
+  "348": {
+    "kind": "string"
+  },
+  "351": {
     "fields": [
       [
         "cursor",
         "cursor",
-        367,
+        352,
         true
       ],
       [
-        "rooms",
-        "rooms",
-        368,
+        "people",
+        "people",
+        353,
         true
       ],
       [
         "status",
         "status",
-        401,
+        378,
         true
       ],
       [
         "updated_at",
         "updatedAt",
-        402,
+        379,
         true
       ]
     ],
     "kind": "object"
   },
-  "367": {
+  "352": {
     "kind": "integer"
   },
-  "368": {
-    "items": 369,
+  "353": {
+    "items": 354,
     "kind": "array"
   },
-  "369": {
+  "354": {
     "fields": [
       [
-        "climate",
-        "climate",
-        370,
+        "confidence",
+        "confidence",
+        355,
         true
       ],
       [
-        "estimated",
-        "estimated",
-        372,
+        "doubt",
+        "doubt",
+        358,
         true
       ],
       [
-        "heating",
-        "heating",
-        373,
+        "evidence",
+        "evidence",
+        361,
         true
       ],
       [
-        "lamps",
-        "lamps",
-        375,
+        "home",
+        "home",
+        364,
         true
       ],
       [
-        "last_motion",
-        "lastMotion",
-        388,
-        true
-      ],
-      [
-        "lighting",
-        "lighting",
-        391,
+        "home_changed_at",
+        "homeChangedAt",
+        367,
         true
       ],
       [
         "observed_at",
         "observedAt",
-        393,
+        370,
         true
       ],
       [
-        "occupied",
-        "occupied",
-        394,
-        true
-      ],
-      [
-        "occupied_since",
-        "occupiedSince",
-        397,
+        "person",
+        "person",
+        371,
         true
       ],
       [
         "room",
         "room",
-        400,
+        372,
+        true
+      ],
+      [
+        "room_since",
+        "roomSince",
+        375,
         true
       ]
     ],
     "kind": "object"
   },
-  "370": {
+  "355": {
     "one": [
-      291,
-      371
+      356,
+      357
     ]
   },
-  "371": {
+  "356": {
+    "kind": "number"
+  },
+  "357": {
     "kind": "null"
   },
-  "372": {
+  "358": {
+    "one": [
+      359,
+      360
+    ]
+  },
+  "359": {
+    "values": [
+      "low_confidence",
+      "conflicting_signals"
+    ],
+    "kind": "string"
+  },
+  "360": {
+    "kind": "null"
+  },
+  "361": {
+    "one": [
+      362,
+      363
+    ]
+  },
+  "362": {
+    "values": [
+      "phone",
+      "voice",
+      "inferred"
+    ],
+    "kind": "string"
+  },
+  "363": {
+    "kind": "null"
+  },
+  "364": {
+    "one": [
+      365,
+      366
+    ]
+  },
+  "365": {
     "kind": "boolean"
   },
-  "373": {
+  "366": {
+    "kind": "null"
+  },
+  "367": {
     "one": [
-      299,
+      368,
+      369
+    ]
+  },
+  "368": {
+    "kind": "string"
+  },
+  "369": {
+    "kind": "null"
+  },
+  "370": {
+    "kind": "string"
+  },
+  "371": {
+    "kind": "string"
+  },
+  "372": {
+    "one": [
+      373,
       374
     ]
+  },
+  "373": {
+    "kind": "string"
   },
   "374": {
     "kind": "null"
   },
   "375": {
-    "items": 376,
-    "kind": "array"
+    "one": [
+      376,
+      377
+    ]
   },
   "376": {
-    "fields": [
-      [
-        "brightness",
-        "brightness",
-        377,
-        true
-      ],
-      [
-        "device",
-        "device",
-        380,
-        true
-      ],
-      [
-        "mirek",
-        "mirek",
-        381,
-        true
-      ],
-      [
-        "on",
-        "on",
-        384,
-        true
-      ],
-      [
-        "origin",
-        "origin",
-        271,
-        true
-      ],
-      [
-        "sequence",
-        "sequence",
-        387,
-        true
-      ]
-    ],
-    "kind": "object"
+    "kind": "string"
   },
   "377": {
-    "one": [
-      378,
-      379
-    ]
+    "kind": "null"
   },
   "378": {
-    "kind": "number"
-  },
-  "379": {
-    "kind": "null"
-  },
-  "380": {
-    "kind": "string"
-  },
-  "381": {
-    "one": [
-      382,
-      383
-    ]
-  },
-  "382": {
-    "kind": "integer"
-  },
-  "383": {
-    "kind": "null"
-  },
-  "384": {
-    "one": [
-      385,
-      386
-    ]
-  },
-  "385": {
-    "kind": "boolean"
-  },
-  "386": {
-    "kind": "null"
-  },
-  "387": {
-    "kind": "integer"
-  },
-  "388": {
-    "one": [
-      389,
-      390
-    ]
-  },
-  "389": {
-    "kind": "string"
-  },
-  "390": {
-    "kind": "null"
-  },
-  "391": {
-    "one": [
-      278,
-      392
-    ]
-  },
-  "392": {
-    "kind": "null"
-  },
-  "393": {
-    "kind": "string"
-  },
-  "394": {
-    "one": [
-      395,
-      396
-    ]
-  },
-  "395": {
-    "kind": "boolean"
-  },
-  "396": {
-    "kind": "null"
-  },
-  "397": {
-    "one": [
-      398,
-      399
-    ]
-  },
-  "398": {
-    "kind": "string"
-  },
-  "399": {
-    "kind": "null"
-  },
-  "400": {
-    "kind": "string"
-  },
-  "401": {
     "values": [
       "live",
       "stale",
@@ -1204,77 +1147,655 @@ const shapes: Readonly<Record<number, Shape>> = {
     ],
     "kind": "string"
   },
-  "402": {
+  "379": {
     "one": [
-      403,
-      404
+      380,
+      381
     ]
+  },
+  "380": {
+    "kind": "string"
+  },
+  "381": {
+    "kind": "null"
+  },
+  "382": {
+    "items": 383,
+    "kind": "array"
+  },
+  "383": {
+    "fields": [
+      [
+        "confidence",
+        "confidence",
+        384,
+        true
+      ],
+      [
+        "duration_seconds",
+        "durationSeconds",
+        387,
+        true
+      ],
+      [
+        "end_sequence",
+        "endSequence",
+        388,
+        true
+      ],
+      [
+        "ended_at",
+        "endedAt",
+        391,
+        true
+      ],
+      [
+        "ending",
+        "ending",
+        394,
+        true
+      ],
+      [
+        "evidence",
+        "evidence",
+        362,
+        true
+      ],
+      [
+        "metric",
+        "metric",
+        397,
+        true
+      ],
+      [
+        "person",
+        "person",
+        398,
+        true
+      ],
+      [
+        "room",
+        "room",
+        399,
+        true
+      ],
+      [
+        "start_sequence",
+        "startSequence",
+        402,
+        true
+      ],
+      [
+        "started_at",
+        "startedAt",
+        403,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "384": {
+    "one": [
+      385,
+      386
+    ]
+  },
+  "385": {
+    "kind": "number"
+  },
+  "386": {
+    "kind": "null"
+  },
+  "387": {
+    "kind": "number"
+  },
+  "388": {
+    "one": [
+      389,
+      390
+    ]
+  },
+  "389": {
+    "kind": "integer"
+  },
+  "390": {
+    "kind": "null"
+  },
+  "391": {
+    "one": [
+      392,
+      393
+    ]
+  },
+  "392": {
+    "kind": "string"
+  },
+  "393": {
+    "kind": "null"
+  },
+  "394": {
+    "one": [
+      395,
+      396
+    ]
+  },
+  "395": {
+    "values": [
+      "cleared",
+      "expired",
+      "interrupted",
+      "changed"
+    ],
+    "kind": "string"
+  },
+  "396": {
+    "kind": "null"
+  },
+  "397": {
+    "values": [
+      "person.home",
+      "person.visit"
+    ],
+    "kind": "string"
+  },
+  "398": {
+    "kind": "string"
+  },
+  "399": {
+    "one": [
+      400,
+      401
+    ]
+  },
+  "400": {
+    "kind": "string"
+  },
+  "401": {
+    "kind": "null"
+  },
+  "402": {
+    "kind": "integer"
   },
   "403": {
     "kind": "string"
   },
   "404": {
-    "kind": "null"
+    "items": 405,
+    "kind": "array"
   },
-  "545": {
+  "405": {
     "fields": [
       [
-        "lights",
-        "lights",
-        546,
+        "device",
+        "device",
+        406,
         true
       ],
       [
-        "room_id",
-        "roomId",
-        550,
+        "duration_seconds",
+        "durationSeconds",
+        409,
+        true
+      ],
+      [
+        "end_sequence",
+        "endSequence",
+        410,
+        true
+      ],
+      [
+        "ended_at",
+        "endedAt",
+        413,
+        true
+      ],
+      [
+        "ending",
+        "ending",
+        416,
+        true
+      ],
+      [
+        "estimated",
+        "estimated",
+        418,
+        true
+      ],
+      [
+        "metric",
+        "metric",
+        419,
+        true
+      ],
+      [
+        "room",
+        "room",
+        420,
+        true
+      ],
+      [
+        "start_sequence",
+        "startSequence",
+        423,
+        true
+      ],
+      [
+        "started_at",
+        "startedAt",
+        424,
         true
       ]
     ],
     "kind": "object"
   },
-  "546": {
-    "dictionary": 547,
-    "kind": "object"
+  "406": {
+    "one": [
+      407,
+      408
+    ]
   },
-  "547": {
-    "fields": [
-      [
-        "brightness",
-        "brightness",
-        548,
-        true
-      ],
-      [
-        "warmth",
-        "warmth",
-        549,
-        true
-      ]
-    ],
-    "kind": "object"
-  },
-  "548": {
-    "kind": "number"
-  },
-  "549": {
-    "kind": "number"
-  },
-  "550": {
+  "407": {
     "kind": "string"
   },
-  "571": {
+  "408": {
+    "kind": "null"
+  },
+  "409": {
+    "kind": "number"
+  },
+  "410": {
+    "one": [
+      411,
+      412
+    ]
+  },
+  "411": {
+    "kind": "integer"
+  },
+  "412": {
+    "kind": "null"
+  },
+  "413": {
+    "one": [
+      414,
+      415
+    ]
+  },
+  "414": {
+    "kind": "string"
+  },
+  "415": {
+    "kind": "null"
+  },
+  "416": {
+    "one": [
+      395,
+      417
+    ]
+  },
+  "417": {
+    "kind": "null"
+  },
+  "418": {
+    "kind": "boolean"
+  },
+  "419": {
+    "values": [
+      "room.visit",
+      "light.on",
+      "lighting.override"
+    ],
+    "kind": "string"
+  },
+  "420": {
+    "one": [
+      421,
+      422
+    ]
+  },
+  "421": {
+    "kind": "string"
+  },
+  "422": {
+    "kind": "null"
+  },
+  "423": {
+    "kind": "integer"
+  },
+  "424": {
+    "kind": "string"
+  },
+  "442": {
     "fields": [
       [
-        "room_id",
-        "roomId",
-        572,
+        "cursor",
+        "cursor",
+        443,
+        true
+      ],
+      [
+        "rooms",
+        "rooms",
+        444,
+        true
+      ],
+      [
+        "status",
+        "status",
+        378,
+        true
+      ],
+      [
+        "updated_at",
+        "updatedAt",
+        477,
         true
       ]
     ],
     "kind": "object"
   },
-  "572": {
+  "443": {
+    "kind": "integer"
+  },
+  "444": {
+    "items": 445,
+    "kind": "array"
+  },
+  "445": {
+    "fields": [
+      [
+        "climate",
+        "climate",
+        446,
+        true
+      ],
+      [
+        "estimated",
+        "estimated",
+        448,
+        true
+      ],
+      [
+        "heating",
+        "heating",
+        449,
+        true
+      ],
+      [
+        "lamps",
+        "lamps",
+        451,
+        true
+      ],
+      [
+        "last_motion",
+        "lastMotion",
+        464,
+        true
+      ],
+      [
+        "lighting",
+        "lighting",
+        467,
+        true
+      ],
+      [
+        "observed_at",
+        "observedAt",
+        469,
+        true
+      ],
+      [
+        "occupied",
+        "occupied",
+        470,
+        true
+      ],
+      [
+        "occupied_since",
+        "occupiedSince",
+        473,
+        true
+      ],
+      [
+        "room",
+        "room",
+        476,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "446": {
+    "one": [
+      298,
+      447
+    ]
+  },
+  "447": {
+    "kind": "null"
+  },
+  "448": {
+    "kind": "boolean"
+  },
+  "449": {
+    "one": [
+      306,
+      450
+    ]
+  },
+  "450": {
+    "kind": "null"
+  },
+  "451": {
+    "items": 452,
+    "kind": "array"
+  },
+  "452": {
+    "fields": [
+      [
+        "brightness",
+        "brightness",
+        453,
+        true
+      ],
+      [
+        "device",
+        "device",
+        456,
+        true
+      ],
+      [
+        "mirek",
+        "mirek",
+        457,
+        true
+      ],
+      [
+        "on",
+        "on",
+        460,
+        true
+      ],
+      [
+        "origin",
+        "origin",
+        278,
+        true
+      ],
+      [
+        "sequence",
+        "sequence",
+        463,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "453": {
+    "one": [
+      454,
+      455
+    ]
+  },
+  "454": {
+    "kind": "number"
+  },
+  "455": {
+    "kind": "null"
+  },
+  "456": {
+    "kind": "string"
+  },
+  "457": {
+    "one": [
+      458,
+      459
+    ]
+  },
+  "458": {
+    "kind": "integer"
+  },
+  "459": {
+    "kind": "null"
+  },
+  "460": {
+    "one": [
+      461,
+      462
+    ]
+  },
+  "461": {
+    "kind": "boolean"
+  },
+  "462": {
+    "kind": "null"
+  },
+  "463": {
+    "kind": "integer"
+  },
+  "464": {
+    "one": [
+      465,
+      466
+    ]
+  },
+  "465": {
+    "kind": "string"
+  },
+  "466": {
+    "kind": "null"
+  },
+  "467": {
+    "one": [
+      285,
+      468
+    ]
+  },
+  "468": {
+    "kind": "null"
+  },
+  "469": {
+    "kind": "string"
+  },
+  "470": {
+    "one": [
+      471,
+      472
+    ]
+  },
+  "471": {
+    "kind": "boolean"
+  },
+  "472": {
+    "kind": "null"
+  },
+  "473": {
+    "one": [
+      474,
+      475
+    ]
+  },
+  "474": {
+    "kind": "string"
+  },
+  "475": {
+    "kind": "null"
+  },
+  "476": {
+    "kind": "string"
+  },
+  "477": {
+    "one": [
+      478,
+      479
+    ]
+  },
+  "478": {
+    "kind": "string"
+  },
+  "479": {
+    "kind": "null"
+  },
+  "620": {
+    "fields": [
+      [
+        "lights",
+        "lights",
+        621,
+        true
+      ],
+      [
+        "room_id",
+        "roomId",
+        625,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "621": {
+    "dictionary": 622,
+    "kind": "object"
+  },
+  "622": {
+    "fields": [
+      [
+        "brightness",
+        "brightness",
+        623,
+        true
+      ],
+      [
+        "warmth",
+        "warmth",
+        624,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "623": {
+    "kind": "number"
+  },
+  "624": {
+    "kind": "number"
+  },
+  "625": {
+    "kind": "string"
+  },
+  "646": {
+    "fields": [
+      [
+        "room_id",
+        "roomId",
+        647,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "647": {
     "kind": "string"
   }
 };
