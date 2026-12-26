@@ -29,6 +29,8 @@ jobs:
       - run: uv run --locked fastapi-canon check errors
       - run: uv run --locked fastapi-canon generate --check --diff
       - run: uv build --all-packages
+      - run: uv build client
+      - run: uv run --locked --with ./client pytest client/tests
       - run: docker compose config --quiet && docker compose build ambient-engine
       - run: docker compose run --rm --no-deps ambient-engine check
   frontend:

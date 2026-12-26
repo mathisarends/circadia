@@ -8,6 +8,15 @@ language = "typescript"
 output = "frontend/src/api/generated"
 package-name = "@circadia/api"
 
+[codegen.targets.python]
+language = "python"
+output = "client/src"
+package = "circadia_client"
+client-name = "CircadiaClient"
+python-http-client = "httpx2"
+transports = ["http"]
+include-tags = ["timeline"]
+
 [checks.errors]
 roots = ["backend/src"]
 fail-on = "warning"

@@ -18,6 +18,8 @@ dev = [
 [tool.ruff]
 extend = ".smelt/ruff.toml"
 src = ["backend/src", "engine/src"]
+# FastAPI Canon owns the SDK files and verifies their exact content in CI.
+extend-exclude = ["client/src/circadia_client"]
 [tool.ruff.lint]
 extend-select = ["ANN"]
 
@@ -30,7 +32,12 @@ addopts = "-ra --strict-markers"
 markers = ["broker: starts a disposable local MQTT broker"]
 
 [tool.ty.environment]
-extra-paths = ["backend/tests/support", "engine/tests"]
+extra-paths = ["backend/tests/support", "engine/tests", "client/src"]
+
+# Generated problem models narrow Pydantic's __pydantic_extra__ to JSON values.
+[[tool.ty.overrides]]
+include = ["client/src/circadia_client/models.py"]
+rules = { incompatible-mutable-override = "ignore" }
 
 [tool.ty.terminal]
 error-on-warning = true
