@@ -69,4 +69,5 @@ def light_at(
     since = (minute - current.start) % MINUTES_PER_DAY
     progress = min(1.0, since / fade) if fade > 0 else 1.0
     eased = progress * progress * (3 - 2 * progress)
-    return light_of(previous.id).towards(light_of(current.id), eased)
+    before: Light = light_of(previous.id)
+    return before.towards(light_of(current.id), eased)
