@@ -26,7 +26,9 @@ presence:
 
 Set `FRITZ_HOST`, `FRITZ_USERNAME` and `FRITZ_PASSWORD` for the engine. Device names must match the router's list and identify a unique device. A phone can belong to one person. The existing `presence.devices` list alone determines which phones affect heating and [pause on leave](sonos.md). Personal profiles can use additional devices or stand alone.
 
-The engine polls every 30 seconds. Any active phone indicates home. After a positive reading, all of that person's phones must remain inactive for `away_after` (default 20 minutes) to confirm departure. Missing devices or router errors give unknown when none are active. A dropped connection never establishes a departure. The first reading establishes a baseline. A logged departure time is the confirmation time. A phone can also be left behind.
+The engine polls every 30 seconds. Profiles reuse automation readings when all their phones are already in `presence.devices`. Otherwise the engine polls the profiles independently so a slow or unavailable extra device cannot delay the automation poll.
+
+The first reading establishes a baseline. Any active phone indicates home. All of a person's phones must stay inactive for `away_after` (default 20 minutes) to confirm departure. If none are active and any reading is missing, the status becomes unknown. The next complete inactive reading starts a fresh waiting period. A logged departure time is the confirmation time. A phone can also be left behind.
 
 The recorder stores the person alias and result on change and refreshes the baseline hourly. Raw router device names and MAC addresses stay out of these events. A recognized speaker can also be configured with `devices: []`. Their phone status stays unknown.
 

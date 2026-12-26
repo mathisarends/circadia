@@ -35,12 +35,12 @@ class Profiles:
             signals = [readings.get(name.casefold()) for name in profile.devices]
             home = _present(signals)
             start = None
-            if home is False and previous and previous.home:
+            if home is False and previous is not None and previous.home is not False:
                 start = previous.absent_since
                 if start is None:
                     start = now
                 if now - start < self._delay:
-                    home = True
+                    home = previous.home
             reported = previous.reported if previous else now
             if (
                 previous is None
