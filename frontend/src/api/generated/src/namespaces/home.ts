@@ -16,16 +16,22 @@ export class HomeApi extends Resource {
     params: M.HomeChangeSchema = {},
     options?: WebSocketRequestOptions,
   ): Promise<M.HomeSchema> {
-    return this.websocket().then((c) => c.home.change(params, options));
+    return Resource.context(this).websocket().then(
+      (c) => c.home.change(params, options),
+    );
   }
 
   /**
-   * Get
+   * Return the home as it is now
    *
    * HTTP GET /api/v1/home
    */
   get(options?: HttpOptions): Promise<M.HomeSchema> {
-    return this.http.get("/api/v1/home", options);
+    return Resource.context(this).http.get("/api/v1/home", {
+      ...options,
+      operation: "home.get",
+      responses: { "200": ["application/json"] },
+    });
   }
 
   /**
@@ -39,6 +45,8 @@ export class HomeApi extends Resource {
       readonly onReopen?: () => void | Promise<void>;
     },
   ): Promise<WebSocketStream<M.HomeEventSchema>> {
-    return this.websocket().then((c) => c.home.watch(options));
+    return Resource.context(this).websocket().then(
+      (c) => c.home.watch(options),
+    );
   }
 }

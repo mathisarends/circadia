@@ -6,9 +6,9 @@ export interface ProblemByCode {
   device_not_found: M.DeviceNotFoundProblem | M.DeviceNotFoundProblemEmbedded;
   forbidden_origin: M.ForbiddenOriginProblem;
   home_rejected: M.HomeRejectedProblem | M.HomeRejectedProblemEmbedded;
-  internal_server_error: M.InternalServerProblem;
+  internal_error: M.InternalServerProblem;
   preview_not_held: M.PreviewNotHeldProblem | M.PreviewNotHeldProblemEmbedded;
-  request_validation_error: M.RequestValidationProblem;
+  validation_error: M.RequestValidationProblem;
 }
 
 /** Keeps undeclared codes distinct, so that comparing with a declared one narrows. */

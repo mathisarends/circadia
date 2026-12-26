@@ -3,18 +3,18 @@
 // Regenerate it from the OpenRPC document instead.
 
 export {
-  ClientError,
+  ApiError,
   ProblemError,
   ProtocolError,
   TransportError,
   problemFrom,
 } from "./problem.js";
-export type { Problem } from "./problem.js";
+export type { Problem, ValidationIssue } from "./problem.js";
 export { WebSocketClient } from "./client.js";
-export * from "./namespaces/index.js";
+export * from "./namespaces.js";
 export {
   WebSocketStream,
-  WebSocketClientError,
+  WebSocketError,
   WebSocketConnectError,
   WebSocketConnectionLostError,
   WebSocketRemoteError,
@@ -29,15 +29,16 @@ export type {
   WebSocketClientCall,
   WebSocketClientCallOutcome,
   WebSocketConnectionState,
-  WebSocketNotificationOverflowHandler,
+  WebSocketStreamInfo,
+  WebSocketStreamOverflowHandler,
   WebSocketRouteInfo,
   WebSocketRequestOptions,
   ClientTransport,
 } from "./core.js";
 export * from "./errors.js";
-export { routes, notifications } from "./routes.js";
-export { endpoints, servers } from "./endpoints.js";
-export type { Endpoint, ServerName } from "./endpoints.js";
+export { routes, messageStreams } from "./routes.js";
+export { endpoints, connections } from "./endpoints.js";
+export type { Endpoint, ConnectionName } from "./endpoints.js";
 export { WebSocketTransport } from "./transport.js";
 export type {
   WebSocketCredentials,

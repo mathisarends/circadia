@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -9,3 +11,7 @@ class Schema(BaseModel):
         from_attributes=True,
         extra="forbid",
     )
+
+
+class HealthResponse(Schema):
+    status: Literal["ok"] = "ok"

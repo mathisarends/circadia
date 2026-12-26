@@ -1,11 +1,9 @@
-import { HttpError } from "./http-errors.js";
+import type { ClientConfig } from "./auth.js";
+import { queryString, scalar, type HttpPath } from "./url.js";
+import { decodeFields, encodeFields } from "./fields.js";
+import { HttpError, httpFailure } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
-import {
-  ProblemError,
-  ProtocolError,
-  TransportError,
-  problemFrom,
-} from "./problem.js";
+import { ProtocolError, TransportError } from "./problem.js";
 
 export type HttpOptions = {
   headers?: HeadersInit;
@@ -14,15 +12,10 @@ export type HttpOptions = {
   keepalive?: boolean;
   cache?: RequestCache;
 };
-export interface HttpConfig {
-  baseUrl: string;
-  headers?: HeadersInit;
-  credentials?: RequestCredentials;
-  fetch?: typeof globalThis.fetch;
-}
-
 /** The caller's options with what a generated method adds to them. */
 export interface HttpRequest extends HttpOptions {
+  operation?: string;
+  responses?: Readonly<Record<number, readonly string[]>>;
   /** Query parameters by wire name; an array repeats its name. */
   query?: Record<string, unknown>;
   /** Header parameters by wire name; they replace the caller's headers. */
@@ -36,28 +29,12 @@ export interface HttpRequest extends HttpOptions {
   redirect?: "manual";
 }
 
-/** A request path, or a template from `path` that encodes it when sent. */
-export type HttpPath = string | (() => string);
-
 export type Http = ReturnType<typeof createHttp>;
 
 const JSON_MEDIA = "application/json";
 const REDIRECTS = [301, 302, 303, 307, 308];
 
-/** Encode each template value as one path segment. */
-export function path(
-  strings: TemplateStringsArray,
-  ...values: unknown[]
-): HttpPath {
-  return () =>
-    strings.reduce((result, part, index) => {
-      const value = values[index - 1];
-      if (value == null) throw new TypeError("Missing path parameter");
-      return result + encoded(value) + part;
-    });
-}
-
-export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
+export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
   const base = new URL(config.baseUrl);
   if (
     !["http:", "https:"].includes(base.protocol) ||
@@ -108,11 +85,16 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
         ? {}
         : { credentials: config.credentials }),
     });
-    if (
-      request.redirect === "manual" &&
-      (response.type === "opaqueredirect" ||
-        REDIRECTS.includes(response.status))
-    )
+    if (request.redirect === "manual" && response.type === "opaqueredirect")
+      return response as T;
+    const declared = request.responses?.[response.status];
+    if (request.responses && !declared && response.status < 400) {
+      await response.body?.cancel();
+      throw new ProtocolError(`Undeclared HTTP status ${response.status}`, {
+        status: response.status,
+      });
+    }
+    if (request.redirect === "manual" && REDIRECTS.includes(response.status))
       return response as T;
     if (!response.ok && response.status !== 304) {
       const media = mediaType(response);
@@ -131,14 +113,22 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
           /* Preserve non-JSON error text. */
         }
       }
-      const error = new HttpError(response, details);
-      if (media === "application/problem+json") {
-        const problem = problemFrom(error);
-        if (problem) throw new ProblemError(problem);
-      }
-      throw error;
+      throw httpFailure(response, details);
     }
-    return (await decoded(method, response, { accept, signal })) as T;
+    const value = await decoded(method, response, {
+      accepted:
+        declared ??
+        accept
+          .split(",")
+          .map((entry) => entry.split(";")[0]!.trim().toLowerCase()),
+      signal,
+    });
+    return decodeFields(
+      "response",
+      request.operation ?? "",
+      value,
+      `${response.status}:${mediaType(response)}`,
+    ) as T;
   }
   const verb =
     (method: string) =>
@@ -158,27 +148,28 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
 async function decoded(
   method: string,
   response: Response,
-  { accept, signal }: { accept: string; signal: AbortSignal },
+  { accepted, signal }: { accepted: readonly string[]; signal: AbortSignal },
 ): Promise<unknown> {
   const media = mediaType(response);
-  // A success without a media type has no body to decode.
   if (
     method === "HEAD" ||
     [204, 205, 304].includes(response.status) ||
-    !media
+    !accepted.length
   ) {
     await response.body?.cancel();
     return undefined;
   }
-  const accepted = accept
-    .split(",")
-    .map((entry) => entry.split(";")[0]!.trim().toLowerCase());
   const match = [media, media.split("/")[0] + "/*", "*/*"].find((key) =>
     accepted.includes(key),
   );
-  if (!match) {
+  if (!media || !match) {
     await response.body?.cancel();
-    throw new ProtocolError(`Undeclared response media type ${media}`);
+    throw new ProtocolError(
+      media
+        ? `Undeclared response media type ${media}`
+        : "Missing response Content-Type",
+      { status: response.status },
+    );
   }
   const kind = mediaKind(match);
   if (kind === "json") {
@@ -203,16 +194,6 @@ async function received<T>(body: Promise<T>, signal: AbortSignal): Promise<T> {
   }
 }
 
-export function queryString(query: Record<string, unknown>): string {
-  const pairs: string[] = [];
-  for (const [name, value] of Object.entries(query)) {
-    if (value == null) continue;
-    for (const item of Array.isArray(value) ? value : [value])
-      pairs.push(encoded(name) + "=" + encoded(item));
-  }
-  return pairs.join("&");
-}
-
 function requestBody(
   request: HttpRequest,
   headers: Headers,
@@ -234,6 +215,7 @@ function requestBody(
     value = value.value;
   }
   const media = name.split(";")[0]!.trim().toLowerCase();
+  value = encodeFields("body", request.operation ?? "", value, media);
   if (media === "multipart/form-data") {
     const form = new FormData();
     for (const [k, v] of formFields(value)) {
@@ -279,21 +261,6 @@ function* formFields(value: unknown): Generator<[string, unknown]> {
   }
 }
 
-function scalar(value: unknown): string {
-  if (
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  )
-    return String(value);
-  throw new TypeError("Expected a finite number, boolean or string");
-}
-function encoded(value: unknown): string {
-  return encodeURIComponent(scalar(value)).replace(
-    /[!'()*]/g,
-    (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase(),
-  );
-}
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

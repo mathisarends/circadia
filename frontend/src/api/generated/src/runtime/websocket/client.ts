@@ -7,25 +7,26 @@ import {
   WebSocketTransportPool,
   type WebSocketClientMiddleware,
   type WebSocketConnectionState,
-  type WebSocketNotificationOverflowHandler,
+  type WebSocketStreamOverflowHandler,
   type ClientTransport,
   type WebSocketTransportSource,
+  type EndpointValues,
 } from "./core.js";
 import {
   resolveEndpoints,
   type EndpointOverrides,
-  type ServerName,
+  type ConnectionName,
 } from "./endpoints.js";
 import {
   WebSocketTransport,
   type WebSocketFactory,
   type WebSocketCredentialsProvider,
 } from "./transport.js";
-import { Home, Preview } from "./namespaces/index.js";
+import { HomeNamespace, PreviewNamespace } from "./namespaces.js";
 
 export class WebSocketClient {
-  readonly home: Home;
-  readonly preview: Preview;
+  readonly home: HomeNamespace;
+  readonly preview: PreviewNamespace;
 
   readonly #core: WebSocketClientCore;
 
@@ -39,14 +40,14 @@ export class WebSocketClient {
     return this.#core.states;
   }
 
-  get droppedNotifications(): number {
-    return this.#core.droppedNotifications;
+  get droppedStreamMessages(): number {
+    return this.#core.droppedStreamMessages;
   }
 
   constructor(
     transport:
       | ClientTransport
-      | Readonly<Record<ServerName, ClientTransport>>
+      | Readonly<Record<ConnectionName, ClientTransport>>
       | WebSocketTransportSource,
     options?: {
       readonly closeTransport?: boolean | undefined;
@@ -54,50 +55,58 @@ export class WebSocketClient {
       readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
     },
   ) {
     this.#core = new WebSocketClientCore(transport, {
       ...options,
+      closeTransport: options?.closeTransport ?? false,
       supportsMetadata: true,
     });
-    this.home = new Home(this.#core);
-    this.preview = new Preview(this.#core);
+    this.home = new HomeNamespace(this.#core);
+    this.preview = new PreviewNamespace(this.#core);
   }
 
   /** Build a client on transports the caller owns, for tests and adapters. */
   static withTransports(
-    transports: ClientTransport | Readonly<Record<ServerName, ClientTransport>>,
+    transports:
+      ClientTransport | Readonly<Record<ConnectionName, ClientTransport>>,
     options?: {
       readonly closeTransport?: boolean | undefined;
 
       readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
     },
   ): WebSocketClient {
     return new WebSocketClient(transports, options);
   }
 
-  /** Connect to every declared server, opening each socket on first use. */
+  /** Open every declared connection unless lazy is true. */
   static async connect(
     options: {
       readonly baseUrl?: string | undefined;
       readonly url?: string | URL | undefined;
-      readonly servers?: EndpointOverrides | undefined;
+      readonly connections?: EndpointOverrides | undefined;
       readonly lazy?: boolean | undefined;
+      /** Connections to open up front instead of all of them. */
+      readonly openConnections?: readonly ConnectionName[] | undefined;
+      /** Values for the URL paths of the connections to open. */
+      readonly pathVariables?: EndpointValues | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
       readonly heartbeatIntervalMs?: number | null | undefined;
       readonly heartbeatTimeoutMs?: number | undefined;
       readonly consecutiveTimeoutLimit?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly notificationOverflow?: "drop_oldest" | "close" | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly socketFactory?: WebSocketFactory | undefined;
       readonly credentials?: WebSocketCredentialsProvider | undefined;
       readonly onCredentialsExpired?: ConstructorParameters<
@@ -114,7 +123,7 @@ export class WebSocketClient {
       readonly reconnectRandom?: (() => number) | undefined;
       readonly onStateChange?:
         | ((
-            server: ServerName,
+            connection: ConnectionName,
             state: WebSocketConnectionState,
             error?: unknown,
           ) => void)
@@ -126,16 +135,19 @@ export class WebSocketClient {
     } = {},
   ): Promise<WebSocketClient> {
     options.signal?.throwIfAborted();
-    const variables: Record<string, string | undefined> = {
+    const variables: EndpointValues = {
       baseUrl: options.baseUrl,
     };
 
-    const overrides: EndpointOverrides = { ...options.servers };
+    const overrides: EndpointOverrides = { ...options.connections };
     if (options.url !== undefined) {
       overrides["websocket_live"] ??= options.url;
     }
     const pool = new WebSocketTransportPool({
-      endpoints: [...resolveEndpoints(variables, overrides)],
+      endpoints: resolveEndpoints(
+        { ...variables, ...options.pathVariables },
+        overrides,
+      ),
       reconnect: options.reconnect,
       lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,
@@ -149,8 +161,8 @@ export class WebSocketClient {
           : options.reconnectMaxAttempts,
       reconnectShouldRetry: options.reconnectShouldRetry,
       reconnectRandom: options.reconnectRandom,
-      onStateChange: (server, state, error) =>
-        options.onStateChange?.(server as ServerName, state, error),
+      onStateChange: (connection, state, error) =>
+        options.onStateChange?.(connection as ConnectionName, state, error),
       requestTimeoutMs: options.requestTimeoutMs,
       open: (endpoint, signal) =>
         WebSocketTransport.open(endpoint.url, {
@@ -162,9 +174,9 @@ export class WebSocketClient {
               : options.heartbeatIntervalMs,
           heartbeatTimeoutMs: options.heartbeatTimeoutMs,
           consecutiveTimeoutLimit: options.consecutiveTimeoutLimit,
-          notificationQueueSize: options.notificationQueueSize,
-          notificationOverflow: options.notificationOverflow,
-          onOverflow: options.onOverflow,
+          streamQueueSize: options.streamQueueSize,
+          streamOverflow: options.streamOverflow,
+          onStreamOverflow: options.onStreamOverflow,
           socketFactory: options.socketFactory,
           credentials: options.credentials,
           signal,
@@ -177,7 +189,7 @@ export class WebSocketClient {
       options.signal?.addEventListener("abort", abort, { once: true });
       try {
         options.signal?.throwIfAborted();
-        await pool.openAll();
+        await pool.openAll(options.openConnections);
         options.signal?.throwIfAborted();
       } catch (error) {
         await pool.close();
@@ -187,11 +199,13 @@ export class WebSocketClient {
       }
     }
     return new WebSocketClient(pool, {
+      closeTransport: true,
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
-      notificationQueueSize: options.notificationQueueSize,
-      onOverflow: options.onOverflow,
+      streamQueueSize: options.streamQueueSize,
+      streamOverflow: options.streamOverflow,
+      onStreamOverflow: options.onStreamOverflow,
     });
   }
 

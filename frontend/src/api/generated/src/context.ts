@@ -1,15 +1,22 @@
-import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
-import { createHttp, type Http, type HttpConfig } from "./runtime/http.js";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
+import { createHttp, type Http } from "./runtime/http.js";
 import { WebSocketClient } from "./runtime/websocket/client.js";
 import { WebSocketRenewals } from "./runtime/websocket/core.js";
 import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
 
-export interface ClientOptions extends HttpConfig {
+export interface ClientOptions extends ClientConfig {
   auth?: ClientAuth;
-  websocket?: Omit<ConnectionOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
+  websocket?: WebSocketOptions | WebSocketAdapter;
 }
 
 type ConnectionOptions = NonNullable<Parameters<typeof WebSocketClient.connect>[0]>;
+
+export type WebSocketOptions = Omit<ConnectionOptions, "lazy" | "openConnections" | "pathVariables" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
+
+type Injected = Parameters<typeof WebSocketClient.withTransports>;
+export type WebSocketAdapter = NonNullable<Injected[1]> & {
+  readonly transports: Injected[0];
+};
 
 /** Options for a session's dedicated WebSocket connection. */
 export interface WebSocketConnectOptions {
@@ -31,7 +38,7 @@ export interface Context {
   signal(signal?: AbortSignal): AbortSignal;
   close(): Promise<void>;
   websocket(): Promise<WebSocketClient>;
-  connect(options?: WebSocketConnectOptions): Promise<Connection>;
+  connect(connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection>;
 }
 
 /** Gives the generated API classes their client's shared transports. */
@@ -42,22 +49,13 @@ export abstract class Resource {
     this.#context = parent instanceof Resource ? parent.#context : parent;
   }
 
-  protected get http(): Http {
-    return this.#context.http;
-  }
-
-  /** Combine a caller's signal with the client's lifetime. */
-  protected signal(signal?: AbortSignal): AbortSignal {
-    return this.#context.signal(signal);
-  }
-
-  protected websocket(): Promise<WebSocketClient> {
-    return this.#context.websocket();
+  protected static context(resource: Resource): Context {
+    return resource.#context;
   }
 
   /** Open a dedicated WebSocket connection for a session class. */
-  protected static connection(resource: Resource, options?: WebSocketConnectOptions): Promise<Connection> {
-    return resource.#context.connect(options);
+  protected static connection(resource: Resource, connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection> {
+    return resource.#context.connect(connections, options, pathVariables);
   }
 }
 
@@ -101,13 +99,35 @@ function resolveBaseUrl(value: string): string {
 }
 
 export function makeContext(options: ClientOptions): Context {
-  const config = { ...options, baseUrl: resolveBaseUrl(options.baseUrl) };
+  const adapter = options.websocket && "transports" in options.websocket
+    ? options.websocket : undefined;
+  const config = {
+    ...options,
+    baseUrl: resolveBaseUrl(options.baseUrl),
+    websocket: options.websocket && !("transports" in options.websocket)
+      ? options.websocket : undefined,
+  };
   const life = new AbortController();
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
   const renewals = new WebSocketRenewals();
-  function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
+  function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "openConnections" | "pathVariables" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
+    if (adapter) {
+      if (
+        options.reconnect ||
+        options.onStateChange !== undefined ||
+        ("reconnect" in adapter && adapter.reconnect) ||
+        ("onStateChange" in adapter && adapter.onStateChange !== undefined)
+      )
+        throw new TypeError(
+          "WebSocketAdapter cannot reconnect or observe connection state. Supply socketFactory instead.",
+        );
+      return Promise.resolve(WebSocketClient.withTransports(adapter.transports, {
+        ...adapter,
+        closeTransport: options.lazy && adapter.closeTransport,
+      }));
+    }
     const versions = new Map<string, number>();
     return WebSocketClient.connect({
       ...socketBase,
@@ -131,7 +151,9 @@ export function makeContext(options: ClientOptions): Context {
       }),
     });
   }
-  let opening: Promise<WebSocketClient> | undefined;
+  let opening = adapter
+    ? openWebSocket(life.signal, { lazy: true })
+    : undefined;
   async function websocket(): Promise<WebSocketClient> {
     life.signal.throwIfAborted();
     if (!opening) {
@@ -154,12 +176,12 @@ export function makeContext(options: ClientOptions): Context {
     return client;
   }
   const connections = new Set<WebSocketClient>();
-  async function connect(options: WebSocketConnectOptions = {}): Promise<Connection> {
+  async function connect(names: ConnectionOptions["openConnections"], options: WebSocketConnectOptions = {}, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection> {
     life.signal.throwIfAborted();
     const ended = new AbortController();
     const lifetime = AbortSignal.any([life.signal, ended.signal, ...(options.signal ? [options.signal] : [])]);
     const client = await openWebSocket(lifetime, {
-      lazy: false, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
+      lazy: false, openConnections: names, pathVariables, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
     });
     if (lifetime.aborted) {
       await client.close();

@@ -92,12 +92,12 @@ export type HomeSchema = {
   waitingRooms: WaitingRoomSchema[];
 };
 export type InternalServerProblem = {
-  code: "internal_server_error";
+  code: "internal_error";
   detail?: string;
   instance?: string;
   status: 500;
   title: string;
-  type: "https://github.com/mathisarends/circadia/problems/internal_server_error";
+  type: "https://github.com/mathisarends/circadia/problems/internal_error";
   [key: string]: unknown;
 };
 export type LampChangedEvent = {
@@ -147,7 +147,7 @@ export type PreviewHeldEvent = {
   roomId: string;
 };
 export type PreviewHoldParams = {
-  room_id: string;
+  roomId: string;
 };
 export type PreviewNotHeldProblem = {
   code: "preview_not_held";
@@ -161,7 +161,7 @@ export type PreviewNotHeldProblem = {
 export type PreviewNotHeldProblemEmbedded = globalThis.Pick<PreviewNotHeldProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type PreviewShowParams = {
   lights: { [key: string]: LightSchema };
-  room_id: string;
+  roomId: string;
 };
 export type HttpProblem = {
   code: string;
@@ -173,19 +173,17 @@ export type HttpProblem = {
   [key: string]: unknown;
 };
 export type RequestValidationProblem = {
-  code: "request_validation_error";
+  code: "validation_error";
   detail?: string;
-  errors: ({
-    code: string;
-    detail: string;
-    in?: "path" | "query" | "header" | "cookie";
-    parameter?: string;
-    pointer?: string;
-  })[];
   instance?: string;
+  issues: ({
+    code: string;
+    message: string;
+    path: (string | number)[];
+  })[];
   status: 422;
   title: string;
-  type: "https://github.com/mathisarends/circadia/problems/request_validation_error";
+  type: "https://github.com/mathisarends/circadia/problems/validation_error";
   [key: string]: unknown;
 };
 export type RoomClimateSchema = {

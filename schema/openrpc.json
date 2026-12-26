@@ -1303,7 +1303,10 @@
           "url": "{baseUrl}/api/v1/live",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-handshake-errors": [
@@ -1384,7 +1387,10 @@
           "url": "{baseUrl}/api/v1/live",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-handshake-errors": [
@@ -1418,7 +1424,10 @@
       "url": "{baseUrl}/api/v1/live",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       },
       "x-canon-handshake-errors": [
@@ -1441,8 +1450,6 @@
     "params": {},
     "result": null
   },
-  "x-canon-notification-types": [],
-  "x-canon-notifications": [],
   "x-canon-protocol-version": 1,
   "x-canon-request-cancellation": {
     "error": {
@@ -1501,7 +1508,10 @@
           "url": "{baseUrl}/api/v1/live",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-handshake-errors": [
@@ -1555,7 +1565,10 @@
           "url": "{baseUrl}/api/v1/live",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-handshake-errors": [

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi_canon import Composition, ErrorOptions
-from fastapi_canon.logging import Logging, RequestLogging
+from fastapi_canon.integrations import Logging, RequestLogging
 from starlette.middleware import Middleware
 
 from .env import EnvSettings

@@ -81,11 +81,11 @@ export class LiveLink implements HomeLink {
   }
 
   reportMotion({ id }: Sensor) {
-    this.runQuietly(this.api.simulation.reportMotion({ sensor_id: id }));
+    this.runQuietly(this.api.simulation.reportMotion({ sensorId: id }));
   }
 
   leaveRoom({ id }: Room) {
-    this.runQuietly(this.api.simulation.leaveRoom({ room_id: id }));
+    this.runQuietly(this.api.simulation.leaveRoom({ roomId: id }));
   }
 
   startOver() {}
