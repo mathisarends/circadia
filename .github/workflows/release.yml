@@ -33,7 +33,7 @@ jobs:
       - name: Compare the engine version with the tag
         shell: bash
         run: |
-          engine="$(uv version --package ambient-light-engine --short)"
+          engine="$(uv version --package circadia --short)"
           if [[ "$GITHUB_REF_TYPE" != tag ]]; then
             exit 0
           fi

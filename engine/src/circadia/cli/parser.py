@@ -40,7 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"%(prog)s {version('ambient-light-engine')}",
+        version=f"%(prog)s {version('circadia')}",
     )
     parser.add_argument(
         "--config",

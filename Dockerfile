@@ -6,9 +6,10 @@ ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock ./
 COPY backend/pyproject.toml backend/
 COPY engine/pyproject.toml engine/
-RUN uv sync --locked --package ambient-light-engine --no-dev --no-install-workspace
+ARG CIRCADIA_EXTRAS="--all-extras"
+RUN uv sync --locked --package circadia --no-dev --no-install-workspace $CIRCADIA_EXTRAS
 COPY engine/src/circadia engine/src/circadia
-RUN uv sync --locked --package ambient-light-engine --no-dev --no-editable
+RUN uv sync --locked --package circadia --no-dev --no-editable $CIRCADIA_EXTRAS
 
 FROM python:3.13-slim AS engine
 WORKDIR /app

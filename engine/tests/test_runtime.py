@@ -5,7 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from homes import write_example
+from homes import example, write_example
 
 from circadia import runtime
 from circadia.adapters.journal import JsonLog
@@ -167,3 +167,68 @@ async def test_another_timezone_needs_a_restart(
 
     await service.run(drive)
     assert outcomes == [("config_reload_rejected", "Restart to change the timezone")]
+
+
+async def test_missing_integrations_leave_the_live_lighting_plan_intact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime, "FRITZBOX", None)
+    monkeypatch.setattr(runtime, "SONOS", None)
+    service = OfflineService(write_example(tmp_path, "circadia"), monkeypatch)
+
+    async def drive(engine: Engine) -> None:
+        rejected = await service.reload(
+            {
+                "presence": {"devices": ["phone"]},
+                "sonos": {"pause_on_leave": ["Kitchen"]},
+                "rooms/study": None,
+            }
+        )
+        assert rejected == (
+            "config_reload_rejected",
+            "Install circadia[fritzbox,sonos] for this configuration.",
+        )
+        await enter(engine, ROOM, CHAIR)
+
+    await service.run(drive)
+    assert service.commands == [ApplyScene("bright")]
+
+
+async def test_phone_tracking_requires_the_router_extra_before_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runtime, "FRITZBOX", None)
+    config = example("circadia", {"presence": {"devices": ["phone"]}})
+    with pytest.raises(ValueError, match=r"circadia\[fritzbox\]"):
+        await serve(config)
+
+
+async def test_sonos_discovery_explains_the_missing_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runtime, "SONOS", None)
+    with pytest.raises(ValueError, match=r"circadia\[sonos\]"):
+        await runtime.sonos_rooms(None)
+
+
+async def test_sonos_control_requires_the_extra_even_without_speakers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runtime, "SONOS", None)
+    with pytest.raises(ValueError, match=r"circadia\[sonos\]"):
+        await serve(example("circadia"), control_sonos=True)
+
+
+async def test_pause_on_leave_reports_only_the_missing_sonos_extra(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runtime, "SONOS", None)
+    config = example(
+        "circadia",
+        {
+            "presence": {"devices": ["phone"]},
+            "sonos": {"pause_on_leave": ["Kitchen"]},
+        },
+    )
+    with pytest.raises(ValueError, match=r"circadia\[sonos\]"):
+        await serve(config, simulate_lights=True)
