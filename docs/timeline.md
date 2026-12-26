@@ -14,6 +14,8 @@ The [example](../examples/kitchen.jsonl) starts with movement at 18:02. A detect
 
 Simulation needs a new file. Rebuilding recalculates the projections from retained observations in event time order. Neither operation connects to any devices. The CLI writes one JSON record per line in delivery order. Keep the last sequence to resume. A sequence belongs to one database, even after a rebuild.
 
+When updating an existing timeline, start the updated engine before its readers. For an offline file, run the rebuild command once to bring the projections up to date.
+
 ## Record the live home
 
 Set `CIRCADIA_TIMELINE` to a new SQLite file in a private, writable local folder and start `circadia run` as usual. The folder must exist. Without the variable the recorder is off. Keep the database and its WAL files out of source control. The older optional history format is incompatible. The recorder refuses a database belonging to another application.
@@ -36,4 +38,4 @@ The kitchen trace gives a 720-second visit and 838 seconds of light. Its manual 
 
 The current view groups the last observations by room. `climate.measured` contains indoor temperature and humidity. `heating.target` gives the requested temperature and its reason. A valve reports its actual reading and setpoint in `thermostat.reported`.
 
-An idle writer updates a heartbeat once a minute. After two minutes without an update, treat the view as stale. Durations stop growing at the last update. A new recording interrupts unfinished periods at the last observed event. The status of a simulated timeline with no writer is offline.
+An idle writer updates a heartbeat once a minute. The recorder keeps its operating state even after the start event expires. After two minutes without an update, treat the view as stale. Durations stop growing at the last update. A query window that begins after that point returns no periods. A new recording interrupts unfinished periods at the last observed event. The status of a simulated timeline with no writer is offline.

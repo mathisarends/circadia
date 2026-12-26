@@ -80,7 +80,8 @@ def _initialize(db: sqlite3.Connection) -> None:
 
 def _expire(db: sqlite3.Connection, cutoff: str) -> bool:
     last = db.execute(
-        "SELECT max(sequence) FROM events WHERE recorded_at < ?", (cutoff,)
+        "SELECT max(sequence) FROM events INDEXED BY recorded WHERE recorded_at < ?",
+        (cutoff,),
     ).fetchone()[0]
     if last is None:
         return False

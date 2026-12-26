@@ -3,7 +3,7 @@ import sqlite3
 from circadia.adapters.timeline import periods, rooms
 from circadia.adapters.timeline.events import Entry, Observation, Recording
 
-_REVISION = 2
+_REVISION = 3
 
 SCHEMA = """
         CREATE TABLE IF NOT EXISTS checkpoint (
@@ -32,6 +32,10 @@ def advance(db: sqlite3.Connection, *, rebuild: bool = False) -> None:
         db.execute(
             "CREATE TABLE IF NOT EXISTS heartbeat "
             "(id INTEGER PRIMARY KEY, recorded_at TEXT NOT NULL)"
+        )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS recorder "
+            "(id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)"
         )
         periods.reset(db)
         rooms.reset(db)
@@ -65,6 +69,9 @@ def _late(db: sqlite3.Connection, sequence: int) -> bool:
 def _apply(db: sqlite3.Connection, entry: Entry) -> None:
     event = entry.event
     if isinstance(event.payload, Recording):
+        db.execute(
+            "INSERT OR REPLACE INTO recorder VALUES(1, ?)", (event.payload.state,)
+        )
         periods.interrupt(db, entry)
         rooms.clear(db)
         db.execute("DELETE FROM latest")

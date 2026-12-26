@@ -146,6 +146,34 @@ def test_new_recording_does_not_extend_a_visit_over_downtime(tmp_path: Path) -> 
     assert interrupted.ending == Ending.INTERRUPTED
 
 
+def test_recording_health_outlives_the_retained_start_event(tmp_path: Path) -> None:
+    db = tmp_path / "home.db"
+    store = EventStore(db, keep_days=1)
+    timeline = Timeline(db)
+    start = Observation(
+        occurred_at=_START, source="engine", payload=Recording(state=Boundary.START)
+    )
+    store.append([start], now=_START)
+    later = _START + timedelta(days=2)
+    delay = 2 * 24 * 3600
+    store.append([_radar(delay, "table")], now=later)
+    assert timeline.events().discarded_through == 1
+    assert timeline.state(later).status == Status.LIVE
+    tick = later + timedelta(seconds=55)
+    store.append([], now=tick)
+    store.rebuild()
+    idle = later + timedelta(minutes=5)
+    assert timeline.state(tick).status == Status.LIVE
+    assert timeline.state(idle).status == Status.STALE
+    assert timeline.periods(idle)[0].duration_seconds == 55
+    assert not timeline.periods(idle, PeriodFilter(since=tick + timedelta(seconds=1)))
+    stop = Observation(
+        occurred_at=idle, source="engine", payload=Recording(state=Boundary.STOP)
+    )
+    store.append([stop], now=idle)
+    assert timeline.state(idle).status == Status.STOPPED
+
+
 def test_a_fresh_clear_resolves_an_unknown_room_without_an_extra_visit(
     tmp_path: Path,
 ) -> None:

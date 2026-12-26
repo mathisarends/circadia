@@ -8,11 +8,9 @@ from circadia.adapters.timeline.events import (
     Boundary,
     Climate,
     Heating,
-    Kind,
     Lighting,
     Observation,
     Origin,
-    Recording,
     stamp,
 )
 from circadia.adapters.timeline.periods import Ending, Metric
@@ -95,14 +93,10 @@ def _last_update(db: sqlite3.Connection) -> datetime | None:
 def _status_at(
     db: sqlite3.Connection, now: datetime, updated: datetime | None
 ) -> Status:
-    row = db.execute(
-        "SELECT body FROM latest JOIN events USING (sequence) WHERE latest.kind=?",
-        (Kind.RECORDING,),
-    ).fetchone()
+    row = db.execute("SELECT state FROM recorder").fetchone()
     if row is None:
         return Status.OFFLINE
-    payload = Observation.model_validate_json(row[0]).payload
-    if isinstance(payload, Recording) and payload.state == Boundary.STOP:
+    if row[0] == Boundary.STOP:
         return Status.STOPPED
     if updated is None or now - updated > timedelta(minutes=2):
         return Status.STALE
