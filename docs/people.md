@@ -50,7 +50,7 @@ Use the [timeline API](timeline-api.md) with separate bearer tokens. Unset permi
 | `GET /people/stays` | `BACKEND_TIMELINE_PEOPLE_TOKEN` | Complete overlapping stays with `person`, `room`, `metric`, `since`, `until`, `offset` and `limit` |
 | `POST /observations/speaker` | `BACKEND_TIMELINE_OBSERVE_TOKEN` | Non-retained MQTT publication receipt |
 
-Use `person.home` for time at home and `person.visit` for room history. An interrupted stay has no confirmed departure. The SDK exposes `timeline.people()`, `timeline.reports()`, `timeline.stays()` and `timeline.recognize()`. Keep a separate cursor for private reports. Use the same time zone and event ID when retrying.
+Use `person.home` for time at home and `person.visit` for room history. An interrupted stay has no confirmed departure. Keep a separate cursor for private reports. Use the same time zone and event ID when retrying.
 
 ## Report recognized speech
 

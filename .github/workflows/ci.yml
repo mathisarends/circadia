@@ -47,8 +47,6 @@ jobs:
             "$venv/bin/circadia" --version
             "$venv/bin/circadia" simulate study --presence --at 12:00 --lux 20 | grep -q bright
           done
-      - run: uv build client
-      - run: uv run --locked --with ./client pytest client/tests
       - run: docker compose config --quiet && docker compose build ambient-engine
       - run: docker compose run --rm --no-deps ambient-engine check
       - name: Check the default and minimal images
