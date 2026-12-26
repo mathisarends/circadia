@@ -12,15 +12,17 @@ cd circadia
 uv sync --locked
 ```
 
+Setup includes both extras. If the CLI disappears after upgrading from
+`ambient-light-engine`, run `uv sync --locked --reinstall-package circadia`.
+
 ## Where things live
 
-The [engine](engine/) contains the lighting rules and the Circadia CLI. The
-[backend](backend/README.md) edits the home for the frontend and simulates its lamps for now.
-Run these commands from the repository root to try it without hardware.
+The [backend](backend/README.md) edits homes and simulates lamps for the frontend.
+Try the [engine](engine/) CLI offline from the repository root.
 
 ```sh
-uv run --locked --package ambient-light-engine --no-dev circadia check
-uv run --locked --package ambient-light-engine --no-dev circadia replay examples/hallway.jsonl
+uv run --locked --package circadia --no-dev circadia check
+uv run --locked --package circadia --no-dev circadia replay examples/hallway.jsonl
 ```
 
 | Path | Purpose |
@@ -97,10 +99,10 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 
 ## Release
 
-Bump the engine version in a pull request. This example uses 0.2.0.
+Bump the engine version in a pull request.
 
 ```sh
-uv version --package ambient-light-engine 0.2.0
+uv version --package circadia 0.2.0
 ```
 
 Once it is merged, tag that commit on `main`:

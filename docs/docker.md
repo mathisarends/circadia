@@ -106,3 +106,11 @@ The [Compose files](../compose.yml) in the repository use the same engine image.
 ```sh
 docker compose up -d --build
 ```
+
+The default image includes both FRITZ!Box and Sonos support. To build a local
+image without either integration, clear the build argument at the repository root.
+
+```sh
+docker build --build-arg CIRCADIA_EXTRAS= -t circadia-minimal .
+docker run --rm circadia-minimal check
+```
