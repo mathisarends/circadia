@@ -5,6 +5,7 @@ import json
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
@@ -65,6 +66,12 @@ def broker(tmp_path: Path) -> Iterator[int]:
                 raise RuntimeError(f"Broker failed to start: {output.read()}")
             yield port
         finally:
+            if sys.platform == "win32" and process.poll() is None:
+                subprocess.run(
+                    ["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    check=False,
+                )
             process.terminate()
             try:
                 process.wait(5)
