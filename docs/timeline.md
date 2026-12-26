@@ -28,6 +28,8 @@ For Compose, give the engine a writable folder owned by UID 10001, mount it at `
 
 SQLite writes run in a worker. Slow or unavailable storage cannot hold up an automation. A bounded queue can drop observations, and a crash can lose a pending batch. Check the log for `timeline_overflow` or `timeline_unavailable`. On recovery the writer records a gap. Restarts, stops and configuration reloads also interrupt continuous observations.
 
+To read recordings from a client or follow the live stream, see the [timeline API](timeline-api.md).
+
 ## What a time span means
 
 - `room.visit` begins with movement or a positive presence report. Repeated movement extends the estimate. A presence detector keeps a visit open until the last detector clears. Losing the only detector interrupts the visit and leaves occupancy unknown. The light timer plays no part.

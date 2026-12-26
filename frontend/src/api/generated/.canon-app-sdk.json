@@ -10,6 +10,7 @@
     "src/namespaces/home.ts",
     "src/namespaces/preview.ts",
     "src/namespaces/simulation.ts",
+    "src/namespaces/timeline.ts",
     "src/problems.ts",
     "src/runtime/auth.ts",
     "src/runtime/fields.ts",
@@ -34,7 +35,7 @@
   "generation": {
     "generator": "fastapi-canon",
     "generator_version": "0.47.0",
-    "schema_sha256": "6dd7b1c261c4fb497e1acf840edcc7789a7a1565edff7442bedd82367014d6b2",
+    "schema_sha256": "7abb216720deccd5a6713f51de39986cb848cf059c6e8ab21b7808cfab1da2b2",
     "schema_hash_encoding": "canonical-json-v1",
     "target": "typescript",
     "python_http_client": null
@@ -59,6 +60,22 @@
     "http:simulation.report_motion": {
       "route": "POST /api/v1/simulation/sensors/{sensor_id}/motion",
       "client": "simulation.reportMotion"
+    },
+    "http:timeline.events": {
+      "route": "GET /api/v1/timeline/events",
+      "client": "timeline.events"
+    },
+    "http:timeline.periods": {
+      "route": "GET /api/v1/timeline/periods",
+      "client": "timeline.periods"
+    },
+    "http:timeline.request": {
+      "route": "POST /api/v1/timeline/rooms/{room}/intent",
+      "client": "timeline.request"
+    },
+    "http:timeline.state": {
+      "route": "GET /api/v1/timeline/state",
+      "client": "timeline.state"
     },
     "http:health.get": {
       "route": "GET /health",

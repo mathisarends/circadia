@@ -1,0 +1,63 @@
+from enum import StrEnum
+from typing import Self
+from uuid import uuid4
+
+from pydantic import AwareDatetime, Field, model_validator
+
+from backend.presentation import Schema
+from circadia.adapters.timeline import Kind, Metric
+
+
+class _Window(Schema):
+    room: str | None = None
+    device: str | None = None
+    since: AwareDatetime | None = None
+    until: AwareDatetime | None = None
+    limit: int = Field(default=100, ge=1, le=500)
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if (
+            self.since is not None
+            and self.until is not None
+            and self.since >= self.until
+        ):
+            raise ValueError("The end of the window must follow its start")
+        return self
+
+
+class EventQuery(_Window):
+    kind: Kind | None = None
+    after: int = Field(default=0, ge=0, lt=2**63)
+
+
+class PeriodQuery(_Window):
+    metric: Metric | None = None
+    offset: int = Field(default=0, ge=0, lt=2**63)
+
+
+class Action(StrEnum):
+    SCENE = "scene"
+    OFF = "off"
+    MODE = "mode"
+    PAUSE = "set_override"
+    RESUME = "clear_override"
+    CONTEXT = "context"
+
+
+class IntentSchema(Schema):
+    action: Action
+    scene: str | None = None
+    mode: str | None = None
+    source: str | None = None
+    state: str | None = None
+    correlation_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    def identified(self) -> str:
+        if self.correlation_id is None:
+            self.correlation_id = str(uuid4())
+        return self.correlation_id
+
+
+class ReceiptSchema(Schema):
+    correlation_id: str

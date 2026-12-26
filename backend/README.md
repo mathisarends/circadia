@@ -1,8 +1,8 @@
 # Backend
 
 The API behind the [frontend](../frontend/README.md). It reads and edits the YAML files of a home
-and reports live what happens in it. Lamps, sensors and people are simulated for now, so nothing
-real is switched. The structure follows feature slices on
+and reports live what happens in it. The preview simulates lamps, sensors and people. The optional
+[timeline API](../docs/timeline-api.md) can read recordings and send real room commands. The structure follows feature slices on
 [fastapi-canon](https://github.com/mathisarends/fastapi-canon).
 
 ## Run it
@@ -28,11 +28,12 @@ engine every 30 seconds. Configure the same home and MQTT credentials as the
 engine. The room labels show live readings alongside the scheduled temperature.
 Playback only changes the preview. Unavailable readings disappear.
 
-The API has no login. Keep it on `127.0.0.1` or in a network you trust.
+Keep the backend on `127.0.0.1`. Only the timeline routes require tokens.
+Keep the editable preview separate from the live engine configuration.
 
 ## The files of a home
 
-There is no database. You, an agent and the app can all edit these files, and an open app shows an
+The preview uses YAML. You, an agent and the app can all edit these files, and an open app shows an
 edit within a second. An invalid edit is logged with its line and the last valid home stays.
 
 | File | Content |

@@ -50,7 +50,10 @@ export const problemCodes = {
   deviceNotFound: "device_not_found",
   forbiddenOrigin: "forbidden_origin",
   homeRejected: "home_rejected",
+  intentRejected: "intent_rejected",
   internalError: "internal_error",
   previewNotHeld: "preview_not_held",
+  timelineForbidden: "timeline_forbidden",
+  timelineUnavailable: "timeline_unavailable",
   validationError: "validation_error",
 } as const;

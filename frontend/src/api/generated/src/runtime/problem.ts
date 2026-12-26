@@ -101,8 +101,11 @@ const httpProblems = new Map<string, [string, number, string[]]>([
   ["https://github.com/mathisarends/circadia/problems/device_not_found", ["device_not_found", 404, []]],
   ["https://github.com/mathisarends/circadia/problems/forbidden_origin", ["forbidden_origin", 403, []]],
   ["https://github.com/mathisarends/circadia/problems/home_rejected", ["home_rejected", 422, ["reason"]]],
+  ["https://github.com/mathisarends/circadia/problems/intent_rejected", ["intent_rejected", 422, []]],
   ["https://github.com/mathisarends/circadia/problems/internal_error", ["internal_error", 500, []]],
   ["https://github.com/mathisarends/circadia/problems/preview_not_held", ["preview_not_held", 409, []]],
+  ["https://github.com/mathisarends/circadia/problems/timeline_forbidden", ["timeline_forbidden", 403, []]],
+  ["https://github.com/mathisarends/circadia/problems/timeline_unavailable", ["timeline_unavailable", 503, []]],
   ["https://github.com/mathisarends/circadia/problems/validation_error", ["validation_error", 422, ["issues"]]],
 ]);
 

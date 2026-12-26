@@ -1,6 +1,123 @@
 {
   "components": {
     "schemas": {
+      "Action": {
+        "enum": [
+          "scene",
+          "off",
+          "mode",
+          "set_override",
+          "clear_override",
+          "context"
+        ],
+        "title": "Action",
+        "type": "string"
+      },
+      "Activity": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "detector": {
+            "enum": [
+              "motion",
+              "presence"
+            ],
+            "title": "Detector",
+            "type": "string"
+          },
+          "hold_seconds": {
+            "default": 60,
+            "exclusiveMinimum": 0.0,
+            "maximum": 86400.0,
+            "title": "Hold Seconds",
+            "type": "number"
+          },
+          "kind": {
+            "const": "sensor.activity",
+            "default": "sensor.activity",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detector",
+          "active"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
+      "Availability": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "sensor.availability",
+            "default": "sensor.availability",
+            "title": "Kind",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "online"
+        ],
+        "title": "Availability",
+        "type": "object"
+      },
+      "Boundary": {
+        "enum": [
+          "started",
+          "stopped",
+          "gap",
+          "reconfigured"
+        ],
+        "title": "Boundary",
+        "type": "string"
+      },
+      "Climate": {
+        "additionalProperties": false,
+        "properties": {
+          "humidity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity"
+          },
+          "kind": {
+            "const": "climate.measured",
+            "default": "climate.measured",
+            "title": "Kind",
+            "type": "string"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          }
+        },
+        "required": [
+          "temperature",
+          "humidity"
+        ],
+        "title": "Climate",
+        "type": "object"
+      },
       "DayEvent": {
         "additionalProperties": false,
         "properties": {
@@ -263,6 +380,40 @@
         "title": "DoorSchema",
         "type": "object"
       },
+      "Ending": {
+        "enum": [
+          "cleared",
+          "expired",
+          "interrupted",
+          "changed"
+        ],
+        "title": "Ending",
+        "type": "string"
+      },
+      "Entry": {
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/Observation"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequence",
+          "recorded_at",
+          "event"
+        ],
+        "title": "Entry",
+        "type": "object"
+      },
       "ForbiddenOriginProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -312,6 +463,31 @@
           }
         },
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "Heating": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "heating.target",
+            "default": "heating.target",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number"
+          }
+        },
+        "required": [
+          "temperature",
+          "reason"
+        ],
+        "title": "Heating",
         "type": "object"
       },
       "HeatingStepSchema": {
@@ -478,6 +654,134 @@
         "title": "HomeSchema",
         "type": "object"
       },
+      "Intent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "kind": {
+            "const": "intent.received",
+            "default": "intent.received",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "Intent",
+        "type": "object"
+      },
+      "IntentRejectedProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "intent_rejected",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 422,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/intent_rejected",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "IntentRejectedProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "IntentSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "correlationId": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlationid"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "IntentSchema",
+        "type": "object"
+      },
       "InternalServerProblem": {
         "additionalProperties": true,
         "description": "RFC 9457 Problem Details with a stable application code.",
@@ -515,6 +819,21 @@
         "title": "InternalServerProblem",
         "type": "object",
         "x-canon-problem": true
+      },
+      "Kind": {
+        "enum": [
+          "recording",
+          "sensor.activity",
+          "sensor.availability",
+          "light.changed",
+          "lighting.changed",
+          "climate.measured",
+          "heating.target",
+          "thermostat.reported",
+          "intent.received"
+        ],
+        "title": "Kind",
+        "type": "string"
       },
       "LampKind": {
         "enum": [
@@ -601,6 +920,64 @@
         "title": "LampSchema",
         "type": "object"
       },
+      "LampStatus": {
+        "properties": {
+          "brightness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brightness"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "mirek": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mirek"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device",
+          "on",
+          "brightness",
+          "mirek",
+          "origin",
+          "sequence"
+        ],
+        "title": "LampStatus",
+        "type": "object"
+      },
       "LampSwitchSchema": {
         "additionalProperties": false,
         "properties": {
@@ -615,13 +992,412 @@
         "title": "LampSwitchSchema",
         "type": "object"
       },
+      "Light": {
+        "additionalProperties": false,
+        "properties": {
+          "brightness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brightness"
+          },
+          "kind": {
+            "const": "light.changed",
+            "default": "light.changed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mirek": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mirek"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "properties": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Properties",
+            "type": "array"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "snapshot": {
+            "default": false,
+            "title": "Snapshot",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "title": "Light",
+        "type": "object"
+      },
+      "Lighting": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "lighting.changed",
+            "default": "lighting.changed",
+            "title": "Kind",
+            "type": "string"
+          },
+          "manual": {
+            "title": "Manual",
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "scene",
+          "mode",
+          "manual",
+          "simulated"
+        ],
+        "title": "Lighting",
+        "type": "object"
+      },
       "Lux": {
         "minimum": 0.0,
         "type": "number"
       },
+      "Metric": {
+        "enum": [
+          "room.visit",
+          "light.on",
+          "lighting.override"
+        ],
+        "title": "Metric",
+        "type": "string"
+      },
       "Name": {
         "pattern": "^[a-z][a-z0-9_-]*$",
         "type": "string"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "correlation_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/Payload"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room"
+          },
+          "source": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "occurred_at",
+          "source",
+          "payload"
+        ],
+        "title": "Observation",
+        "type": "object"
+      },
+      "Origin": {
+        "enum": [
+          "automatic",
+          "requested",
+          "manual",
+          "unknown"
+        ],
+        "title": "Origin",
+        "type": "string"
+      },
+      "Page": {
+        "properties": {
+          "cursor": {
+            "title": "Cursor",
+            "type": "integer"
+          },
+          "discarded_through": {
+            "title": "Discarded Through",
+            "type": "integer"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "events",
+          "cursor",
+          "discarded_through",
+          "has_more"
+        ],
+        "title": "Page",
+        "type": "object"
+      },
+      "Payload": {
+        "discriminator": {
+          "mapping": {
+            "climate.measured": "#/components/schemas/Climate",
+            "heating.target": "#/components/schemas/Heating",
+            "intent.received": "#/components/schemas/Intent",
+            "light.changed": "#/components/schemas/Light",
+            "lighting.changed": "#/components/schemas/Lighting",
+            "recording": "#/components/schemas/Recording",
+            "sensor.activity": "#/components/schemas/Activity",
+            "sensor.availability": "#/components/schemas/Availability",
+            "thermostat.reported": "#/components/schemas/Thermostat"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Recording"
+          },
+          {
+            "$ref": "#/components/schemas/Activity"
+          },
+          {
+            "$ref": "#/components/schemas/Availability"
+          },
+          {
+            "$ref": "#/components/schemas/Light"
+          },
+          {
+            "$ref": "#/components/schemas/Lighting"
+          },
+          {
+            "$ref": "#/components/schemas/Climate"
+          },
+          {
+            "$ref": "#/components/schemas/Heating"
+          },
+          {
+            "$ref": "#/components/schemas/Thermostat"
+          },
+          {
+            "$ref": "#/components/schemas/Intent"
+          }
+        ]
+      },
+      "Period": {
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "end_sequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Sequence"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "ending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ending"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room"
+          },
+          "start_sequence": {
+            "title": "Start Sequence",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "room",
+          "device",
+          "started_at",
+          "ended_at",
+          "duration_seconds",
+          "estimated",
+          "ending",
+          "start_sequence",
+          "end_sequence"
+        ],
+        "title": "Period",
+        "type": "object"
       },
       "PhaseSchema": {
         "additionalProperties": false,
@@ -760,6 +1536,45 @@
         "title": "Problem",
         "type": "object",
         "x-canon-problem": true
+      },
+      "ReceiptSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "correlationId": {
+            "title": "Correlationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correlationId"
+        ],
+        "title": "ReceiptSchema",
+        "type": "object"
+      },
+      "Recording": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "recording",
+            "default": "recording",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lost": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Lost",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/Boundary"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "Recording",
+        "type": "object"
       },
       "RequestValidationProblem": {
         "additionalProperties": true,
@@ -1056,6 +1871,109 @@
         "title": "RoomSchema",
         "type": "object"
       },
+      "RoomStatus": {
+        "properties": {
+          "climate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Climate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "heating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Heating"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lamps": {
+            "items": {
+              "$ref": "#/components/schemas/LampStatus"
+            },
+            "title": "Lamps",
+            "type": "array"
+          },
+          "last_motion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Motion"
+          },
+          "lighting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lighting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "occupied": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupied"
+          },
+          "occupied_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupied Since"
+          },
+          "room": {
+            "title": "Room",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "occupied",
+          "occupied_since",
+          "estimated",
+          "last_motion",
+          "lighting",
+          "lamps",
+          "climate",
+          "heating",
+          "observed_at"
+        ],
+        "title": "RoomStatus",
+        "type": "object"
+      },
       "RoomType": {
         "enum": [
           "buero",
@@ -1129,6 +2047,54 @@
         "title": "SensorSchema",
         "type": "object"
       },
+      "Snapshot": {
+        "properties": {
+          "cursor": {
+            "title": "Cursor",
+            "type": "integer"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/RoomStatus"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "status",
+          "updated_at",
+          "cursor",
+          "rooms"
+        ],
+        "title": "Snapshot",
+        "type": "object"
+      },
+      "Status": {
+        "enum": [
+          "live",
+          "stale",
+          "stopped",
+          "offline"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
       "SunEvent": {
         "enum": [
           "rise",
@@ -1161,6 +2127,133 @@
         "minimum": 5.0,
         "multipleOf": 0.5,
         "type": "number"
+      },
+      "Thermostat": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "thermostat.reported",
+            "default": "thermostat.reported",
+            "title": "Kind",
+            "type": "string"
+          },
+          "measured": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured"
+          },
+          "setpoint": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setpoint"
+          },
+          "switched_off": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Switched Off"
+          }
+        },
+        "required": [
+          "measured",
+          "setpoint",
+          "switched_off"
+        ],
+        "title": "Thermostat",
+        "type": "object"
+      },
+      "TimelineForbiddenProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "timeline_forbidden",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 403,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/timeline_forbidden",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "TimelineForbiddenProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "TimelineUnavailableProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "timeline_unavailable",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 503,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "https://github.com/mathisarends/circadia/problems/timeline_unavailable",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "TimelineUnavailableProblem",
+        "type": "object",
+        "x-canon-problem": true
       },
       "ViewAngle": {
         "maxItems": 2,
@@ -1227,6 +2320,12 @@
         ],
         "title": "WaitingRoomSchema",
         "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
@@ -1519,6 +2618,543 @@
         "summary": "Walk past a sensor",
         "tags": [
           "simulation"
+        ]
+      }
+    },
+    "/api/v1/timeline/events": {
+      "get": {
+        "operationId": "timeline.events",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Room"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Kind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "exclusiveMaximum": 9223372036854775808,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catch up in delivery order after a sequence number",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/periods": {
+      "get": {
+        "operationId": "timeline.periods",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Room"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Device"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Metric"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metric"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "exclusiveMaximum": 9223372036854775808,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Period"
+                  },
+                  "title": "Response Timeline.Periods",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List overlapping periods, newest first",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/rooms/{room}/intent": {
+      "post": {
+        "operationId": "timeline.request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "room",
+            "required": true,
+            "schema": {
+              "title": "Room",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntentSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptSchema"
+                }
+              }
+            },
+            "description": "JSON response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intent_rejected": "#/components/schemas/IntentRejectedProblem",
+                      "validation_error": "#/components/schemas/RequestValidationProblem"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IntentRejectedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestValidationProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Intent rejected"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Publish a non-retained request to the engine",
+        "tags": [
+          "timeline"
+        ]
+      }
+    },
+    "/api/v1/timeline/state": {
+      "get": {
+        "operationId": "timeline.state",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "room",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Room"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineForbiddenProblem"
+                }
+              }
+            },
+            "description": "Timeline forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineUnavailableProblem"
+                }
+              }
+            },
+            "description": "Timeline unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the last known room states and their event cursor",
+        "tags": [
+          "timeline"
         ]
       }
     },

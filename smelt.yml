@@ -23,6 +23,7 @@ docs:
     docs/replay.md: 1000
     docs/sonos.md: 500
     docs/timeline.md: 1800
+    docs/timeline-api.md: 1600
 
 architecture:
   members:
@@ -35,7 +36,7 @@ architecture:
       only: [circadia.config.sun]
       reason: Sunset and sunrise only move the configured schedule.
     dishka:
-      only: [circadia.wiring, backend.features.home.infrastructure.di]
+      only: [circadia.wiring, backend.features.home.infrastructure.di, backend.features.timeline.infrastructure.di]
       reason: One module assembles the engine and one each backend feature; nothing else knows the container.
     fritzconnection:
       only: [circadia.adapters.fritz]

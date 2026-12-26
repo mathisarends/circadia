@@ -6,6 +6,7 @@ from starlette.middleware import Middleware
 
 from .env import EnvSettings
 from .features.home.feature import feature as home_feature
+from .features.timeline.feature import feature as timeline_feature
 from .presentation import health
 
 
@@ -30,7 +31,7 @@ def _composition(env: EnvSettings) -> Composition:
     )
     return Composition(
         service="circadia-backend",
-        features=[home_feature],
+        features=[home_feature, timeline_feature],
         errors=ErrorOptions(
             type_base="https://github.com/mathisarends/circadia/problems"
         ),

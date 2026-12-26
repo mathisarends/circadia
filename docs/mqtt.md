@@ -24,7 +24,7 @@ Circadia queues up to 256 live reports while z2mify replays a session. If the re
 ## What you can ask for
 
 Any intent may include a `correlation_id` string (1 to 128 characters).
-Circadia accepts and ignores it.
+Circadia generates one if absent. The [timeline](timeline-api.md) carries it on the request and its immediate effects.
 
 | Intent | Effect |
 | --- | --- |
@@ -58,6 +58,7 @@ Scenes must exist in the configuration. A scene request requires the Zigbee brid
 
 | Topic | Message |
 | --- | --- |
+| `circadia/events` | Optional [timeline stream](timeline-api.md) of committed entries, QoS 1, never retained |
 | `circadia/status` | Retained `online` once connected, subscribed and every room's state is published, otherwise `offline` (also the Last Will) |
 | `circadia/rooms/<room>/state` | Retained JSON with the room's current state. Cleared when the running service drops the room from its configuration |
 

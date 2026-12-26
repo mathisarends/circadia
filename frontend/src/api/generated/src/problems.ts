@@ -6,8 +6,11 @@ export interface ProblemByCode {
   device_not_found: M.DeviceNotFoundProblem | M.DeviceNotFoundProblemEmbedded;
   forbidden_origin: M.ForbiddenOriginProblem;
   home_rejected: M.HomeRejectedProblem | M.HomeRejectedProblemEmbedded;
+  intent_rejected: M.IntentRejectedProblem;
   internal_error: M.InternalServerProblem;
   preview_not_held: M.PreviewNotHeldProblem | M.PreviewNotHeldProblemEmbedded;
+  timeline_forbidden: M.TimelineForbiddenProblem;
+  timeline_unavailable: M.TimelineUnavailableProblem;
   validation_error: M.RequestValidationProblem;
 }
 
