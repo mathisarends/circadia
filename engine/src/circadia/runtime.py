@@ -204,7 +204,7 @@ class _Household:
             config.home.presence.devices,
             self._presence,
             log,
-            profiles=self._profiles(config),
+            profiles=self._profiles(),
         )
 
     def rebind(self, config: Config) -> None:
@@ -212,7 +212,8 @@ class _Household:
         self._weather.rebind(config)
         self._music.rebind(config)
         self._phones.rebind(
-            config.home.presence.devices, profiles=self._profiles(config)
+            config.home.presence.devices,
+            profiles=self._profiles(),
         )
 
     def with_ticks(self, lights: RoomInbox) -> Callable[[], None]:
@@ -231,10 +232,10 @@ class _Household:
             group.create_task(self.radiators.follow_temperatures(self._clock))
             await self._inbox.run(self._engine)
 
-    def _profiles(self, config: Config) -> Profiles | None:
-        if self._capture is None or not config.home.presence.people:
+    def _profiles(self) -> Profiles | None:
+        if self._capture is None:
             return None
-        return Profiles(config, self._clock, self._capture.person)
+        return self._capture.profiles(self._clock)
 
     def _presence(self, event: heating.PresenceEvent) -> None:
         self._inbox.put(None, event)

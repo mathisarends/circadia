@@ -30,14 +30,14 @@ The engine polls every 30 seconds. Profiles reuse automation readings when all t
 
 The first reading establishes a baseline. Any active phone indicates home. All of a person's phones must stay inactive for `away_after` (default 20 minutes) to confirm departure. If none are active and any reading is missing, the status becomes unknown. The next complete inactive reading starts a fresh waiting period. A logged departure time is the confirmation time. A phone can also be left behind.
 
-The recorder stores the person alias and result on change and refreshes the baseline hourly. Raw router device names and MAC addresses stay out of these events. A recognized speaker can also be configured with `devices: []`. Their phone status stays unknown.
+The recorder stores the person alias and result on change and refreshes the baseline hourly. With single-occupant inference enabled, a change records the complete household together. Raw router device names and MAC addresses stay out of these events. A recognized speaker can also be configured with `devices: []`. Their phone status stays unknown.
 
 ## Locate a resident
 
 - With `infer_single_occupant: true`, fresh motion can suggest a room when exactly one configured person is home, every other person is known to be away and exactly one room is occupied. Every person needs a phone for this option. The result is marked `inferred`. Guests can invalidate the assumption.
 - With `accept_speakers: true`, an independent recognizer may submit a room and a speaker alias. Circadia performs no biometric matching. It accepts metadata only. The recognizer's confidence must reach 0.8 for a room assignment. A weaker report is kept as uncertain evidence.
 - A strong voice observation lasts at most five minutes after the last matching report. A cleared room, departure or a new location can end it earlier. The same voice in two rooms within five seconds, or speech from someone reported away, produces a conflict. Different people may share a room.
-- Reported room assignments never operate lights, heating or playback. Recording gaps interrupt open histories. Rebuilding replays the retained evidence and the inference setting captured with each phone report.
+- Reported room assignments never operate lights, heating or playback. A gap interrupts open histories. For single-occupant inference, previously tracked residents count as unknown until their phones report again. The first poll after recovery refreshes all profiles, including unchanged ones. Rebuilding replays the retained evidence and the inference setting captured with each phone report.
 
 ## Give clients limited access
 

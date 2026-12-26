@@ -5,9 +5,11 @@ from datetime import datetime, timedelta
 from circadia.adapters.timeline.events import (
     Activity,
     Availability,
+    Boundary,
     Entry,
     PersonPresence,
     Recognition,
+    Recording,
     stamp,
 )
 from circadia.adapters.timeline.periods import Ending, Metric
@@ -44,7 +46,14 @@ def interrupt(db: sqlite3.Connection, entry: Entry, at: str) -> None:
         "UPDATE stays SET ended=?, ending=?, end_seq=? WHERE ended IS NULL",
         (at, Ending.INTERRUPTED, entry.sequence),
     )
-    db.execute("DELETE FROM people")
+    signal = entry.event.payload
+    if isinstance(signal, Recording) and signal.state == Boundary.GAP:
+        db.execute("DELETE FROM people WHERE infer=0")
+        db.execute(
+            "UPDATE people SET home=NULL,changed=NULL,doubt=NULL,doubt_until=NULL"
+        )
+    else:
+        db.execute("DELETE FROM people")
 
 
 def apply(db: sqlite3.Connection, entry: Entry) -> None:

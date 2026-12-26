@@ -20,6 +20,7 @@ from circadia.adapters.timeline.events import (
     Recording,
     Thermostat,
 )
+from circadia.adapters.timeline.phones import Profiles
 from circadia.adapters.timeline.speech import SpeakerReport
 from circadia.adapters.timeline.store import EventStore
 from circadia.adapters.timeline.writer import Writer
@@ -51,6 +52,8 @@ class Capture:
         self._config = config
         self._writer = writer
         self._motion_seconds = motion_seconds
+        self._profiles: Profiles | None = None
+        self._writer.subscribe(self._refresh_phones)
 
     def publish_to(self, listener: Callable[[list[Entry]], None]) -> None:
         if self._publish:
@@ -135,8 +138,14 @@ class Capture:
                 room=room,
             )
 
-    def person(self, presence: PersonPresence) -> None:
-        self._writer.emit("fritz", presence)
+    def profiles(self, clock: Clock) -> Profiles | None:
+        def report(presence: PersonPresence) -> None:
+            self._writer.emit("fritz", presence)
+
+        self._profiles = None
+        if self._config.home.presence.people:
+            self._profiles = Profiles(self._config, clock, report)
+        return self._profiles
 
     def speaker(self, body: bytes, now: datetime) -> None:
         report = SpeakerReport.model_validate_json(body)
@@ -153,6 +162,15 @@ class Capture:
         if self._readings.get(key) != value:
             self._readings[key] = value
             self._writer.emit(source, value, room=room)
+
+    def _refresh_phones(self, entries: list[Entry]) -> None:
+        if self._profiles is None:
+            return
+        for entry in entries:
+            signal = entry.event.payload
+            if isinstance(signal, Recording) and signal.state == Boundary.GAP:
+                self._profiles.refresh()
+                return
 
 
 @asynccontextmanager

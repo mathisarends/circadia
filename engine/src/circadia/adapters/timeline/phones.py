@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from circadia.adapters.timeline.events import PersonPresence
 from circadia.application import Clock
@@ -27,37 +27,46 @@ class Profiles:
         self._clock = clock
         self._report = report
         self._previous: dict[str, _Sample] = {}
+        self._refresh = False
+
+    def refresh(self) -> None:
+        self._refresh = True
 
     def observe(self, readings: Mapping[str, bool | None]) -> None:
         now = self._clock.elapsed()
+        changed: set[str] = set()
         for person, profile in self._people.items():
             previous = self._previous.get(person)
             signals = [readings.get(name.casefold()) for name in profile.devices]
-            home = _present(signals)
-            start = None
-            if home is False and previous is not None and previous.home is not False:
-                start = previous.absent_since
-                if start is None:
-                    start = now
-                if now - start < self._delay:
-                    home = previous.home
-            reported = previous.reported if previous else now
-            if (
-                previous is None
-                or home != previous.home
-                or now - reported >= _REFRESH_SECONDS
-            ):
-                self._report(
-                    PersonPresence(
-                        person=person,
-                        home=home,
-                        infer_room=self._infer,
-                    )
-                )
-                reported = now
-            self._previous[person] = _Sample(
-                home=home, absent_since=start, reported=reported
+            sample = self._sample(signals, previous, now)
+            self._previous[person] = sample
+            due = now - sample.reported >= _REFRESH_SECONDS
+            if previous is None or sample.home != previous.home or due:
+                changed.add(person)
+        if self._refresh or (self._infer and changed):
+            changed.update(self._people)
+        for person, sample in self._previous.items():
+            if person not in changed:
+                continue
+            self._report(
+                PersonPresence(person=person, home=sample.home, infer_room=self._infer)
             )
+            self._previous[person] = replace(sample, reported=now)
+        self._refresh = False
+
+    def _sample(
+        self, signals: list[bool | None], previous: _Sample | None, now: float
+    ) -> _Sample:
+        home = _present(signals)
+        start = None
+        if home is False and previous is not None and previous.home is not False:
+            start = previous.absent_since
+            if start is None:
+                start = now
+            if now - start < self._delay:
+                home = previous.home
+        reported = previous.reported if previous else now
+        return _Sample(home=home, absent_since=start, reported=reported)
 
 
 def _present(signals: list[bool | None]) -> bool | None:

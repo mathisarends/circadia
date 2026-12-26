@@ -108,6 +108,43 @@ def test_contradictory_reports_do_not_assign_rooms(tmp_path: Path) -> None:
     assert len(timeline.stays(_at(20))) == 1
 
 
+def test_a_partial_phone_baseline_after_a_gap_cannot_identify_a_resident(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "home.db"
+    store = EventStore(db)
+    timeline = Timeline(db)
+    gap = Observation(
+        id=UUID(int=3),
+        source="engine",
+        occurred_at=_at(3),
+        payload=Recording(state=Boundary.GAP, lost=1),
+    )
+    store.append(
+        [
+            _phone(1, home=False, infer=True),
+            _phone(2, person="sam", home=True, infer=True),
+        ],
+        now=_at(2),
+    )
+    store.append(
+        [gap, _phone(4, home=True, infer=True), _motion(5, "hall")], now=_at(5)
+    )
+    alex, sam = timeline.people(_at(5)).people
+    assert alex.room is None
+    assert sam.home is None and sam.home_changed_at is None
+    visits = StayFilter(metric=Place.ROOM)
+    assert timeline.stays(_at(5), visits) == ()
+    store.append(
+        [_phone(6, person="sam", home=False, infer=True), _motion(7, "hall")],
+        now=_at(7),
+    )
+    (visit,) = timeline.stays(_at(8), visits)
+    assert (visit.person, visit.started_at) == ("alex", _at(7))
+    store.rebuild()
+    assert timeline.stays(_at(8), visits) == (visit,)
+
+
 def test_ambiguous_movement_does_not_identify_a_person(tmp_path: Path) -> None:
     db = tmp_path / "home.db"
     store = EventStore(db)
@@ -162,12 +199,14 @@ def _voice(seconds: int, room: str, confidence: float = 0.95) -> Observation:
     )
 
 
-def _phone(seconds: int, *, home: bool | None, infer: bool = False) -> Observation:
+def _phone(
+    seconds: int, *, home: bool | None, infer: bool = False, person: str = "alex"
+) -> Observation:
     return Observation(
         id=UUID(int=seconds),
         source="phone",
         occurred_at=_at(seconds),
-        payload=PersonPresence(person="alex", home=home, infer_room=infer),
+        payload=PersonPresence(person=person, home=home, infer_room=infer),
     )
 
 
