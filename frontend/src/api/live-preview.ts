@@ -1,6 +1,6 @@
 import { isSame } from "../core/collections";
 import type { Light } from "../home/types";
-import type { Client } from "./generated/src";
+import type { Client, RoomId } from "./generated/src";
 
 const SHOWS_EVERY_MS = 100;
 
@@ -13,7 +13,7 @@ export class LivePreview {
 
   constructor(
     private readonly api: Pick<Client, "preview">,
-    readonly roomId: string,
+    readonly roomId: RoomId,
     private readonly lost: () => void,
   ) {
     void this.hold();

@@ -1,8 +1,8 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .devices import LampId, SensorId
 from .home import Home
+from .ids import LampId, SensorId
 from .light import Light
 
 

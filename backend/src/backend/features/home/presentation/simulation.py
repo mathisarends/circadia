@@ -2,6 +2,7 @@ from fastapi import Response
 from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.home.application import DayPreview, OutsideWorld
+from backend.features.home.domain import LampId, RoomId, SensorId
 
 from .errors import DEVICE_NOT_FOUND_ERROR, HOME_REJECTED_ERROR
 from .schema import DayScenarioSchema, DayStepSchema, LampSwitchSchema
@@ -33,7 +34,7 @@ async def simulate_day(
     response=CanonResponse.empty(),
 )
 async def switch_lamp(
-    lamp_id: str, body: LampSwitchSchema, world: Inject[OutsideWorld]
+    lamp_id: LampId, body: LampSwitchSchema, world: Inject[OutsideWorld]
 ) -> None:
     world.switch_lamp(lamp_id, is_on=body.is_on)
 
@@ -43,7 +44,7 @@ async def switch_lamp(
     summary="Walk past a sensor",
     response=CanonResponse.empty(),
 )
-async def report_motion(sensor_id: str, world: Inject[OutsideWorld]) -> None:
+async def report_motion(sensor_id: SensorId, world: Inject[OutsideWorld]) -> None:
     world.report_motion(sensor_id)
 
 
@@ -52,5 +53,5 @@ async def report_motion(sensor_id: str, world: Inject[OutsideWorld]) -> None:
     summary="Empty a room at once",
     response=CanonResponse.empty(),
 )
-async def leave_room(room_id: str, world: Inject[OutsideWorld]) -> None:
+async def leave_room(room_id: RoomId, world: Inject[OutsideWorld]) -> None:
     world.leave(room_id)

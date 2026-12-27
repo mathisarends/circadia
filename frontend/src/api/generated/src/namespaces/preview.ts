@@ -1,4 +1,5 @@
 import { Resource } from "../context.js";
+import { operations } from "../problems.js";
 import type * as M from "../models.js";
 import type {
   WebSocketRequestOptions,
@@ -11,29 +12,29 @@ export class PreviewApi extends Resource {
    *
    * WebSocket preview.hold
    */
-  hold(
+  readonly hold = Object.assign((
     params: M.PreviewHoldParams,
     options?: {
       readonly signal?: AbortSignal;
       readonly onReopen?: () => void | Promise<void>;
     },
-  ): Promise<WebSocketStream<M.PreviewHeldEvent>> {
+  ): Promise<WebSocketStream<M.PreviewHeldEvent>> => {
     return Resource.context(this).websocket().then(
       (c) => c.preview.hold(params, options),
     );
-  }
+  }, { problemFrom: operations.PreviewHoldProblem });
 
   /**
    * Show light on lamps of a held room.
    *
    * WebSocket preview.show
    */
-  show(
+  readonly show = Object.assign((
     params: M.PreviewShowParams,
     options?: WebSocketRequestOptions,
-  ): Promise<void> {
+  ): Promise<void> => {
     return Resource.context(this).websocket().then(
       (c) => c.preview.show(params, options),
     );
-  }
+  }, { problemFrom: operations.PreviewShowProblem });
 }

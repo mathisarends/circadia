@@ -1,3 +1,4 @@
+import { RoomId } from "../api/generated/src";
 import { freeId, pick, removeFrom } from "../core/collections";
 import { nearestFreePlace } from "../home/docking";
 import {
@@ -45,7 +46,7 @@ export class Arranging {
       viewAngle: [0.5, 0.74],
       holdSeconds: 300,
       ...(model && structuredClone(pick(model, ["type", "viewAngle", "width", "depth", "shape"]))),
-      id: freeId(name, [...home.rooms, ...home.waitingRooms]),
+      id: RoomId.parse(freeId(name, [...home.rooms, ...home.waitingRooms])),
       name,
       x: 0,
       z: 0,

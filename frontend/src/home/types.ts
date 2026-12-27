@@ -1,3 +1,4 @@
+import type { LampId, RoomId, SensorId } from "../api/generated/src";
 import type { SunEvent } from "../core/clock";
 
 export type Point = [x: number, z: number];
@@ -17,9 +18,9 @@ export interface Floor extends Rectangle {
 export type LampKind = "ceiling" | "table" | "floor";
 
 export interface Lamp {
-  id: string;
+  id: LampId;
   name: string;
-  roomId: string;
+  roomId: RoomId;
   kind: LampKind;
   x: number;
   z: number;
@@ -34,9 +35,9 @@ export interface SensorPlace {
 }
 
 export interface Sensor extends SensorPlace {
-  id: string;
+  id: SensorId;
   name: string;
-  roomId: string | null;
+  roomId: RoomId | null;
   battery: number | null;
   atDoor?: boolean;
 }
@@ -81,7 +82,7 @@ export interface Visit {
 export type RoomType = "buero" | "flur" | "schlafen" | "wohnen";
 
 export interface Room extends Floor {
-  id: string;
+  id: RoomId;
   name: string;
   type: RoomType;
   viewAngle: [azimuth: number, elevation: number];
@@ -101,7 +102,7 @@ export interface Room extends Floor {
 export interface WaitingRoom {
   hueScenes?: Record<string, string>;
   canAdapt?: boolean;
-  id: string;
+  id: RoomId;
   name: string;
   holdSeconds: number;
   applied: LightByPhase;

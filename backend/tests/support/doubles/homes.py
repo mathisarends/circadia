@@ -4,18 +4,23 @@ from backend.features.home.domain import (
     Home,
     HomeChange,
     Lamp,
+    LampId,
     LampKind,
     Light,
     Phase,
     Room,
+    RoomId,
     RoomLight,
     RoomType,
     Sensor,
+    SensorId,
     ViewAngle,
 )
 
+_HALLWAY_ID = RoomId("flur")
+
 HALLWAY = Room(
-    id="flur",
+    id=_HALLWAY_ID,
     name="Flur",
     type=RoomType.FLUR,
     x=0,
@@ -27,17 +32,27 @@ HALLWAY = Room(
     hold_seconds=90,
     lamps=(
         Lamp(
-            id="f1", name="Hinten", room_id="flur", kind=LampKind.CEILING, x=1.32, z=4.3
+            id=LampId("f1"),
+            name="Hinten",
+            room_id=_HALLWAY_ID,
+            kind=LampKind.CEILING,
+            x=1.32,
+            z=4.3,
         ),
         Lamp(
-            id="f2", name="Vorn", room_id="flur", kind=LampKind.CEILING, x=3.98, z=4.3
+            id=LampId("f2"),
+            name="Vorn",
+            room_id=_HALLWAY_ID,
+            kind=LampKind.CEILING,
+            x=3.98,
+            z=4.3,
         ),
     ),
     sensors=(
         Sensor(
-            id="s2",
+            id=SensorId("s2"),
             name="Türsensor",
-            room_id="flur",
+            room_id=_HALLWAY_ID,
             x=5.1,
             y=1.45,
             z=3.72,
@@ -63,8 +78,24 @@ SAMPLE_HOME = Home(
     rooms=(HALLWAY,),
     doors=(Door(id="haustuer", x=5.3, z=4.3, horizontal=False, width=0.9),),
     spare=(
-        Lamp(id="n1", name="Stehlampe", room_id="flur", kind=LampKind.FLOOR, x=0, z=0),
-        Sensor(id="n2", name="Neuer Sensor", room_id=None, x=0, y=0, z=0, nx=0, nz=0),
+        Lamp(
+            id=LampId("n1"),
+            name="Stehlampe",
+            room_id=_HALLWAY_ID,
+            kind=LampKind.FLOOR,
+            x=0,
+            z=0,
+        ),
+        Sensor(
+            id=SensorId("n2"),
+            name="Neuer Sensor",
+            room_id=None,
+            x=0,
+            y=0,
+            z=0,
+            nx=0,
+            nz=0,
+        ),
     ),
 )
 

@@ -10,8 +10,29 @@ export type {
   AuthContext,
   AuthCredentials,
 } from "./runtime/auth.js";
-export type * from "./models.js";
-export { problemFrom, type ProblemByCode } from "./problems.js";
+export * from "./models.js";
+export { problemFrom } from "./problems.js";
+export type {
+  ProblemByCode,
+  HealthGetProblem,
+  HomeChangeProblem,
+  HomeGetProblem,
+  HomeWatchProblem,
+  PreviewHoldProblem,
+  PreviewShowProblem,
+  SimulationLeaveRoomProblem,
+  SimulationReportMotionProblem,
+  SimulationSimulateDayProblem,
+  SimulationSwitchLampProblem,
+  TimelineEventsProblem,
+  TimelinePeopleProblem,
+  TimelinePeriodsProblem,
+  TimelineRecognizeProblem,
+  TimelineReportsProblem,
+  TimelineRequestProblem,
+  TimelineStateProblem,
+  TimelineStaysProblem,
+} from "./problems.js";
 export {
   ApiError,
   ProblemError,
@@ -21,7 +42,11 @@ export {
   type ValidationIssue,
 } from "./runtime/problem.js";
 export type { HttpOptions } from "./runtime/http.js";
-export { HttpError, isHttpError } from "./runtime/http-errors.js";
+export {
+  HttpError,
+  HttpTimeoutError,
+  isHttpError,
+} from "./runtime/http-errors.js";
 export type {
   ClientTransport,
   WebSocketClientCall,

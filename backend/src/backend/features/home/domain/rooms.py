@@ -4,9 +4,8 @@ from enum import StrEnum
 from typing import NamedTuple
 
 from .devices import Device, Lamp, Sensor
+from .ids import RoomId
 from .light import PhaseId, RoomLight
-
-type RoomId = str
 
 
 class Point(NamedTuple):

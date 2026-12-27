@@ -1,5 +1,6 @@
 import { highestBy, isSame, pick, removeFrom } from "../core/collections";
 import { wrapMinutes } from "../core/clock";
+import type { RoomId } from "../api/generated/src";
 import { hallOf } from "./doors";
 import { floorOf } from "./room-geometry";
 import {
@@ -53,7 +54,7 @@ export interface SavedHome {
   heating?: Record<string, HeatingStep[]>;
   phases: Phase[];
   rooms: SavedRoom[];
-  occupiedRoomId: string | null;
+  occupiedRoomId: RoomId | null;
   doors: Door[];
   spare: Device[];
   waitingRooms: WaitingRoom[];
