@@ -1,6 +1,7 @@
-from .devices import Device, Lamp, LampId, LampKind, Sensor, SensorId
+from .devices import Device, Lamp, LampKind, Sensor
 from .errors import DeviceNotFoundError, HomeRejectedError, PreviewNotHeldError
 from .home import HeatingStep, Home, HomeChange, RoomClimate
+from .ids import LampId, RoomId, SensorId
 from .light import (
     MINUTES_PER_DAY,
     Light,
@@ -12,7 +13,7 @@ from .light import (
     light_at,
 )
 from .live import HomeEvent, HomeSnapshot, LampState, SensorState
-from .rooms import Door, Point, Room, RoomId, RoomType, ViewAngle, WaitingRoom
+from .rooms import Door, Point, Room, RoomType, ViewAngle, WaitingRoom
 
 __all__ = [
     "MINUTES_PER_DAY",

@@ -12,6 +12,7 @@ from backend.features.home.domain import (
     Phase,
     Point,
     Room,
+    RoomId,
     RoomLight,
     RoomType,
     SunEvent,
@@ -22,8 +23,11 @@ from backend.features.home.infrastructure.files import HomeFiles
 _FRONT_LAMP = "00000000-0000-4000-8000-000000000005"
 _FLOOR_LAMP = "00000000-0000-4000-8000-000000000010"
 _NEW_SENSOR = "0x0000000000000004"
+_HALLWAY = RoomId("flur")
+_BEDROOM = RoomId("schlafzimmer")
+_STORAGE = RoomId("abstellraum")
 _EMPTY_ROOM = Room(
-    id="abstellraum",
+    id=_STORAGE,
     name="Abstellraum",
     type=RoomType.WOHNEN,
     x=6,
@@ -121,7 +125,7 @@ async def test_renaming_a_room_only_adds_its_display_name(
     plan = _floorplan(tmp_path)
 
     changed = await files.change(
-        HomeChange(rooms={"flur": replace(hallway, name="Diele")})
+        HomeChange(rooms={_HALLWAY: replace(hallway, name="Diele")})
     )
 
     assert _room(changed, "flur").name == "Diele"
@@ -139,7 +143,7 @@ async def test_the_light_of_one_lamp_is_kept_for_its_phase(
     applied = {**hallway.applied, "abend": evening}
 
     changed = await files.change(
-        HomeChange(rooms={"flur": replace(hallway, applied=applied)})
+        HomeChange(rooms={_HALLWAY: replace(hallway, applied=applied)})
     )
 
     saved = _room(changed, "flur").applied
@@ -189,7 +193,7 @@ async def test_a_new_phase_needs_light_in_every_room(files: HomeFiles) -> None:
     ]
     assert _room(changed, "flur").applied["mittag"] == RoomLight(77, 11)
     with pytest.raises(HomeRejectedError, match="no light for Mittag"):
-        await files.change(HomeChange(phases=phases, rooms={"flur": home.rooms[1]}))
+        await files.change(HomeChange(phases=phases, rooms={_HALLWAY: home.rooms[1]}))
 
 
 async def test_a_removed_phase_leaves_no_light_behind(
@@ -206,13 +210,13 @@ async def test_a_removed_phase_leaves_no_light_behind(
 async def test_a_sensor_can_move_to_another_room(files: HomeFiles) -> None:
     home = await files.load()
     hallway, bedroom = _room(home, "flur"), _room(home, "schlafzimmer")
-    moved = replace(hallway.sensors[1], room_id="schlafzimmer", x=1, z=1)
+    moved = replace(hallway.sensors[1], room_id=_BEDROOM, x=1, z=1)
 
     changed = await files.change(
         HomeChange(
             rooms={
-                "flur": replace(hallway, sensors=hallway.sensors[:1]),
-                "schlafzimmer": replace(bedroom, sensors=(moved,)),
+                _HALLWAY: replace(hallway, sensors=hallway.sensors[:1]),
+                _BEDROOM: replace(bedroom, sensors=(moved,)),
             }
         )
     )
@@ -231,14 +235,14 @@ async def test_a_found_sensor_can_be_assigned_and_taken_back(files: HomeFiles) -
         home.rooms[1].sensors[0],
         id=found.id,
         name=found.name,
-        room_id="schlafzimmer",
+        room_id=_BEDROOM,
         at_door=False,
     )
 
     assigned = await files.change(
-        HomeChange(rooms={"schlafzimmer": replace(bedroom, sensors=(placed,))})
+        HomeChange(rooms={_BEDROOM: replace(bedroom, sensors=(placed,))})
     )
-    taken_back = await files.change(HomeChange(rooms={"schlafzimmer": bedroom}))
+    taken_back = await files.change(HomeChange(rooms={_BEDROOM: bedroom}))
 
     assert _room(assigned, "schlafzimmer").sensors == (placed,)
     assert _NEW_SENSOR in {device.id for device in taken_back.spare}
@@ -253,9 +257,7 @@ async def test_a_spare_lamp_can_be_placed_in_its_own_room(
     config = _config(tmp_path)
 
     changed = await files.change(
-        HomeChange(
-            rooms={"schlafzimmer": replace(bedroom, lamps=(*bedroom.lamps, lamp))}
-        )
+        HomeChange(rooms={_BEDROOM: replace(bedroom, lamps=(*bedroom.lamps, lamp))})
     )
 
     assert _room(changed, "schlafzimmer").lamps[-1] == lamp
@@ -277,7 +279,7 @@ async def test_a_reshaped_room_only_changes_the_floor_plan(
     )
 
     changed = await files.change(
-        HomeChange(rooms={"flur": replace(hallway, shape=corners)})
+        HomeChange(rooms={_HALLWAY: replace(hallway, shape=corners)})
     )
 
     assert _room(changed, "flur").shape == corners
@@ -291,7 +293,7 @@ async def test_a_room_off_the_plan_waits_with_its_light(
     home = await files.load()
     config = _config(tmp_path)
 
-    changed = await files.change(HomeChange(rooms={"flur": None}))
+    changed = await files.change(HomeChange(rooms={_HALLWAY: None}))
 
     [waiting] = changed.waiting_rooms
     assert (waiting.id, waiting.applied) == ("flur", _room(home, "flur").applied)
@@ -302,16 +304,16 @@ async def test_a_room_without_hue_is_only_drawn(files: HomeFiles) -> None:
     home = await files.load()
     drawn = replace(_EMPTY_ROOM, applied=home.rooms[0].applied)
 
-    changed = await files.change(HomeChange(rooms={"abstellraum": drawn}))
+    changed = await files.change(HomeChange(rooms={_STORAGE: drawn}))
 
     assert _room(changed, "abstellraum").name == "Abstellraum"
-    sensor = replace(home.rooms[1].sensors[0], room_id="abstellraum")
+    sensor = replace(home.rooms[1].sensors[0], room_id=_STORAGE)
     with pytest.raises(HomeRejectedError, match="Abstellraum has no Hue room"):
         await files.change(
             HomeChange(
                 rooms={
-                    "abstellraum": replace(drawn, sensors=(sensor,)),
-                    "flur": replace(home.rooms[1], sensors=()),
+                    _STORAGE: replace(drawn, sensors=(sensor,)),
+                    _HALLWAY: replace(home.rooms[1], sensors=()),
                 }
             )
         )
@@ -347,13 +349,15 @@ async def test_day_preview_follows_the_last_valid_home(
     updated = await files.reload()
     assert updated is not None
     assert "flur" not in updated.heating
-    assert [(s.minute, s.home, s.away) for s in updated.heating["arbeitszimmer"]] == [
+    assert [
+        (s.minute, s.home, s.away) for s in updated.heating[RoomId("arbeitszimmer")]
+    ] == [
         (0, 18, 17),
         (390, 21, 17),
         (1110, 24, 17),
         (1350, 18, 17),
     ]
-    assert updated.heating["schlafzimmer"][0].away == 16
+    assert updated.heating[_BEDROOM][0].away == 16
     evening = next(
         step
         for step in await files.simulate(day, [])
@@ -372,7 +376,7 @@ async def test_a_broken_edit_is_ignored_and_never_overwritten(
     assert await files.reload() is None
     assert "Kept the last valid home: circadia.yml:" in caplog.text
     with pytest.raises(HomeRejectedError, match="turn_off_after"):
-        await files.change(HomeChange(rooms={"flur": replace(hallway, name="Diele")}))
+        await files.change(HomeChange(rooms={_HALLWAY: replace(hallway, name="Diele")}))
     assert _config(tmp_path) == broken
 
 
@@ -414,7 +418,7 @@ async def test_light_from_a_schedule_moves_to_its_phase_when_it_changes(
 
     applied = {**hallway.applied, "abend": RoomLight(30, 70)}
     changed = await files.change(
-        HomeChange(rooms={"flur": replace(hallway, applied=applied)})
+        HomeChange(rooms={_HALLWAY: replace(hallway, applied=applied)})
     )
     assert _room(changed, "flur").applied == applied
     assert "abend: dim" not in _config(tmp_path)
@@ -426,7 +430,7 @@ async def test_light_from_a_schedule_moves_to_its_phase_when_it_changes(
 
 async def test_a_waiting_room_gets_light_for_a_new_phase(files: HomeFiles) -> None:
     await files.load()
-    home = await files.change(HomeChange(rooms={"flur": None}))
+    home = await files.change(HomeChange(rooms={_HALLWAY: None}))
     noon = Phase(id="mittag", name="Mittag", start=780, fade=30)
     rooms = {
         room.id: replace(room, applied={**room.applied, "mittag": RoomLight(77, 11)})

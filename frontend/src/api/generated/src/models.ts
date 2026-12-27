@@ -32,7 +32,7 @@ export type DayStepSchema = {
   heatingReason: string | null;
   lightingReason: string | null;
   phase: string | null;
-  room: string;
+  room: RoomId;
   scene: string | null;
   scheduledScene: string | null;
   temperature: number | null;
@@ -169,16 +169,16 @@ export type LampLightSchema = {
   warmth: number;
 };
 export type LampSchema = {
-  id: string;
+  id: LampId;
   kind: LampKind;
   name: string;
   /** The room of the lamp in Hue */
-  roomId: string;
+  roomId: RoomId;
   x: number;
   z: number;
 };
 export type LampStateSchema = {
-  id: string;
+  id: LampId;
   isOn: boolean;
   light: LightSchema;
 };
@@ -286,10 +286,10 @@ export type PhaseSchema = {
 export type Place = "person.home" | "person.visit";
 export type Point = [number, number];
 export type PreviewHeldEvent = {
-  roomId: string;
+  roomId: RoomId;
 };
 export type PreviewHoldParams = {
-  roomId: string;
+  roomId: RoomId;
 };
 export type PreviewNotHeldProblem = {
   code: "preview_not_held";
@@ -303,7 +303,7 @@ export type PreviewNotHeldProblem = {
 export type PreviewNotHeldProblemEmbedded = globalThis.Pick<PreviewNotHeldProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type PreviewShowParams = {
   lights: { [key: string]: LightSchema };
-  roomId: string;
+  roomId: RoomId;
 };
 export type HttpProblem = {
   code: string;
@@ -361,7 +361,7 @@ export type RoomSchema = {
   depth: number;
   holdSeconds: number;
   hueScenes?: { [key: string]: string };
-  id: string;
+  id: RoomId;
   lamps: LampSchema[];
   name: string;
   sensors: SensorSchema[];
@@ -392,18 +392,18 @@ export type SensorChangedEvent = {
 };
 export type SensorSchema = {
   atDoor?: boolean;
-  id: string;
+  id: SensorId;
   name: string;
   nx: number;
   nz: number;
-  roomId: string | null;
+  roomId: RoomId | null;
   x: number;
   y: number;
   z: number;
 };
 export type SensorStateSchema = {
   battery: number;
-  id: string;
+  id: SensorId;
   isActive: boolean;
 };
 export type Snapshot = {
@@ -486,6 +486,41 @@ export type WaitingRoomSchema = {
   canAdapt?: boolean;
   holdSeconds: number;
   hueScenes?: { [key: string]: string };
-  id: string;
+  id: RoomId;
   name: string;
+};
+function parseString(value: unknown, name: string): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new globalThis.TypeError(`Invalid ${name}`);
+  }
+  return value;
+}
+
+declare const brand: unique symbol;
+
+export type LampId = string & {
+  readonly [brand]: "LampId";
+};
+export const LampId = {
+  parse(value: unknown): LampId {
+    return parseString(value, "LampId") as LampId;
+  },
+};
+
+export type RoomId = string & {
+  readonly [brand]: "RoomId";
+};
+export const RoomId = {
+  parse(value: unknown): RoomId {
+    return parseString(value, "RoomId") as RoomId;
+  },
+};
+
+export type SensorId = string & {
+  readonly [brand]: "SensorId";
+};
+export const SensorId = {
+  parse(value: unknown): SensorId {
+    return parseString(value, "SensorId") as SensorId;
+  },
 };

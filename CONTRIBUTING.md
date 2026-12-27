@@ -66,7 +66,10 @@ uv run circadia schema > config/circadia.schema.json
 Add tests for behavior changes and run everything before opening a pull request:
 
 ```sh
-uv run --locked smelt verify
+uv run --locked smelt policy check --active
+uv run --locked ruff check --no-fix --no-fix-only
+uv run --locked ruff format --check
+uv run --locked smelt check
 uv run --locked ty check
 uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadia
 uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable duplicate-code src/backend
@@ -83,7 +86,7 @@ regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
 
-`smelt verify` checks Ruff, the formatting and Smelt. The settings extend the shared [Smelt Policy](https://github.com/mathisarends/smelt/blob/v0.37.0/docs/policy.md), whose copies in [.smelt](.smelt) nobody edits by hand. After a Smelt upgrade, `uv run smelt policy sync` renews them.
+The settings extend the shared [Smelt Policy](https://github.com/mathisarends/smelt/blob/v0.38.0/docs/policy.md). After upgrades, renew [.smelt/base.yml](.smelt/base.yml) with `uv run smelt policy sync`, not by hand. The project owns the Ruff settings in [.smelt/ruff.toml](.smelt/ruff.toml).
 
 [smelt.yml](smelt.yml) defines which modules may import each library. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
 

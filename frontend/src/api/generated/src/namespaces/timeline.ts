@@ -1,4 +1,5 @@
 import { Resource } from "../context.js";
+import { operations } from "../problems.js";
 import type * as M from "../models.js";
 import type { HttpOptions } from "../runtime/http.js";
 import { path } from "../runtime/url.js";
@@ -9,7 +10,7 @@ export class TimelineApi extends Resource {
    *
    * HTTP GET /api/v1/timeline/events
    */
-  events(
+  readonly events = Object.assign((
     input: {
       room?: string | null;
       since?: string | null;
@@ -20,7 +21,7 @@ export class TimelineApi extends Resource {
       after?: number;
     } = {},
     options?: HttpOptions,
-  ): Promise<M.Page> {
+  ): Promise<M.Page> => {
     return Resource.context(this).http.get("/api/v1/timeline/events", {
       ...options,
       operation: "timeline.events",
@@ -35,27 +36,29 @@ export class TimelineApi extends Resource {
         after: input.after,
       },
     });
-  }
+  }, { problemFrom: operations.TimelineEventsProblem });
 
   /**
    * Read private home and room evidence with a people token
    *
    * HTTP GET /api/v1/timeline/people
    */
-  people(options?: HttpOptions): Promise<M.Household> {
+  readonly people = Object.assign((
+    options?: HttpOptions,
+  ): Promise<M.Household> => {
     return Resource.context(this).http.get("/api/v1/timeline/people", {
       ...options,
       operation: "timeline.people",
       responses: { "200": ["application/json"] },
     });
-  }
+  }, { problemFrom: operations.TimelinePeopleProblem });
 
   /**
    * List overlapping periods, newest first
    *
    * HTTP GET /api/v1/timeline/periods
    */
-  periods(
+  readonly periods = Object.assign((
     input: {
       room?: string | null;
       since?: string | null;
@@ -66,7 +69,7 @@ export class TimelineApi extends Resource {
       offset?: number;
     } = {},
     options?: HttpOptions,
-  ): Promise<M.Period[]> {
+  ): Promise<M.Period[]> => {
     return Resource.context(this).http.get("/api/v1/timeline/periods", {
       ...options,
       operation: "timeline.periods",
@@ -81,17 +84,17 @@ export class TimelineApi extends Resource {
         offset: input.offset,
       },
     });
-  }
+  }, { problemFrom: operations.TimelinePeriodsProblem });
 
   /**
    * Submit recent voice recognition metadata with an observation token
    *
    * HTTP POST /api/v1/timeline/observations/speaker
    */
-  recognize(
+  readonly recognize = Object.assign((
     input: { body: M.SpeakerReport },
     options?: HttpOptions,
-  ): Promise<M.ReceiptSchema> {
+  ): Promise<M.ReceiptSchema> => {
     return Resource.context(this).http.post(
       "/api/v1/timeline/observations/speaker",
       {
@@ -101,14 +104,14 @@ export class TimelineApi extends Resource {
         body: input.body,
       },
     );
-  }
+  }, { problemFrom: operations.TimelineRecognizeProblem });
 
   /**
    * Catch up on private phone and voice reports
    *
    * HTTP GET /api/v1/timeline/people/events
    */
-  reports(
+  readonly reports = Object.assign((
     input: {
       room?: string | null;
       since?: string | null;
@@ -119,7 +122,7 @@ export class TimelineApi extends Resource {
       after?: number;
     } = {},
     options?: HttpOptions,
-  ): Promise<M.Page> {
+  ): Promise<M.Page> => {
     return Resource.context(this).http.get("/api/v1/timeline/people/events", {
       ...options,
       operation: "timeline.reports",
@@ -134,17 +137,17 @@ export class TimelineApi extends Resource {
         after: input.after,
       },
     });
-  }
+  }, { problemFrom: operations.TimelineReportsProblem });
 
   /**
    * Publish a non-retained request to the engine
    *
    * HTTP POST /api/v1/timeline/rooms/{room}/intent
    */
-  request(
+  readonly request = Object.assign((
     input: { room: string; body: M.IntentSchema },
     options?: HttpOptions,
-  ): Promise<M.ReceiptSchema> {
+  ): Promise<M.ReceiptSchema> => {
     return Resource.context(this).http.post(
       path`/api/v1/timeline/rooms/${input.room}/intent`,
       {
@@ -154,31 +157,31 @@ export class TimelineApi extends Resource {
         body: input.body,
       },
     );
-  }
+  }, { problemFrom: operations.TimelineRequestProblem });
 
   /**
    * Read the last known room states and their event cursor
    *
    * HTTP GET /api/v1/timeline/state
    */
-  state(
+  readonly state = Object.assign((
     input: { room?: string | null } = {},
     options?: HttpOptions,
-  ): Promise<M.Snapshot> {
+  ): Promise<M.Snapshot> => {
     return Resource.context(this).http.get("/api/v1/timeline/state", {
       ...options,
       operation: "timeline.state",
       responses: { "200": ["application/json"] },
       query: { room: input.room },
     });
-  }
+  }, { problemFrom: operations.TimelineStateProblem });
 
   /**
    * List individual home and room stays, newest first
    *
    * HTTP GET /api/v1/timeline/people/stays
    */
-  stays(
+  readonly stays = Object.assign((
     input: {
       room?: string | null;
       since?: string | null;
@@ -189,7 +192,7 @@ export class TimelineApi extends Resource {
       offset?: number;
     } = {},
     options?: HttpOptions,
-  ): Promise<M.Stay[]> {
+  ): Promise<M.Stay[]> => {
     return Resource.context(this).http.get("/api/v1/timeline/people/stays", {
       ...options,
       operation: "timeline.stays",
@@ -204,5 +207,5 @@ export class TimelineApi extends Resource {
         offset: input.offset,
       },
     });
-  }
+  }, { problemFrom: operations.TimelineStaysProblem });
 }

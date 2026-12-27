@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-type LampId = str
-type SensorId = str
+from .ids import LampId, RoomId, SensorId
 
 
 class LampKind(StrEnum):
@@ -15,7 +14,7 @@ class LampKind(StrEnum):
 class Lamp:
     id: LampId
     name: str
-    room_id: str
+    room_id: RoomId
     kind: LampKind
     x: float
     z: float
@@ -25,7 +24,7 @@ class Lamp:
 class Sensor:
     id: SensorId
     name: str
-    room_id: str | None
+    room_id: RoomId | None
     x: float
     y: float
     z: float

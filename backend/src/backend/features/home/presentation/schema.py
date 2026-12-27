@@ -6,9 +6,12 @@ from pydantic import Field
 
 from backend.features.home.domain import (
     MINUTES_PER_DAY,
+    LampId,
     LampKind,
     Point,
+    RoomId,
     RoomType,
+    SensorId,
     SunEvent,
     ViewAngle,
 )
@@ -16,6 +19,9 @@ from backend.presentation import Schema
 from circadia.day import DayEvent
 
 _Id = Annotated[str, Field(min_length=1)]
+_RoomId = Annotated[RoomId, Field(min_length=1)]
+_LampId = Annotated[LampId, Field(min_length=1)]
+_SensorId = Annotated[SensorId, Field(min_length=1)]
 _Percent = Annotated[float, Field(ge=0, le=100)]
 _Length = Annotated[float, Field(gt=0)]
 
@@ -28,7 +34,7 @@ class DayScenarioSchema(Schema):
 class DayStepSchema(Schema):
     at: str
     phase: str | None
-    room: _Id
+    room: _RoomId
     scheduled_scene: str | None
     scene: str | None
     lighting_reason: str | None
@@ -63,18 +69,18 @@ class RoomLightSchema(LightSchema):
 
 
 class LampSchema(Schema):
-    id: _Id
+    id: _LampId
     name: str
-    room_id: _Id = Field(description="The room of the lamp in Hue")
+    room_id: _RoomId = Field(description="The room of the lamp in Hue")
     kind: LampKind
     x: float
     z: float
 
 
 class SensorSchema(Schema):
-    id: _Id
+    id: _SensorId
     name: str
-    room_id: _Id | None
+    room_id: _RoomId | None
     x: float
     y: float
     z: float
@@ -100,7 +106,7 @@ class FloorSchema(Schema):
 
 
 class RoomSchema(FloorSchema):
-    id: _Id
+    id: _RoomId
     name: _Id
     type: RoomType
     view_angle: ViewAngle
@@ -114,7 +120,7 @@ class RoomSchema(FloorSchema):
 
 
 class WaitingRoomSchema(Schema):
-    id: _Id
+    id: _RoomId
     name: str
     hold_seconds: float
     applied: dict[_Id, RoomLightSchema]
@@ -174,13 +180,13 @@ class HomeChangeSchema(Schema):
 
 
 class LampStateSchema(Schema):
-    id: _Id
+    id: _LampId
     is_on: bool
     light: LightSchema
 
 
 class SensorStateSchema(Schema):
-    id: _Id
+    id: _SensorId
     is_active: bool
     battery: _Percent
 
@@ -222,7 +228,7 @@ type HomeEventSchema = Annotated[
 
 
 class PreviewHeldEvent(Schema):
-    room_id: _Id
+    room_id: _RoomId
 
 
 class LampSwitchSchema(Schema):

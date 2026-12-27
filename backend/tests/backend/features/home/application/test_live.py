@@ -13,11 +13,12 @@ from backend.features.home.domain import (
     HomeEvent,
     HomeRejectedError,
     HomeSnapshot,
+    LampId,
     LampState,
     Light,
 )
 
-_LIT = LampState("f1", is_on=True, light=Light(50, 50))
+_LIT = LampState(LampId("f1"), is_on=True, light=Light(50, 50))
 _RENAMED = replace(HALLWAY, name="Diele")
 
 
@@ -43,7 +44,9 @@ async def test_a_new_watcher_first_gets_everything_that_is_known(
     live.report(_LIT)
 
     async with aclosing(_watch(live)) as events:
-        assert await anext(events) == HomeSnapshot(720, SAMPLE_HOME, {"f1": _LIT}, {})
+        assert await anext(events) == HomeSnapshot(
+            720, SAMPLE_HOME, {_LIT.id: _LIT}, {}
+        )
 
 
 async def test_a_change_reaches_every_watcher(live: LiveHome) -> None:
@@ -51,7 +54,7 @@ async def test_a_change_reaches_every_watcher(live: LiveHome) -> None:
         await anext(first)
         await anext(second)
 
-        await live.change(HomeChange(rooms={"flur": _RENAMED}))
+        await live.change(HomeChange(rooms={_RENAMED.id: _RENAMED}))
 
         for events in (first, second):
             changed = await anext(events)
@@ -90,9 +93,9 @@ async def test_a_repeated_state_is_not_news(live: LiveHome) -> None:
         await anext(events)
 
         live.report(_LIT)
-        live.report(replace(_LIT, id="f2"))
+        live.report(replace(_LIT, id=LampId("f2")))
 
-        assert await anext(events) == replace(_LIT, id="f2")
+        assert await anext(events) == replace(_LIT, id=LampId("f2"))
 
 
 async def test_a_rejected_change_leaves_the_home_alone(live: LiveHome) -> None:
@@ -106,7 +109,7 @@ async def test_a_rejected_change_leaves_the_home_alone(live: LiveHome) -> None:
 
 async def test_changes_from_two_screens_are_both_kept(live: LiveHome) -> None:
     await asyncio.gather(
-        live.change(HomeChange(rooms={"flur": _RENAMED})),
+        live.change(HomeChange(rooms={_RENAMED.id: _RENAMED})),
         live.change(HomeChange(doors=())),
     )
 

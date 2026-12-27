@@ -1,4 +1,5 @@
 import { Resource } from "../context.js";
+import { operations } from "../problems.js";
 import type * as M from "../models.js";
 import type { HttpOptions } from "../runtime/http.js";
 import type {
@@ -12,41 +13,43 @@ export class HomeApi extends Resource {
    *
    * WebSocket home.change
    */
-  change(
+  readonly change = Object.assign((
     params: M.HomeChangeSchema = {},
     options?: WebSocketRequestOptions,
-  ): Promise<M.HomeSchema> {
+  ): Promise<M.HomeSchema> => {
     return Resource.context(this).websocket().then(
       (c) => c.home.change(params, options),
     );
-  }
+  }, { problemFrom: operations.HomeChangeProblem });
 
   /**
    * Return the home as it is now
    *
    * HTTP GET /api/v1/home
    */
-  get(options?: HttpOptions): Promise<M.HomeSchema> {
+  readonly get = Object.assign((
+    options?: HttpOptions,
+  ): Promise<M.HomeSchema> => {
     return Resource.context(this).http.get("/api/v1/home", {
       ...options,
       operation: "home.get",
       responses: { "200": ["application/json"] },
     });
-  }
+  }, { problemFrom: operations.HomeGetProblem });
 
   /**
    * Send the whole home first, then every change.
    *
    * WebSocket home.watch
    */
-  watch(
+  readonly watch = Object.assign((
     options?: {
       readonly signal?: AbortSignal;
       readonly onReopen?: () => void | Promise<void>;
     },
-  ): Promise<WebSocketStream<M.HomeEventSchema>> {
+  ): Promise<WebSocketStream<M.HomeEventSchema>> => {
     return Resource.context(this).websocket().then(
       (c) => c.home.watch(options),
     );
-  }
+  }, { problemFrom: operations.HomeWatchProblem });
 }

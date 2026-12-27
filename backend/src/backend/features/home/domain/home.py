@@ -6,8 +6,9 @@ from typing import Self
 
 from .devices import Device
 from .errors import HomeRejectedError
+from .ids import RoomId
 from .light import Phase, SunTimes
-from .rooms import Door, Room, RoomId, WaitingRoom
+from .rooms import Door, Room, WaitingRoom
 
 
 @dataclass(frozen=True, slots=True)

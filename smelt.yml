@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.37.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.38.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 
@@ -74,9 +74,6 @@ rules:
   docs/missing-document-budget: on
 
 ignore:
-  - rule: meta/uncovered-package-facade
-    paths: [engine/src/circadia/__init__.py]
-    reason: Callers import from the engine module that owns the name; the package has no facade.
   - rule: modeling/missing-dataclass-option
     paths: [engine/src/circadia/reconcile.py]
     reason: _ProposedRoom collects the lamps, sensors and scenes of a room while the proposals are made.

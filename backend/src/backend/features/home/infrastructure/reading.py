@@ -9,12 +9,15 @@ from backend.features.home.domain import (
     HeatingStep,
     Home,
     Lamp,
+    LampId,
     LampKind,
     Light,
     Phase,
     Room,
+    RoomId,
     RoomLight,
     Sensor,
+    SensorId,
     SunEvent,
     SunTimes,
     WaitingRoom,
@@ -40,13 +43,14 @@ class HomeReader:
 
     def read(self, today: date) -> Home:
         placed = [
-            self._room(name, plan)
+            self._room(RoomId(name), plan)
             for name, plan in self.plan.rooms.items()
             if name in self.config.home.rooms or plan.name is not None
         ]
         planned = {room.id for room in placed}
         targets = {
-            name: _targets(plan, today) for name, plan in self.config.heating.items()
+            RoomId(name): _targets(plan, today)
+            for name, plan in self.config.heating.items()
         }
         return Home(
             phases=_phases(self.config, today),
@@ -57,7 +61,7 @@ class HomeReader:
             ),
             spare=(*self._unplaced_devices(planned), *self._unassigned_sensors()),
             waiting_rooms=tuple(
-                self._waiting_room(name)
+                self._waiting_room(RoomId(name))
                 for name in self.config.home.rooms
                 if name not in planned
             ),
@@ -65,7 +69,7 @@ class HomeReader:
             heating=targets,
         )
 
-    def _room(self, name: str, plan: RoomPlan) -> Room:
+    def _room(self, name: RoomId, plan: RoomPlan) -> Room:
         settings = self._settings(name)
         x, z = plan.at
         width, depth = plan.size
@@ -88,7 +92,7 @@ class HomeReader:
             can_adapt=settings.adaptive is not None,
         )
 
-    def _waiting_room(self, name: str) -> WaitingRoom:
+    def _waiting_room(self, name: RoomId) -> WaitingRoom:
         settings = self._settings(name)
         light = _room_light(self.config, settings)
         return WaitingRoom(
@@ -110,15 +114,17 @@ class HomeReader:
         known = name in self.config.home.rooms
         return self.config.settings_for(name) if known else HomeRoom()
 
-    def _lamps(self, name: str, settings: HomeRoom, plan: RoomPlan) -> Iterator[Lamp]:
+    def _lamps(
+        self, name: RoomId, settings: HomeRoom, plan: RoomPlan
+    ) -> Iterator[Lamp]:
         for alias, lamp in settings.lamps.items():
             place = plan.lamps.get(alias)
             if place is not None:
                 label = self._lamp_label(settings, str(lamp.hue))
-                yield Lamp(str(lamp.hue), label, name, place.kind, *place.at)
+                yield Lamp(LampId(str(lamp.hue)), label, name, place.kind, *place.at)
 
     def _sensors(
-        self, name: str, settings: HomeRoom, plan: RoomPlan
+        self, name: RoomId, settings: HomeRoom, plan: RoomPlan
     ) -> Iterator[Sensor]:
         for alias, sensor in settings.sensors.items():
             if sensor.detects == "climate":
@@ -127,7 +133,7 @@ class HomeReader:
             if place is not None:
                 label = self._label(sensor.zigbee)
                 yield Sensor(
-                    sensor.zigbee,
+                    SensorId(sensor.zigbee),
                     label,
                     name,
                     *place.at,
@@ -135,17 +141,24 @@ class HomeReader:
                     at_door=place.at_door,
                 )
 
-    def _unplaced_devices(self, planned: set[str]) -> Iterator[Device]:
+    def _unplaced_devices(self, planned: set[RoomId]) -> Iterator[Device]:
         for name in planned & self.config.home.rooms.keys():
             settings, plan = self._settings(name), self.plan.rooms[name]
             for alias, lamp in settings.lamps.items():
                 if alias not in plan.lamps:
                     label = self._lamp_label(settings, str(lamp.hue))
-                    yield Lamp(str(lamp.hue), label, name, LampKind.FLOOR, 0, 0)
+                    yield Lamp(LampId(str(lamp.hue)), label, name, LampKind.FLOOR, 0, 0)
             for alias, sensor in settings.sensors.items():
                 if alias not in plan.sensors and sensor.detects != "climate":
                     yield Sensor(
-                        sensor.zigbee, self._label(sensor.zigbee), name, 0, 0, 0, 0, 0
+                        SensorId(sensor.zigbee),
+                        self._label(sensor.zigbee),
+                        name,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
                     )
 
     def _unassigned_sensors(self) -> Iterator[Sensor]:
@@ -156,7 +169,7 @@ class HomeReader:
             known |= {valve.zigbee for valve in room.thermostats.values()}
         for sensor in self.found.devices:
             if sensor.ieee not in known and sensor.detects != "climate":
-                yield Sensor(sensor.ieee, sensor.name, None, 0, 0, 0, 0, 0)
+                yield Sensor(SensorId(sensor.ieee), sensor.name, None, 0, 0, 0, 0, 0)
 
     def _lamp_label(self, settings: HomeRoom, identifier: str) -> str:
         hue_room = self._label(str(settings.hue_room))

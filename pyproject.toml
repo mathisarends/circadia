@@ -14,8 +14,9 @@ dev = [
     "types-pyyaml",
     "pytest-cov>=6",
     "amqtt>=0.12.2,<0.13",
-    "smelt-cli[policy]==0.37.0",
-    "fastapi-canon[codegen]>=0.47,<0.48",
+    "ruff>=0.17.6,<0.18",
+    "smelt-cli==0.38.0",
+    "fastapi-canon[codegen]>=0.49,<0.50",
     "httpx2>=2.17,<3",
 ]
 
@@ -48,7 +49,6 @@ max-module-lines = 1100
 disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods", "wrong-import-order"]
 [tool.pylint.typecheck]
 ignored-classes = ["FieldInfo"] # Pylint takes a Pydantic field for its default.
-ignored-modules = ["fastapi_canon.integrations"] # It loads its names on access.
 
 [tool.pylint.design]
 max-attributes = 13

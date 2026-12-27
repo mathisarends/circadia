@@ -1,18 +1,29 @@
+import asyncio
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from fastapi_canon import inspect_app
+from fastapi_canon.testing import WebSocketTestClient, running
+from fastapi_canon.websockets.testing import MessageStream
 
 from backend.app import create_app
+from backend.features.home.domain import RoomClimate
+from backend.features.home.infrastructure import background
 
 _FRONTEND = "https://circadia.example"
 
 
-@pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+@pytest.fixture(autouse=True)
+def _environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path))
     monkeypatch.setenv("BACKEND_FRONTEND_BASE_URL", _FRONTEND)
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
     with TestClient(create_app()) as client:
         yield client
 
@@ -47,3 +58,74 @@ def test_only_the_frontend_may_call_from_a_browser(
 
     assert response.status_code == 200
     assert response.headers.get("access-control-allow-origin") == allowed_origin
+
+
+def test_only_these_operations_need_neither_a_token_nor_a_trusted_origin() -> None:
+    open_operations = {
+        operation.operation_id
+        for feature in inspect_app(create_app()).features
+        for operation in (*feature.operations, *feature.websocket_operations)
+        if not operation.gates
+    }
+
+    assert open_operations == {
+        "health.get",
+        "home.get",
+        "simulation.leave_room",
+        "simulation.report_motion",
+        "simulation.simulate_day",
+        "simulation.switch_lamp",
+    }
+
+
+async def _changed_home(watched: MessageStream) -> dict[str, Any]:
+    while True:
+        event = await watched.next(timeout_seconds=5)
+        if event["type"] == "home":
+            return event["home"]
+
+
+async def test_an_edit_to_the_files_reaches_an_open_screen(tmp_path: Path) -> None:
+    app = create_app()
+    async with (
+        running(app),
+        WebSocketTestClient(app, "/api/v1/live") as screen,
+        screen.stream("home.watch") as watched,
+    ):
+        await watched.next(timeout_seconds=5)
+        config = tmp_path / "circadia.yml"
+        before = config.read_text(encoding="utf-8")
+        after = before.replace("turn_off_after: 90s", "turn_off_after: 2m")
+        config.write_text(after, encoding="utf-8")
+
+        home = await _changed_home(watched)
+
+    hold_seconds = {room["id"]: room["holdSeconds"] for room in home["rooms"]}
+    assert hold_seconds["flur"] == 120
+
+
+async def test_live_climate_reaches_an_open_screen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    is_watching = asyncio.Event()
+
+    async def read_climate(_rooms: tuple[str, ...]) -> dict[str, RoomClimate]:
+        await is_watching.wait()
+        return {"flur": RoomClimate(21.5, 65, "ventilate")}
+
+    monkeypatch.setenv("BACKEND_LIVE_CLIMATE", "true")
+    monkeypatch.setattr(background, "read_climate", read_climate)
+    app = create_app()
+    async with (
+        running(app),
+        WebSocketTestClient(app, "/api/v1/live") as screen,
+        screen.stream("home.watch") as watched,
+    ):
+        await watched.next(timeout_seconds=5)
+        is_watching.set()
+
+        home = await _changed_home(watched)
+
+    assert home["climate"] == {
+        "flur": {"temperature": 21.5, "humidity": 65, "advice": "ventilate"}
+    }
