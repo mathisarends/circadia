@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 fritzbox = ["fritzconnection>=1.15,<2"]
-sonos = ["sonosify>=0.7,<0.8"]
+sonos = ["sonosify>=0.8,<0.9"]
 
 [project.scripts]
 circadia = "circadia.cli:main"
