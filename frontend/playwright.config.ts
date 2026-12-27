@@ -36,7 +36,7 @@ export default defineConfig({
       env: { CIRCADIA_BACKEND: BACKEND },
     },
     {
-      command: "uv run --locked uvicorn backend.main:app --port 8011",
+      command: "uv run --locked fastapi-canon serve --port 8011",
       cwd: "..",
       url: `${BACKEND}/health`,
       env: { BACKEND_HOME_DIRECTORY: process.env.CIRCADIA_TEST_HOME, BACKEND_FRONTEND_BASE_URL: DEVELOPMENT },

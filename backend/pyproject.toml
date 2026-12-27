@@ -9,10 +9,9 @@ dependencies = [
     "circadia",
     "dishka>=1.10,<2",
     "fastapi>=0.165,<1",
-    "fastapi-canon>=0.48,<0.49",
+    "fastapi-canon[server]>=0.49,<0.50",
     "pydantic>=2.11.2,<3",
     "pydantic-settings>=2,<3",
-    "uvicorn[standard]>=0.35,<1",
 ]
 
 [build-system]
