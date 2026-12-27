@@ -13,6 +13,13 @@ Run this from the repository root.
 uv run --locked fastapi-canon serve
 ```
 
+For development, run `npm run dev:backend` in `frontend`. It adds `--reload` so Python
+edits restart the server. It pings the live socket every five seconds, waits up to five
+seconds for a pong and gives open connections ten seconds to finish on shutdown.
+The frontend reconnects after a restart. Home file edits need no restart.
+On Windows, keep the command's output in the terminal. Redirecting it to a file
+can stall the restart.
+
 The first start copies a [sample home](src/backend/features/home/infrastructure/sample) to
 `local/simulated-home`, which Git ignores. Delete that folder to start over.
 
@@ -23,8 +30,8 @@ The first start copies a [sample home](src/backend/features/home/infrastructure/
 | `BACKEND_LOG_LEVEL` | `INFO` |
 | `BACKEND_LIVE_CLIMATE` | `false` |
 
-If the server cannot start because a setting is invalid, `uv run --locked python -m backend.main`
-names the setting.
+If a setting is invalid, `fastapi-canon serve` names the field without printing its value.
+For example, `EnvSettings.frontend_base_url` refers to `BACKEND_FRONTEND_BASE_URL`.
 
 Set `BACKEND_LIVE_CLIMATE=true` to read live climate reports from the running
 engine every 30 seconds. Configure the same home and MQTT credentials as the

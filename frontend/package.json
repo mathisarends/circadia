@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:backend": "uv run --locked --directory .. fastapi-canon serve --reload --ws-ping-interval 5 --ws-ping-timeout 5 --timeout-graceful-shutdown 10",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",

@@ -3,10 +3,11 @@
 The flat as a 3D floor plan, with its light course over the day. Built with
 [Lit](https://lit.dev/), TypeScript, Vite and Three.js.
 
-Start the [backend](../backend/README.md) in the repository root and the app in this folder.
+Run these commands in this folder, in separate terminals. The [backend](../backend/README.md)
+restarts when Python files change.
 
 ```sh
-uv run --locked fastapi-canon serve
+npm run dev:backend
 ```
 
 ```sh

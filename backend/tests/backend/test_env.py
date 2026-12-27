@@ -1,4 +1,5 @@
 import pytest
+from fastapi_canon.cli import main
 from pydantic import ValidationError
 
 from backend.env import EnvSettings
@@ -19,3 +20,17 @@ def test_rejects_a_frontend_url_without_a_scheme(
 
     with pytest.raises(ValidationError, match="Frontend URL"):
         EnvSettings()
+
+
+def test_cli_names_an_invalid_timeline_token_without_printing_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token = "too-short-to-read"
+    monkeypatch.setenv("BACKEND_TIMELINE_READ_TOKEN", token)
+
+    result = main(["inspect", "--app", "backend.app:create_app"])
+
+    output = capsys.readouterr()
+    assert result == 2
+    assert "EnvSettings.timeline_read_token" in output.err
+    assert token not in output.out + output.err
