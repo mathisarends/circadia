@@ -53,7 +53,6 @@ style:
     reason: The Hue client groups its resources in namespaces.
 
 rules:
-  idioms/prefer-callable-instance: {state: "off", reason: "Protocol implementations, collectors with public results and stateful objects need the name of their one method."}
   pydantic/prefer-model: {state: "off", reason: "The TypedDicts describe JSON that the engine itself writes."}
 
 overrides:
@@ -63,14 +62,3 @@ overrides:
   - match: [circadia.cli, circadia.domain, circadia.heating, circadia.traces]
     rules:
       pydantic/prefer-model: on
-
-ignore:
-  - rule: complexity/excess-module-imports
-    modules: [circadia.cli.commands, circadia.domain.decision]
-    reason: Each hands one command or event to the module that handles it, so its imports grow with the number of cases.
-  - rule: meta/uncovered-package-facade
-    paths: [src/circadia/adapters/__init__.py]
-    reason: Callers import each adapter from its own module; the package has no facade.
-  - rule: pydantic/forbidden-settings-default
-    paths: [src/circadia/config/settings.py]
-    reason: localhost, the standard MQTT port and the router name fritz.box are the documented defaults of an installation at home.
