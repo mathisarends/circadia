@@ -13,6 +13,7 @@ class Reason(StrEnum):
     AWAY = "away"
     EARLY = "early"
     MANUAL = "manual"
+    OVERRIDE = "override"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,5 +44,6 @@ def automatic_target(policy: Policy, state: State, local: datetime) -> Target:
 
 def _normal_target(policy: Policy, state: State, local: datetime) -> Target:
     if state.hold is not None:
-        return Target(state.hold.temperature, Reason.MANUAL)
+        reason = Reason.OVERRIDE if state.hold.remote else Reason.MANUAL
+        return Target(state.hold.temperature, reason)
     return automatic_target(policy, state, local)

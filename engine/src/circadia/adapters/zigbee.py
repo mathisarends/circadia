@@ -33,6 +33,7 @@ from z2mify import (
 )
 from z2mify.transport import BrokerAddress, MqttTransport, Transport
 
+from circadia.adapters.activity import Activity
 from circadia.adapters.radiators import Radiators
 from circadia.application import Journal
 from circadia.config import Config, MqttSettings, Sensor
@@ -55,13 +56,20 @@ _MAX_HELD_REPORTS = 256
 
 class ZigbeeSensors:
     def __init__(
-        self, config: Config, deliver: Deliver, journal: Journal, zigbee: Z2M | Decoder
+        self,
+        config: Config,
+        deliver: Deliver,
+        journal: Journal,
+        zigbee: Z2M | Decoder,
+        *,
+        activity: Activity | None = None,
     ) -> None:
         self._rooms = tuple(config.rooms)
         self._sensors = _rooms_by_sensor(config)
         self._deliver = deliver
         self._journal = journal
         self._zigbee = zigbee
+        self._activity = activity
         self.resyncing = False
         self._held_reports: deque[StateReported] = deque(maxlen=_MAX_HELD_REPORTS)
         self._activity_at: dict[str, datetime] = {}
@@ -152,16 +160,16 @@ class ZigbeeSensors:
             if sensor.detects == "daylight"
             else read(lambda: _activity(report, sensor))
         )
-        if active is not None and not self._accept_activity(report, sensor):
+        if active is not None and not self._accept_activity(
+            report, sensor, active=active
+        ):
             active = None
+        if room not in self._rooms:
+            return
         lux = read(lambda: _number(report, Illuminance, sensor.lux_field))
         battery = read(lambda: _number(report, Battery, sensor.battery_field))
         if active is not None or lux is not None or battery is not None:
-            age = 0.0
-            if lux is not None:
-                at = _value_updated_at(report, Illuminance, sensor.lux_field)
-                if at is not None:
-                    age = max(0.0, (report.at - at).total_seconds())
+            age = _lux_age(report, sensor) if lux is not None else 0.0
             availability_unknown = report.device.available is None
             if availability_unknown and self._zigbee.bridge_online:
                 self._set_availability(report.device, online=True)
@@ -176,18 +184,20 @@ class ZigbeeSensors:
                 ),
             )
 
-    def _accept_activity(self, report: StateReported, sensor: Sensor) -> bool:
+    def _accept_activity(
+        self, report: StateReported, sensor: Sensor, *, active: bool
+    ) -> bool:
         stamp = _value_updated_at(
             report, _activity_kind(sensor, report.device), sensor.field
         )
-        if stamp is None:
-            return True
         address = report.device.ieee
-        at = min(stamp, report.at)
+        at = min(stamp, report.at) if stamp is not None else report.at
         if at < self._activity_at.get(address, at):
             return False
         if self._zigbee.bridge_online and report.device.available is not False:
             self._activity_at[address] = at
+            if self._activity is not None:
+                self._activity.report(address, at, active=active)
         return True
 
     def _check_capabilities(self, device: Device) -> None:
@@ -215,6 +225,8 @@ class ZigbeeSensors:
         for room in self._rooms:
             self._deliver(room, ZigbeeBridgeAvailabilityEvent(online=online))
         if not online:
+            if self._activity is not None:
+                self._activity.disconnect()
             return
         for device in self._zigbee.devices:
             if device.available is True:
@@ -222,7 +234,9 @@ class ZigbeeSensors:
 
     def _set_availability(self, device: Device, *, online: bool) -> None:
         found = self._sensors.get(device.ieee)
-        if found is not None:
+        if not online and self._activity is not None:
+            self._activity.offline(device.ieee)
+        if found is not None and found[0] in self._rooms:
             self._deliver(found[0], SensorAvailabilityEvent(device.ieee, online=online))
 
 
@@ -248,6 +262,7 @@ class ZigbeeLink:
     ) -> None:
         self._config = config
         self._radiators = radiators
+        self.activity: Activity | None = None
         self._deliver = deliver
         self._journal = journal
         self._client_id = client_id
@@ -264,7 +279,9 @@ class ZigbeeLink:
         retry_seconds = _INITIAL_RETRY_SECONDS
         while True:
             z2m = Z2M(client_id=self._client_id, transport=transport)
-            sensors = ZigbeeSensors(self._config, self._deliver, self._journal, z2m)
+            sensors = ZigbeeSensors(
+                self._config, self._deliver, self._journal, z2m, activity=self.activity
+            )
             self._sensors = sensors
             z2m.on(None, sensors.handle)
             if self._radiators is not None:
@@ -316,9 +333,10 @@ async def _check_deadlines(
 
 def _rooms_by_sensor(config: Config) -> dict[str, tuple[str, Sensor]]:
     result = {}
-    for room in config.rooms:
-        for address, sensor in config.sensors_for(room).items():
-            result[address] = (room, sensor)
+    for room, settings in config.home.rooms.items():
+        for sensor in settings.sensors.values():
+            if room in config.rooms or sensor.activity:
+                result[sensor.zigbee] = (room, sensor)
     return result
 
 
@@ -349,6 +367,11 @@ def _activity_kind(sensor: Sensor, device: Device) -> type[BinarySensor]:
     if not device.has(Presence) and device.has(Occupancy):
         return Occupancy
     return Presence
+
+
+def _lux_age(report: StateReported, sensor: Sensor) -> float:
+    at = _value_updated_at(report, Illuminance, sensor.lux_field)
+    return max(0.0, (report.at - at).total_seconds()) if at else 0.0
 
 
 def _age(report: StateReported, kind: type[Temperature | Humidity]) -> float:

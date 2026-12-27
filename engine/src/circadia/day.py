@@ -15,8 +15,7 @@ from circadia.adapters.offline import (
     VirtualClock,
 )
 from circadia.application import Engine
-from circadia.config import Config
-from circadia.config.behavior import Temperature
+from circadia.config import Config, Temperature
 from circadia.config.types import Lux, Model, Name
 
 _DIAL = "virtual"

@@ -12,6 +12,7 @@ import pytest
 from homes import example
 from pydantic import SecretStr
 
+from circadia.adapters import mqtt
 from circadia.adapters.journal import JsonLog
 from circadia.adapters.mqtt import MqttGateway
 from circadia.adapters.offline import RecordingLights, VirtualClock
@@ -23,16 +24,23 @@ CONFIG = load(Path("config/circadia.yml"))
 SETTINGS = MqttSettings(username="test", password=SecretStr("test"))
 
 
-class _SilentMessages:
+class _Messages:
+    def __init__(self) -> None:
+        self.pending: asyncio.Queue[aiomqtt.Message] = asyncio.Queue()
+
     def __len__(self) -> int:
-        return 0
+        return self.pending.qsize()
 
     def __aiter__(self) -> AsyncIterator[aiomqtt.Message]:
         return self
 
     async def __anext__(self) -> aiomqtt.Message:
-        await asyncio.Event().wait()
-        raise StopAsyncIteration
+        return await self.pending.get()
+
+    def deliver(self, topic: str, payload: str, *, retained: bool) -> None:
+        self.pending.put_nowait(
+            aiomqtt.Message(topic, payload.encode(), 1, retained, 1, None)
+        )
 
 
 class Broker:
@@ -44,7 +52,8 @@ class Broker:
         self.published: list[tuple[str, str]] = []
         self.statuses: asyncio.Queue[str] = asyncio.Queue()
         self.rejected = asyncio.Event()
-        self.messages = _SilentMessages()
+        self.messages = _Messages()
+        self.echo = True
 
     def __call__(self, *_args: object, **_options: object) -> Self:
         return self
@@ -64,7 +73,15 @@ class Broker:
     async def publish(
         self, topic: str, payload: str, *, qos: int, retain: bool
     ) -> None:
-        assert qos == 1 and retain
+        assert qos == 1
+        if topic == "circadia/v1/sync":
+            assert not retain
+            self.messages.deliver(topic, payload, retained=True)
+            self.messages.deliver(topic, "previous", retained=False)
+            if self.echo:
+                self.messages.deliver(topic, payload, retained=False)
+            return
+        assert retain
         if self.reject_room_states and topic.startswith("circadia/rooms/"):
             self.rejected.set()
             raise aiomqtt.MqttError("no acknowledgement")
@@ -144,8 +161,43 @@ async def test_stays_offline_until_every_room_state_is_published(
             assert await broker.statuses.get() == "online"
         assert [topic for topic, _ in broker.published[1:]] == [
             *(f"circadia/rooms/{room}/state" for room in CONFIG.rooms),
+            *(f"circadia/v1/rooms/{room}/capabilities" for room in CONFIG.home.rooms),
+            "circadia/v1/home/state",
             "circadia/status",
         ]
+
+
+async def test_missing_broker_echo_keeps_the_service_offline(
+    broker: Broker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mqtt, "_SYNC_TIMEOUT_SECONDS", 0.1)
+    broker.echo = False
+    gateway, engine, inbox = service()
+    async with running(gateway.run(engine, inbox, SETTINGS)):
+        assert await asyncio.wait_for(broker.statuses.get(), timeout=3) == "offline"
+        assert broker.published == [("circadia/status", "offline")]
+
+
+async def test_sensor_changes_during_startup_are_in_the_first_room_snapshot(
+    broker: Broker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway, engine, inbox = service()
+    original = broker.publish
+
+    async def publish(topic: str, payload: str, *, qos: int, retain: bool) -> None:
+        if topic == "circadia/rooms/hallway/state":
+            await engine.handle("study", ZigbeeBridgeAvailabilityEvent(online=True))
+        await original(topic, payload, qos=qos, retain=retain)
+
+    monkeypatch.setattr(broker, "publish", publish)
+    async with running(gateway.run(engine, inbox, SETTINGS)):
+        assert await asyncio.wait_for(broker.statuses.get(), timeout=5) == "online"
+        snapshots = [
+            json.loads(data)["bridge"]
+            for topic, data in broker.published
+            if topic == "circadia/rooms/study/state"
+        ]
+        assert snapshots == [True]
 
 
 async def test_shutdown_completes_when_the_offline_status_cannot_be_sent(
@@ -212,7 +264,9 @@ async def test_a_new_configuration_publishes_new_rooms_and_clears_removed_ones(
             broker.published.clear()
             engine.update_policies(candidate.policies(), changed_scenes={})
             await gateway.rebind(candidate)
-        [(added, state), removed] = broker.published
+        [(added, state), removed] = [
+            item for item in broker.published if item[0].startswith("circadia/rooms/")
+        ]
         assert added == "circadia/rooms/bath/state"
         assert json.loads(state)["occupied"] is None
         assert removed == ("circadia/rooms/study/state", "")

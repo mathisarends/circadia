@@ -75,6 +75,8 @@ class PhoneWatch:
             self._report(PresenceEvent(None if devices else True))
         elif self._profiles is profiles:
             return
+        if profiles is not None and self._profiles is not None:
+            profiles.resume(self._profiles)
         self._profiles = profiles
         self._automation.rebind(devices)
         self._personal.rebind(_separate_devices(devices, profiles))

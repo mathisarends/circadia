@@ -81,6 +81,38 @@ def test_short_wifi_dropout_does_not_count_as_leaving() -> None:
     assert updates[-1].home is False
 
 
+def test_reload_keeps_pending_departures_only_for_unchanged_profiles() -> None:
+    people = {"alex": {"devices": ["phone"]}, "sam": {"devices": ["old"]}}
+    presence = {"people": people, "away_after": "1m", "publish_people": True}
+    clock = _clock()
+    initial = Profiles(example("adaptive", {"presence": presence}), clock)
+    watch = fritz.PhoneWatch((), lambda _: None, SilentJournal(), profiles=initial)
+    initial.observe({"phone": True, "old": True})
+    clock.seconds = 30
+    initial.observe({"phone": False, "old": False})
+
+    updated = example(
+        "adaptive",
+        {
+            "presence": presence,
+            "presence/people/sam/devices": ["new"],
+            "rooms/studio/name": "Office",
+        },
+    )
+    history: list[PersonPresence] = []
+    live: list[PersonPresence] = []
+    profiles = Profiles(updated, clock, history.append)
+    profiles.live = live.append
+    watch.rebind((), profiles=profiles)
+    clock.seconds = 60
+    profiles.observe({"phone": False, "new": False})
+    assert history == live
+    assert {item.person: item.home for item in live} == {"alex": True, "sam": False}
+    clock.seconds = 90
+    profiles.observe({"phone": False, "new": False})
+    assert history[-1] == PersonPresence(person="alex", home=False)
+
+
 def test_unknown_restarts_confirmation_without_claiming_home_or_away() -> None:
     presence = {"people": {"alex": {"devices": ["phone"]}}, "away_after": "5m"}
     updates: list[PersonPresence] = []

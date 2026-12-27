@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from typing import Self
 
 from circadia.adapters.timeline.events import PersonPresence
 from circadia.application import Clock
@@ -17,7 +18,10 @@ class _Sample:
 
 class Profiles:
     def __init__(
-        self, config: Config, clock: Clock, report: Callable[[PersonPresence], None]
+        self,
+        config: Config,
+        clock: Clock,
+        report: Callable[[PersonPresence], None] | None = None,
     ) -> None:
         presence = config.home.presence
         self.names = presence.personal_devices()
@@ -26,8 +30,22 @@ class Profiles:
         self._infer = presence.infer_single_occupant
         self._clock = clock
         self._report = report
+        self.live: Callable[[PersonPresence], None] | None = None
         self._previous: dict[str, _Sample] = {}
         self._refresh = False
+
+    def resume(self, previous: Self) -> None:
+        for person, profile in self._people.items():
+            sample = previous.last_sample(person, profile.devices)
+            if sample is not None:
+                self._previous[person] = sample
+        self.refresh()
+
+    def last_sample(self, person: str, devices: tuple[str, ...]) -> _Sample | None:
+        profile = self._people.get(person)
+        if profile is None or profile.devices != devices:
+            return None
+        return self._previous.get(person)
 
     def refresh(self) -> None:
         self._refresh = True
@@ -46,11 +64,14 @@ class Profiles:
         if self._refresh or (self._infer and changed):
             changed.update(self._people)
         for person, sample in self._previous.items():
-            if person not in changed:
-                continue
-            self._report(
-                PersonPresence(person=person, home=sample.home, infer_room=self._infer)
+            reading = PersonPresence(
+                person=person, home=sample.home, infer_room=self._infer
             )
+            if self.live is not None:
+                self.live(reading)
+            if person not in changed or self._report is None:
+                continue
+            self._report(reading)
             self._previous[person] = replace(sample, reported=now)
         self._refresh = False
 

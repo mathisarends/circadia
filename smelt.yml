@@ -19,6 +19,7 @@ docs:
     docs/configuration.md: 5500
     docs/docker.md: 600
     docs/mqtt.md: 1500
+    docs/home-context.md: 1000
     docs/raspberry-pi.md: 1200
     docs/replay.md: 1000
     docs/sonos.md: 500

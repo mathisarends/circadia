@@ -22,6 +22,7 @@ from hue_bridge import FakeBridge, until
 from z2mify.testing import binary, numeric
 
 from circadia import runtime
+from circadia.adapters import fritz
 from circadia.adapters.diagnostics import send_intent
 from circadia.adapters.hue import HueLights
 from circadia.adapters.timeline import (
@@ -61,7 +62,7 @@ def broker(tmp_path: Path) -> Iterator[int]:
         subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT) as process,
     ):
         try:
-            deadline = time.monotonic() + 10
+            deadline = time.monotonic() + 20
             while process.poll() is None and time.monotonic() < deadline:
                 try:
                     with socket.create_connection(("127.0.0.1", port), timeout=0.1):
@@ -577,6 +578,199 @@ async def _observed_request(observer: aiomqtt.Client, database: Path) -> None:
         assert page.events[0].event.model_dump(mode="json") == event
         return
     raise AssertionError("Closed event stream")
+
+
+@pytest.mark.broker
+def test_home_context_and_heating_over_mqtt(
+    broker: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Router:
+        def __init__(self, **_options: object) -> None:
+            pass
+
+        def get_hosts_info(self) -> list[dict[str, object]]:
+            return [
+                {"name": "Phone A", "mac": "first", "status": True},
+                {"name": "Phone B", "mac": "second", "status": False},
+            ]
+
+    monkeypatch.setattr(fritz, "FritzHosts", Router)
+    monkeypatch.setenv("FRITZ_USERNAME", "fake")
+    monkeypatch.setenv("FRITZ_PASSWORD", "fake")
+    monkeypatch.setenv("MQTT_HOST", "127.0.0.1")
+    monkeypatch.setenv("MQTT_PORT", str(broker))
+    monkeypatch.setenv("MQTT_USERNAME", "test")
+    monkeypatch.setenv("MQTT_PASSWORD", "test")
+    config = example(
+        "circadia",
+        {
+            "presence": {
+                "publish_people": True,
+                "devices": ["Phone A", "Phone B"],
+                "people": {
+                    "p1": {"devices": ["phone a", "missing"]},
+                    "p2": {"devices": ["Phone B"]},
+                },
+            },
+            "rooms/bath": {
+                "heating": {"schedule": {"00:00": 20}},
+                "thermostats": {"valve": {"zigbee": "Radiator"}},
+            },
+            "ids/zigbee/Radiator": "0x0000000000000009",
+        },
+    )
+    with _runner_with_socket_callbacks() as runner:
+        person = runner.run(asyncio.wait_for(_home_context(config, broker), timeout=20))
+    assert person["source"] == "wifi"
+    observed = datetime.fromisoformat(person["observed_at"])
+    assert datetime.fromisoformat(person["valid_until"]) - observed == timedelta(
+        seconds=90
+    )
+
+
+async def _home_context(config: Config, port: int) -> dict[str, str]:
+    async with aiomqtt.Client("127.0.0.1", port) as device:
+        await device.subscribe("circadia/status")
+        removed = "circadia/v1/people/previous/home"
+        await device.publish(removed, '{"state":"home"}', qos=1, retain=True)
+        await device.subscribe(removed, qos=1)
+        await device.publish(
+            "circadia/v1/rooms/bath/heating/intent",
+            '{"action":"set_temperature","temperature":26,"duration":"45m"}',
+            qos=1,
+            retain=True,
+        )
+        radar = {"definition": {"exposes": [binary("presence")]}}
+        climate = {
+            "type": "climate",
+            "features": [
+                numeric("occupied_heating_setpoint", access=7),
+                numeric("local_temperature"),
+            ],
+        }
+        devices = [
+            {"friendly_name": "chair", "ieee_address": "0x0000000000000002", **radar},
+            {
+                "friendly_name": "valve",
+                "ieee_address": "0x0000000000000009",
+                "definition": {"exposes": [climate]},
+            },
+        ]
+        await device.publish(
+            "zigbee2mqtt/bridge/devices", json.dumps(devices), qos=1, retain=True
+        )
+        await device.publish(
+            "zigbee2mqtt/bridge/state", '{"state":"online"}', qos=1, retain=True
+        )
+        await device.publish(
+            "zigbee2mqtt/chair/availability", '{"state":"online"}', qos=1, retain=True
+        )
+        service = asyncio.create_task(serve(config, simulate_lights=True))
+        try:
+            cleared = False
+            async for message in device.messages:
+                if str(message.topic) == removed and not message.payload:
+                    cleared = True
+                if message.payload == b"online":
+                    break
+            assert cleared, "The old person snapshot was still available at startup"
+            await device.unsubscribe(removed)
+            await device.subscribe("circadia/v1/#", qos=1)
+            await device.subscribe("circadia/rooms/study/state", qos=1)
+            snapshots = {}
+            async for message in device.messages:
+                topic = str(message.topic)
+                if topic == removed:
+                    assert not message.payload
+                    continue
+                assert b"Phone" not in bytes(message.payload)
+                snapshots[topic] = json.loads(bytes(message.payload))
+                if (
+                    snapshots.get("circadia/v1/people/p1/home", {}).get("state")
+                    == "home"
+                    and snapshots.get("circadia/v1/people/p2/home", {}).get("state")
+                    == "away"
+                    and snapshots.get("circadia/v1/home/state", {}).get("state")
+                    == "home"
+                    and "circadia/v1/rooms/bath/capabilities" in snapshots
+                    and "circadia/v1/rooms/bath/heating/state" in snapshots
+                    and "circadia/v1/rooms/study/capabilities" in snapshots
+                    and "0x0000000000000002"
+                    in snapshots.get("circadia/rooms/study/state", {}).get("online", [])
+                ):
+                    break
+            bath = snapshots["circadia/v1/rooms/bath/capabilities"]
+            assert bath["heating"] and not bath["lighting"]
+            assert (
+                snapshots["circadia/v1/rooms/bath/heating/state"]["mode"] == "schedule"
+            )
+            study = snapshots["circadia/v1/rooms/study/capabilities"]
+            assert (
+                "warm" in study["scenes"]
+                and study["sensors"]["chair"]["type"] == "presence"
+            )
+            await _observe_activity(device)
+            await _request_heat(device)
+            return snapshots["circadia/v1/people/p1/home"]
+        finally:
+            service.cancel()
+            with suppress(asyncio.CancelledError):
+                await service
+
+
+async def _observe_activity(device: aiomqtt.Client) -> None:
+    for active in (True, True, False):
+        await device.publish(
+            "zigbee2mqtt/chair", json.dumps({"presence": active}), qos=1
+        )
+    await device.publish("zigbee2mqtt/chair/availability", '{"state":"offline"}', qos=1)
+    readings = []
+    async for message in device.messages:
+        if str(message.topic) == "circadia/v1/rooms/study/activity":
+            assert not message.retain
+            readings.append(json.loads(bytes(message.payload)))
+            if len(readings) == 3:
+                break
+    assert [item["active"] for item in readings] == [True, False, None]
+    assert len({item["event_id"] for item in readings}) == 3
+    assert {item["sensor"] for item in readings} == {"chair"}
+
+
+async def _request_heat(device: aiomqtt.Client) -> None:
+    prefix = "circadia/v1/rooms/bath/heating/"
+    await device.publish(
+        "zigbee2mqtt/valve",
+        '{"local_temperature":18.5,"occupied_heating_setpoint":20}',
+        qos=1,
+    )
+    await device.publish(
+        prefix + "intent",
+        '{"action":"set_temperature","temperature":22,"duration":"45m"}',
+        qos=1,
+    )
+    async for message in device.messages:
+        if str(message.topic) == prefix + "state":
+            report = json.loads(bytes(message.payload))
+            if (
+                report["mode"] == "override"
+                and report["thermostats"]["valve"]["temperature"] is not None
+            ):
+                assert report["target_temperature"] == 22 and report["override_until"]
+                assert report["thermostats"]["valve"]["temperature"] == 18.5
+                measured = datetime.fromisoformat(
+                    report["thermostats"]["valve"]["measured_at"]
+                )
+                assert measured.utcoffset() == timedelta(0)
+                assert not report["control"]
+                break
+    await device.publish(prefix + "intent", '{"action":"clear_override"}', qos=1)
+    async for message in device.messages:
+        if str(message.topic) == prefix + "state":
+            report = json.loads(bytes(message.payload))
+            if report["mode"] == "schedule":
+                assert report["target_temperature"] == 20
+                assert report["override_until"] is None
+                break
 
 
 def _runner_with_socket_callbacks() -> asyncio.Runner:

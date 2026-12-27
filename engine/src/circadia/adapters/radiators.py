@@ -239,7 +239,14 @@ class Radiators:
         if temperature is not None or mode is not None or reading is not None:
             off = None if mode is None else mode == "off"
             self._inbox.put(
-                room, ThermostatReportEvent(address, temperature, off, reading)
+                room,
+                ThermostatReportEvent(
+                    address,
+                    temperature,
+                    off,
+                    reading.value if reading else None,
+                    reading.at if reading else None,
+                ),
             )
 
     def _read_temperature(self, report: StateReported) -> None:
@@ -256,15 +263,16 @@ class Radiators:
             self._readings[address] = _Reading(value, at)
 
 
-def _local_temperature(report: StateReported, climate: Climate) -> float | None:
+def _local_temperature(report: StateReported, climate: Climate) -> _Reading | None:
     local = _reported(report, climate.local_sensor)
     if report.device.available is False or not _valid_temperature(local):
         return None
+    at = None
     if climate.local_sensor and climate.local_sensor.key:
         at = report.device_state.updated_at.get(climate.local_sensor.key)
         if at and abs((report.at - at).total_seconds()) > _SYNC_SECONDS:
             return None
-    return local if -20 <= local <= 60 else None
+    return _Reading(local, at or report.at) if -20 <= local <= 60 else None
 
 
 def _valid_temperature(value: object) -> TypeGuard[float]:

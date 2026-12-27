@@ -1,5 +1,7 @@
 # MQTT reference
 
+For household presence, room discovery, live sensor changes and temporary heating requests, see the [home context API](home-context.md).
+
 ## What Circadia listens to
 
 | Topic | Message |
@@ -24,7 +26,7 @@ Circadia queues up to 256 live reports while z2mify replays a session. If the re
 
 ## What you can ask for
 
-Any intent may include a `correlation_id` string (1 to 128 characters).
+Any lighting intent may include a `correlation_id` string (1 to 128 characters).
 Circadia generates one if absent. The [timeline](timeline-api.md) carries it on the request and its immediate effects.
 
 | Intent | Effect |

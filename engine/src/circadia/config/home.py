@@ -119,6 +119,7 @@ class Presence(Model):
     devices: tuple[Label, ...] = ()
     away_after: Wait = 1200
     people: Mapping[Name, Person] = Field(default_factory=dict)
+    publish_people: bool = False
     accept_speakers: bool = False
     infer_single_occupant: bool = False
 

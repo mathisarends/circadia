@@ -1025,6 +1025,11 @@
           "title": "People",
           "type": "object"
         },
+        "publish_people": {
+          "default": false,
+          "title": "Publish People",
+          "type": "boolean"
+        },
         "accept_speakers": {
           "default": false,
           "title": "Accept Speakers",

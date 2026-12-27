@@ -17,6 +17,8 @@ class Thermostat:
     online: bool = True
     switched_off: bool = False
     window: Window = field(default_factory=Window)
+    local_temperature: float | None = None
+    measured_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +27,7 @@ class Hold:
     share_at: float
     until: float | None
     phase: datetime | None = None
+    remote: bool = False
 
 
 @dataclass(frozen=True, slots=True)

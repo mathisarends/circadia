@@ -32,6 +32,8 @@ The first reading establishes a baseline. Any active phone indicates home. All o
 
 The recorder stores the person alias and result on change and refreshes the baseline hourly. With single-occupant inference enabled, a change records the complete household together. Raw router device names and MAC addresses stay out of these events. A recognized speaker can also be configured with `devices: []`. Their phone status stays unknown.
 
+By default, phone profiles stay off MQTT. Set `presence.publish_people: true` to share the current Wi-Fi status of each alias through the [home context API](home-context.md#phone-presence). This works with recording disabled. Grant each subscriber access to specific aliases in the broker ACL. Room assignments and recognized speech stay out of these snapshots.
+
 ## Locate a resident
 
 - With `infer_single_occupant: true`, fresh motion can suggest a room when exactly one configured person is home, every other person is known to be away and exactly one room is occupied. Every person needs a phone for this option. The result is marked `inferred`. Guests can invalidate the assumption.

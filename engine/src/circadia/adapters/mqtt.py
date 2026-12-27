@@ -7,6 +7,8 @@ from uuid import uuid4
 import aiomqtt
 
 from circadia.adapters.encoding import encode
+from circadia.adapters.feed import Feed
+from circadia.adapters.home_api import HomeApi
 from circadia.adapters.room_api import RequestDecoder, state_payload
 from circadia.adapters.timeline import PERSONAL_KINDS, Capture, Entry
 from circadia.adapters.topics import MqttTopic
@@ -18,6 +20,7 @@ _IDLE_CHECK_INTERVAL_SECONDS = 0.5
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _STABLE_SESSION_SECONDS = 30
+_SYNC_TIMEOUT_SECONDS = 10
 _ONLINE = "online"
 _OFFLINE = "offline"
 _CLEAR_RETAINED = ""
@@ -31,7 +34,11 @@ class MqttGateway:
         log: Journal,
         *,
         capture: Capture | None = None,
+        control_heating: bool = False,
     ) -> None:
+        self.home = HomeApi(clock, control_heating=control_heating)
+        self.home.rebind(config)
+        self._initial: set[str] = set()
         self._capture = capture
         self._speakers = capture is not None and config.home.presence.accept_speakers
         self._rooms = frozenset(config.rooms)
@@ -54,6 +61,7 @@ class MqttGateway:
             self._events.put_nowait(entry)
 
     async def rebind(self, config: Config) -> None:
+        self.home.rebind(config)
         removed = self._rooms.difference(config.rooms)
         added = config.rooms.keys() - self._rooms
         self._rooms = frozenset(config.rooms)
@@ -70,8 +78,9 @@ class MqttGateway:
             await self._retain_state(room, _CLEAR_RETAINED)
 
     async def publish(self, room: str, state: State) -> None:
-        client = self._client
-        if client is None or self._engine is None or room not in self._rooms:
+        if self._client is None or self._engine is None:
+            return
+        if room not in self._rooms or room in self._initial:
             return
         policy = self._engine.policy(room)
         payload = state_payload(
@@ -124,16 +133,23 @@ class MqttGateway:
     async def _session(
         self, client: aiomqtt.Client, engine: Engine, inbox: RoomInbox
     ) -> None:
+        feed = self.home.feed
         self._publish_error = None
-        self._client = client
         try:
+            await self._reconcile(client, inbox)
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
+            await client.subscribe(MqttTopic.HEATING_FILTER, qos=1)
             if self._speakers:
                 await self._subscription(client)
-            for room, state in tuple(engine.states.items()):
-                await self.publish(room, state)
+            self._initial = set(engine.states)
+            self._client = client
+            for room in tuple(engine.states):
+                self._initial.remove(room)
+                if room in engine.states:
+                    await self.publish(room, engine.states[room])
                 if self._publish_error is not None:
                     raise self._publish_error
+            await feed.connect(client)
             await _retain(client, MqttTopic.STATUS, _ONLINE)
             stream = asyncio.create_task(self._stream(client))
             try:
@@ -143,7 +159,30 @@ class MqttGateway:
                 await asyncio.gather(stream, return_exceptions=True)
         finally:
             self._client = None
+            self._initial.clear()
+            feed.disconnect()
             self._events = asyncio.Queue(maxsize=256)
+
+    async def _reconcile(self, client: aiomqtt.Client, inbox: RoomInbox) -> None:
+        for topic in (
+            MqttTopic.PEOPLE_FILTER,
+            MqttTopic.CAPABILITIES_FILTER,
+            MqttTopic.HEATING_STATE_FILTER,
+            MqttTopic.SYNC,
+        ):
+            await client.subscribe(topic, qos=1)
+        marker = uuid4().hex
+        await client.publish(MqttTopic.SYNC, marker, qos=1, retain=False)
+        try:
+            async with asyncio.timeout(_SYNC_TIMEOUT_SECONDS):
+                async for message in client.messages:
+                    if str(message.topic) != MqttTopic.SYNC:
+                        self._dispatch(message, inbox)
+                    elif not message.retain and message.payload == marker.encode():
+                        return
+        except TimeoutError as exc:
+            raise aiomqtt.MqttError("Missing broker echo on circadia/v1/sync") from exc
+        raise aiomqtt.MqttError("Disconnected during snapshot reconciliation")
 
     async def _subscription(self, client: aiomqtt.Client) -> None:
         try:
@@ -170,7 +209,7 @@ class MqttGateway:
 
     async def _consume(self, client: aiomqtt.Client, inbox: RoomInbox) -> None:
         messages = _messages_with_idle_checks(
-            client, idle_seconds=_IDLE_CHECK_INTERVAL_SECONDS
+            client, self.home.feed, idle_seconds=_IDLE_CHECK_INTERVAL_SECONDS
         )
         async with aclosing(messages):
             async for message in messages:
@@ -187,6 +226,11 @@ class MqttGateway:
         try:
             if not isinstance(message.payload, (bytes, bytearray)):
                 raise ValueError("Expected a byte payload")
+            if topic.startswith((MqttTopic.ROOMS, MqttTopic.PEOPLE)):
+                self.home.receive(
+                    topic, bytes(message.payload), retained=message.retain
+                )
+                return
             request = self._requests.request(
                 topic,
                 bytes(message.payload),
@@ -233,21 +277,30 @@ def _engine_client(settings: MqttSettings) -> aiomqtt.Client:
 
 
 async def _messages_with_idle_checks(
-    client: aiomqtt.Client, *, idle_seconds: float
+    client: aiomqtt.Client, feed: Feed, *, idle_seconds: float
 ) -> AsyncGenerator[aiomqtt.Message | None]:
     messages = client.messages
     pending = asyncio.create_task(anext(messages))
+    changed = asyncio.create_task(feed.changed.wait())
     try:
         while True:
-            done, _ = await asyncio.wait({pending}, timeout=idle_seconds)
-            if not done:
+            done, _ = await asyncio.wait(
+                {pending, changed},
+                timeout=idle_seconds,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if changed in done:
+                await feed.flush(client)
+                changed = asyncio.create_task(feed.changed.wait())
+            if pending not in done:
                 yield None
                 continue
             yield pending.result()
             pending = asyncio.create_task(anext(messages))
     finally:
         pending.cancel()
-        await asyncio.gather(pending, return_exceptions=True)
+        changed.cancel()
+        await asyncio.gather(pending, changed, return_exceptions=True)
 
 
 async def _retain(client: aiomqtt.Client, topic: str, payload: str) -> None:
