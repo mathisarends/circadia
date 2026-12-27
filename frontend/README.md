@@ -6,7 +6,7 @@ The flat as a 3D floor plan, with its light course over the day. Built with
 Start the [backend](../backend/README.md) in the repository root and the app in this folder.
 
 ```sh
-uv run --locked uvicorn backend.main:app
+uv run --locked fastapi-canon serve
 ```
 
 ```sh

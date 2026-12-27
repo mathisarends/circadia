@@ -10,7 +10,7 @@ and reports live what happens in it. The preview simulates lamps, sensors and pe
 Run this from the repository root.
 
 ```sh
-uv run --locked uvicorn backend.main:app
+uv run --locked fastapi-canon serve
 ```
 
 The first start copies a [sample home](src/backend/features/home/infrastructure/sample) to
@@ -22,6 +22,9 @@ The first start copies a [sample home](src/backend/features/home/infrastructure/
 | `BACKEND_FRONTEND_BASE_URL` | `http://localhost:5173`, the only origin a browser may connect from |
 | `BACKEND_LOG_LEVEL` | `INFO` |
 | `BACKEND_LIVE_CLIMATE` | `false` |
+
+If the server cannot start because a setting is invalid, `uv run --locked python -m backend.main`
+names the setting.
 
 Set `BACKEND_LIVE_CLIMATE=true` to read live climate reports from the running
 engine every 30 seconds. Configure the same home and MQTT credentials as the

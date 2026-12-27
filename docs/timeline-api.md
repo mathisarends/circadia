@@ -11,7 +11,7 @@ Try the kitchen [example](timeline.md#try-a-visit-without-hardware) first. From 
 ```sh
 export BACKEND_TIMELINE="$PWD/kitchen.db"
 export BACKEND_TIMELINE_READ_TOKEN="$(uv run --locked python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-uv run --locked uvicorn backend.main:app
+uv run --locked fastapi-canon serve
 ```
 
 For the live home, point `BACKEND_TIMELINE` at the engine's `CIRCADIA_TIMELINE`. Give each permission its own unpredictable bearer token of at least 24 characters. Unset permissions deny all requests. Use the Authorization header. Keep tokens out of URLs, logs and committed files.

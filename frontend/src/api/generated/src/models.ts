@@ -178,7 +178,7 @@ export type LampSchema = {
   z: number;
 };
 export type LampStateSchema = {
-  id: string;
+  id: LampId;
   isOn: boolean;
   light: LightSchema;
 };
@@ -286,10 +286,10 @@ export type PhaseSchema = {
 export type Place = "person.home" | "person.visit";
 export type Point = [number, number];
 export type PreviewHeldEvent = {
-  roomId: string;
+  roomId: RoomId;
 };
 export type PreviewHoldParams = {
-  roomId: string;
+  roomId: RoomId;
 };
 export type PreviewNotHeldProblem = {
   code: "preview_not_held";
@@ -303,7 +303,7 @@ export type PreviewNotHeldProblem = {
 export type PreviewNotHeldProblemEmbedded = globalThis.Pick<PreviewNotHeldProblem, "code" | "detail" | "instance" | "title" | "type"> & {status?: never; [key: string]: unknown};
 export type PreviewShowParams = {
   lights: { [key: string]: LightSchema };
-  roomId: string;
+  roomId: RoomId;
 };
 export type HttpProblem = {
   code: string;
@@ -403,7 +403,7 @@ export type SensorSchema = {
 };
 export type SensorStateSchema = {
   battery: number;
-  id: string;
+  id: SensorId;
   isActive: boolean;
 };
 export type Snapshot = {

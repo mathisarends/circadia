@@ -451,7 +451,8 @@
           "id": {
             "minLength": 1,
             "title": "Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "LampId"
           },
           "kind": {
             "$ref": "#/components/schemas/LampKind"
@@ -464,7 +465,8 @@
             "description": "The room of the lamp in Hue",
             "minLength": 1,
             "title": "Roomid",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           },
           "x": {
             "title": "X",
@@ -492,7 +494,8 @@
           "id": {
             "minLength": 1,
             "title": "Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "LampId"
           },
           "isOn": {
             "title": "Ison",
@@ -602,7 +605,8 @@
           "roomId": {
             "minLength": 1,
             "title": "Roomid",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           }
         },
         "required": [
@@ -616,7 +620,8 @@
         "properties": {
           "room_id": {
             "title": "Room Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           }
         },
         "required": [
@@ -670,7 +675,8 @@
           },
           "room_id": {
             "title": "Room Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           }
         },
         "required": [
@@ -876,7 +882,8 @@
           "id": {
             "minLength": 1,
             "title": "Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           },
           "lamps": {
             "items": {
@@ -994,7 +1001,8 @@
           "id": {
             "minLength": 1,
             "title": "Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "SensorId"
           },
           "name": {
             "title": "Name",
@@ -1012,7 +1020,8 @@
             "anyOf": [
               {
                 "minLength": 1,
-                "type": "string"
+                "type": "string",
+                "x-canon-brand": "RoomId"
               },
               {
                 "type": "null"
@@ -1058,7 +1067,8 @@
           "id": {
             "minLength": 1,
             "title": "Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "SensorId"
           },
           "isActive": {
             "title": "Isactive",
@@ -1191,7 +1201,8 @@
           "id": {
             "minLength": 1,
             "title": "Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           },
           "name": {
             "title": "Name",
@@ -1360,7 +1371,8 @@
           "required": true,
           "schema": {
             "title": "Room Id",
-            "type": "string"
+            "type": "string",
+            "x-canon-brand": "RoomId"
           }
         },
         {

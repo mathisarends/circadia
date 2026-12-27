@@ -33,9 +33,10 @@ async def hold(
     idempotent=True,
 )
 async def show(
-    room_id: RoomId, lights: dict[LampId, LightSchema], session: Inject[PreviewSession]
+    room_id: RoomId, lights: dict[str, LightSchema], session: Inject[PreviewSession]
 ) -> None:
     lamps = {
-        lamp: Light(light.brightness, light.warmth) for lamp, light in lights.items()
+        LampId(lamp): Light(light.brightness, light.warmth)
+        for lamp, light in lights.items()
     }
     await session.show(room_id, lamps)

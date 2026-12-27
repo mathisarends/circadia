@@ -11,7 +11,9 @@ import {
   type Client,
   type HomeEventSchema,
   type HomeSchema,
+  type LampId,
   type LampStateSchema,
+  type SensorId,
   type SensorStateSchema,
   type SnapshotEvent,
 } from "./generated/src";
@@ -32,8 +34,8 @@ export class LiveLink implements HomeLink {
   savedHome!: SavedHome;
   private readonly api: Client;
   private readonly offline = new Delay();
-  private readonly lamps = new Map<string, LampStateSchema>();
-  private readonly sensors = new Map<string, SensorStateSchema>();
+  private readonly lamps = new Map<LampId, LampStateSchema>();
+  private readonly sensors = new Map<SensorId, SensorStateSchema>();
   private studio: Studio | null = null;
   private latest!: HomeSchema;
   private agreed!: Plan;
