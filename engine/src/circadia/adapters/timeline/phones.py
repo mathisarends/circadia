@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from typing import Self
 
 from circadia.adapters.timeline.events import PersonPresence
 from circadia.application import Clock
@@ -32,6 +33,14 @@ class Profiles:
         self.live: Callable[[PersonPresence], None] | None = None
         self._previous: dict[str, _Sample] = {}
         self._refresh = False
+
+    def resume(self, previous: Self) -> None:
+        self._previous = {
+            person: sample
+            for person, sample in previous._previous.items()
+            if self._people.get(person) == previous._people[person]
+        }
+        self.refresh()
 
     def refresh(self) -> None:
         self._refresh = True

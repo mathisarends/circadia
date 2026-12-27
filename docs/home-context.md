@@ -1,6 +1,8 @@
 # Home context and heating over MQTT
 
-An assistant such as Cara can use these topics without access to Hue, Zigbee2MQTT or the router. Circadia continues running the home while the assistant is disconnected. The [lighting API](mqtt.md) still works on its original topics. No assistant, backend or timeline database is required for MQTT v1.
+Assistants can use MQTT without accessing Hue, Zigbee2MQTT or the router.
+Circadia runs independently of assistants, the backend and the timeline.
+The [lighting API](mqtt.md) keeps its original topics.
 
 ## Subscribe
 
@@ -9,9 +11,11 @@ The service uses QoS 1 and JSON for the following topics. Subscribe to
 reports as unavailable. Rebuild the cache on reconnect. A retained snapshot
 describes the latest state. Receiving it does not mean someone just arrived.
 
-Remove a cached entry on an empty payload, even if the deletion arrives twice.
-The engine clears removed v1 snapshots on a live reload. On startup it also
-checks the broker for obsolete room and person snapshots from a previous run.
+Empty payloads delete cached entries. Handle duplicate deletions.
+Circadia clears obsolete snapshots on reload. On each connection it waits
+for its own non-retained message on `circadia/v1/sync` and clears obsolete
+snapshots before announcing `online`. Grant the engine read and write access
+to this topic.
 Use one engine per topic namespace.
 
 | Topic | Retained | Purpose |

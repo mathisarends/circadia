@@ -20,6 +20,7 @@ _IDLE_CHECK_INTERVAL_SECONDS = 0.5
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 _STABLE_SESSION_SECONDS = 30
+_SYNC_TIMEOUT_SECONDS = 10
 _ONLINE = "online"
 _OFFLINE = "offline"
 _CLEAR_RETAINED = ""
@@ -135,14 +136,9 @@ class MqttGateway:
         feed = self.home.feed
         self._publish_error = None
         try:
+            await self._reconcile(client, inbox)
             await client.subscribe(MqttTopic.ROOM_INTENT_FILTER, qos=1)
             await client.subscribe(MqttTopic.HEATING_FILTER, qos=1)
-            for snapshots in (
-                MqttTopic.PEOPLE_FILTER,
-                MqttTopic.CAPABILITIES_FILTER,
-                MqttTopic.HEATING_STATE_FILTER,
-            ):
-                await client.subscribe(snapshots, qos=1)
             if self._speakers:
                 await self._subscription(client)
             self._initial = set(engine.states)
@@ -166,6 +162,27 @@ class MqttGateway:
             self._initial.clear()
             feed.disconnect()
             self._events = asyncio.Queue(maxsize=256)
+
+    async def _reconcile(self, client: aiomqtt.Client, inbox: RoomInbox) -> None:
+        for topic in (
+            MqttTopic.PEOPLE_FILTER,
+            MqttTopic.CAPABILITIES_FILTER,
+            MqttTopic.HEATING_STATE_FILTER,
+            MqttTopic.SYNC,
+        ):
+            await client.subscribe(topic, qos=1)
+        marker = uuid4().hex
+        await client.publish(MqttTopic.SYNC, marker, qos=1, retain=False)
+        try:
+            async with asyncio.timeout(_SYNC_TIMEOUT_SECONDS):
+                async for message in client.messages:
+                    if str(message.topic) != MqttTopic.SYNC:
+                        self._dispatch(message, inbox)
+                    elif not message.retain and message.payload == marker.encode():
+                        return
+        except TimeoutError as exc:
+            raise aiomqtt.MqttError("Missing broker echo on circadia/v1/sync") from exc
+        raise aiomqtt.MqttError("Disconnected during snapshot reconciliation")
 
     async def _subscription(self, client: aiomqtt.Client) -> None:
         try:

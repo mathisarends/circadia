@@ -8,6 +8,7 @@ topic read circadia/observations/speaker
 topic readwrite circadia/rooms/+/state
 topic readwrite circadia/status
 topic write circadia/events
+topic readwrite circadia/v1/sync
 topic write circadia/v1/home/state
 topic readwrite circadia/v1/people/+/home
 topic readwrite circadia/v1/rooms/+/capabilities

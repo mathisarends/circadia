@@ -7,6 +7,7 @@ class MqttTopic(StrEnum):
     STATE_SUFFIX = "/state"
     ROOM_INTENT_FILTER = f"{ROOM_PREFIX}+{INTENT_SUFFIX}"
     STATUS = "circadia/status"
+    SYNC = "circadia/v1/sync"
     EVENTS = "circadia/events"
     SPEAKER = "circadia/observations/speaker"
     HOME = "circadia/v1/home/state"

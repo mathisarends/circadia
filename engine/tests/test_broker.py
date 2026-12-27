@@ -667,12 +667,13 @@ async def _home_context(config: Config, port: int) -> dict[str, str]:
         )
         service = asyncio.create_task(serve(config, simulate_lights=True))
         try:
-            async for message in device.messages:
-                if message.payload == b"online":
-                    break
+            cleared = False
             async for message in device.messages:
                 if str(message.topic) == removed and not message.payload:
+                    cleared = True
+                if message.payload == b"online":
                     break
+            assert cleared, "The old person snapshot was still available at startup"
             await device.unsubscribe(removed)
             await device.subscribe("circadia/v1/#", qos=1)
             await device.subscribe("circadia/rooms/study/state", qos=1)
