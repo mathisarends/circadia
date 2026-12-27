@@ -35,12 +35,17 @@ class Profiles:
         self._refresh = False
 
     def resume(self, previous: Self) -> None:
-        self._previous = {
-            person: sample
-            for person, sample in previous._previous.items()
-            if self._people.get(person) == previous._people[person]
-        }
+        for person, profile in self._people.items():
+            sample = previous.last_sample(person, profile.devices)
+            if sample is not None:
+                self._previous[person] = sample
         self.refresh()
+
+    def last_sample(self, person: str, devices: tuple[str, ...]) -> _Sample | None:
+        profile = self._people.get(person)
+        if profile is None or profile.devices != devices:
+            return None
+        return self._previous.get(person)
 
     def refresh(self) -> None:
         self._refresh = True
