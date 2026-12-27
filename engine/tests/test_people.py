@@ -93,6 +93,15 @@ def test_a_voice_is_evidence_with_a_time_limit(tmp_path: Path) -> None:
     assert stay.ending == Ending.EXPIRED and stay.duration_seconds == 387
 
 
+def test_future_windows_exclude_stays_that_are_still_open(tmp_path: Path) -> None:
+    db = tmp_path / "home.db"
+    store = EventStore(db)
+    timeline = Timeline(db)
+    store.append([_phone(1, home=True), _voice(2, "kitchen")], now=_at(5))
+    assert len(timeline.stays(_at(5), StayFilter(since=_at(3)))) == 2
+    assert not timeline.stays(_at(5), StayFilter(since=_at(6)))
+
+
 def test_contradictory_reports_do_not_assign_rooms(tmp_path: Path) -> None:
     db = tmp_path / "home.db"
     store = EventStore(db)
