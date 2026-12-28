@@ -60,10 +60,7 @@ class LocalRecords(Records):
 
     @override
     async def people(self) -> Household:
-        def read(history: Timeline) -> Household:
-            return history.people(datetime.now(UTC))
-
-        return await self._read(read)
+        return await self._read(lambda history: history.people(datetime.now(UTC)))
 
     @override
     async def stays(
