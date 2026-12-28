@@ -1,9 +1,9 @@
-import type { createClient } from "./client.js";
-import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
-import { createHttp, type Http } from "./runtime/http.js";
-import { WebSocketClient } from "./runtime/websocket/client.js";
-import { WebSocketRenewals } from "./runtime/websocket/core.js";
-import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
+import type { createClient } from "./client.ts";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./transport/auth.ts";
+import { createHttp, type Http } from "./transport/http.ts";
+import { WebSocketClient } from "./transport/websocket/client.ts";
+import { WebSocketRenewals } from "./transport/websocket/core.ts";
+import type { WebSocketConnectionState } from "./transport/websocket/index.ts";
 
 export interface ClientOptions extends ClientConfig {
   auth?: ClientAuth;
@@ -61,7 +61,7 @@ export abstract class Resource {
 }
 
 /** A dedicated WebSocket connection that runs one namespace's operations. */
-export abstract class Session extends Resource implements AsyncDisposable {
+export abstract class SessionResource extends Resource implements AsyncDisposable {
   readonly #client: WebSocketClient;
 
   constructor(connection: Connection) {
