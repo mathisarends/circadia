@@ -10,7 +10,7 @@ import type {
   RoomLightSchema,
   RoomSchema,
   SensorSchema,
-} from "./generated/src";
+} from "./generated/src/home";
 
 export interface Plan {
   phases: PhaseSchema[];

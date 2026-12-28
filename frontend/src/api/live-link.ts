@@ -5,18 +5,14 @@ import type { Lamp, Light, Room, Sensor } from "../home/types";
 import type { HomeLink } from "../studio/home-link";
 import type { SwitchedLight } from "../studio/lights";
 import type { Studio } from "../studio/studio";
-import {
-  createClient,
-  TransportError,
-  type Client,
-  type HomeEventSchema,
-  type HomeSchema,
-  type LampId,
-  type LampStateSchema,
-  type SensorId,
-  type SensorStateSchema,
-  type SnapshotEvent,
-} from "./generated/src";
+import { createClient, TransportError, type Client, type LampId, type SensorId } from "./generated/src";
+import type {
+  HomeEventSchema,
+  HomeSchema,
+  LampStateSchema,
+  SensorStateSchema,
+  SnapshotEvent,
+} from "./generated/src/home";
 import { LivePreview } from "./live-preview";
 import { changeBetween, planOf, savedHomeFrom, type Plan } from "./wire";
 

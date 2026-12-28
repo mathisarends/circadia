@@ -1,38 +1,17 @@
-export { createClient, type Client } from "./client.js";
+export { createClient, type Client } from "./client.ts";
 export type {
   ClientOptions,
   WebSocketOptions,
   WebSocketAdapter,
   WebSocketConnectOptions,
-} from "./context.js";
+} from "./context.ts";
 export type {
   ClientAuth,
   AuthContext,
   AuthCredentials,
-} from "./runtime/auth.js";
-export * from "./models.js";
-export { problemFrom } from "./problems.js";
-export type {
-  ProblemByCode,
-  HealthGetProblem,
-  HomeChangeProblem,
-  HomeGetProblem,
-  HomeWatchProblem,
-  PreviewHoldProblem,
-  PreviewShowProblem,
-  SimulationLeaveRoomProblem,
-  SimulationReportMotionProblem,
-  SimulationSimulateDayProblem,
-  SimulationSwitchLampProblem,
-  TimelineEventsProblem,
-  TimelinePeopleProblem,
-  TimelinePeriodsProblem,
-  TimelineRecognizeProblem,
-  TimelineReportsProblem,
-  TimelineRequestProblem,
-  TimelineStateProblem,
-  TimelineStaysProblem,
-} from "./problems.js";
+} from "./transport/auth.ts";
+export { problemFrom } from "./problems.ts";
+export type { ProblemByCode } from "./problems.ts";
 export {
   ApiError,
   ProblemError,
@@ -40,13 +19,13 @@ export {
   TransportError,
   type Problem,
   type ValidationIssue,
-} from "./runtime/problem.js";
-export type { HttpOptions } from "./runtime/http.js";
+} from "./transport/problem.ts";
+export type { HttpOptions } from "./transport/http.ts";
 export {
   HttpError,
   HttpTimeoutError,
   isHttpError,
-} from "./runtime/http-errors.js";
+} from "./transport/http-errors.ts";
 export type {
   ClientTransport,
   WebSocketClientCall,
@@ -58,7 +37,7 @@ export type {
   ConnectionName,
   Endpoint,
   WebSocketRequestOptions,
-} from "./runtime/websocket/index.js";
+} from "./transport/websocket/index.ts";
 export {
   WebSocketError,
   WebSocketConnectError,
@@ -67,10 +46,7 @@ export {
   WebSocketRequestTimeoutError,
   WebSocketResponseValidationError,
   WebSocketTransportError,
-  HomeRejectedError as WebSocketHomeRejectedError,
-  DeviceNotFoundError as WebSocketDeviceNotFoundError,
-  PreviewNotHeldError as WebSocketPreviewNotHeldError,
-} from "./runtime/websocket/index.js";
+} from "./transport/websocket/index.ts";
 export const problemCodes = {
   deviceNotFound: "device_not_found",
   forbiddenOrigin: "forbidden_origin",
@@ -84,3 +60,24 @@ export const problemCodes = {
   timelineUnavailable: "timeline_unavailable",
   validationError: "validation_error",
 } as const;
+export { LampId, RoomId, SensorId } from "./models.ts";
+export type {
+  DeviceNotFoundProblem,
+  DeviceNotFoundProblemEmbedded,
+  ForbiddenOriginProblem,
+  HomeRejectedProblem,
+  HomeRejectedProblemEmbedded,
+  HttpProblem,
+  InternalServerProblem,
+  RequestValidationProblem,
+} from "./models.ts";
+export type { LightSchema } from "./events.ts";
+export {
+  DeviceNotFoundError as WebSocketDeviceNotFoundError,
+  HomeRejectedError as WebSocketHomeRejectedError,
+} from "./transport/websocket/index.ts";
+export * as health from "./health/index.ts";
+export * as home from "./home/index.ts";
+export * as preview from "./preview/index.ts";
+export * as simulation from "./simulation/index.ts";
+export * as timeline from "./timeline/index.ts";

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { HomeSchema } from "../../src/api/generated/src";
+import type { HomeSchema } from "../../src/api/generated/src/home";
 import { changeBetween, planOf, savedHomeFrom } from "../../src/api/wire";
 import { freeId } from "../../src/core/collections";
 import { SAMPLE_HOME } from "../../src/demo/sample-home";
