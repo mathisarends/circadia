@@ -30,6 +30,9 @@ The first start copies a [sample home](src/backend/features/home/infrastructure/
 | `BACKEND_LOG_LEVEL` | `INFO` |
 | `BACKEND_LIVE_CLIMATE` | `false` |
 
+Logs go to stderr. They name failed background runs but leave out successful ones, because the
+backend checks the home files every second.
+
 If a setting is invalid, `fastapi-canon serve` names the field without printing its value.
 For example, `EnvSettings.frontend_base_url` refers to `BACKEND_FRONTEND_BASE_URL`.
 

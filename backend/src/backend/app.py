@@ -40,6 +40,7 @@ def _composition(env: EnvSettings) -> Composition:
         logging=Logging(
             format="console",
             level=env.log_level,
+            overrides={"fastapi_canon.operations": "WARNING"},
             requests=RequestLogging(exclude_success=["/health"]),
         ),
         prefix="/api/v1",

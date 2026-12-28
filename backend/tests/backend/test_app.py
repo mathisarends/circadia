@@ -85,6 +85,13 @@ async def _changed_home(watched: MessageStream) -> dict[str, Any]:
             return event["home"]
 
 
+def _keep_the_hall_lit_for_two_minutes(home_directory: Path) -> None:
+    config = home_directory / "circadia.yml"
+    before = config.read_text(encoding="utf-8")
+    after = before.replace("turn_off_after: 90s", "turn_off_after: 2m")
+    config.write_text(after, encoding="utf-8")
+
+
 async def test_an_edit_to_the_files_reaches_an_open_screen(tmp_path: Path) -> None:
     app = create_app()
     async with (
@@ -93,15 +100,31 @@ async def test_an_edit_to_the_files_reaches_an_open_screen(tmp_path: Path) -> No
         screen.stream("home.watch") as watched,
     ):
         await watched.next(timeout_seconds=5)
-        config = tmp_path / "circadia.yml"
-        before = config.read_text(encoding="utf-8")
-        after = before.replace("turn_off_after: 90s", "turn_off_after: 2m")
-        config.write_text(after, encoding="utf-8")
+        _keep_the_hall_lit_for_two_minutes(tmp_path)
 
         home = await _changed_home(watched)
 
     hold_seconds = {room["id"]: room["holdSeconds"] for room in home["rooms"]}
     assert hold_seconds["flur"] == 120
+
+
+async def test_successful_background_runs_leave_no_log_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = create_app()
+    async with (
+        running(app),
+        WebSocketTestClient(app, "/api/v1/live") as screen,
+        screen.stream("home.watch") as watched,
+    ):
+        await watched.next(timeout_seconds=5)
+        _keep_the_hall_lit_for_two_minutes(tmp_path)
+
+        await _changed_home(watched)
+
+    logs = capsys.readouterr().err
+    assert "home.watch" in logs
+    assert "job.completed" not in logs
 
 
 async def test_live_climate_reaches_an_open_screen(
