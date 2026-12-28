@@ -139,12 +139,9 @@ class Capture:
             )
 
     def profiles(self, clock: Clock) -> Profiles | None:
-        def report(presence: PersonPresence) -> None:
-            self._writer.emit("fritz", presence)
-
         self._profiles = None
         if self._config.home.presence.people:
-            self._profiles = Profiles(self._config, clock, report)
+            self._profiles = Profiles(self._config, clock, self._report_presence)
         return self._profiles
 
     def speaker(self, body: bytes, now: datetime) -> None:
@@ -156,6 +153,9 @@ class Capture:
             light = replace(light, origin=Origin.REQUESTED)
         name = self._config.lamp_names(room).get(lamp, lamp)
         self._writer.emit("hue", light, room=room, device=name)
+
+    def _report_presence(self, presence: PersonPresence) -> None:
+        self._writer.emit("fritz", presence)
 
     def _changed(self, room: str, source: str, value: Climate | Lighting) -> None:
         key = (room, value.kind)

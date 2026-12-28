@@ -580,21 +580,22 @@ async def _observed_request(observer: aiomqtt.Client, database: Path) -> None:
     raise AssertionError("Closed event stream")
 
 
+class _TwoPhoneRouter:
+    def __init__(self, **_options: object) -> None:
+        pass
+
+    def get_hosts_info(self) -> list[dict[str, object]]:
+        return [
+            {"name": "Phone A", "mac": "first", "status": True},
+            {"name": "Phone B", "mac": "second", "status": False},
+        ]
+
+
 @pytest.mark.broker
 def test_home_context_and_heating_over_mqtt(
     broker: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class Router:
-        def __init__(self, **_options: object) -> None:
-            pass
-
-        def get_hosts_info(self) -> list[dict[str, object]]:
-            return [
-                {"name": "Phone A", "mac": "first", "status": True},
-                {"name": "Phone B", "mac": "second", "status": False},
-            ]
-
-    monkeypatch.setattr(fritz, "FritzHosts", Router)
+    monkeypatch.setattr(fritz, "FritzHosts", _TwoPhoneRouter)
     monkeypatch.setenv("FRITZ_USERNAME", "fake")
     monkeypatch.setenv("FRITZ_PASSWORD", "fake")
     monkeypatch.setenv("MQTT_HOST", "127.0.0.1")
