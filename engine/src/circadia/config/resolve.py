@@ -8,7 +8,14 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import available_timezones
 
-from circadia.config.behavior import AdaptiveRange, Behavior, HueVariant, Light, Rule
+from circadia.config.behavior import (
+    AdaptiveRange,
+    Behavior,
+    Heating,
+    HueVariant,
+    Light,
+    Rule,
+)
 from circadia.config.documents import Document, read_document
 from circadia.config.home import Home, HomeRoom, Sensor, light_scenes
 from circadia.config.names import look_up
@@ -318,23 +325,7 @@ class _Resolver:
 
     def _heating(self, place: Place, room: HomeRoom) -> HeatingPolicy | None:
         plan = room.heating
-        starts: dict[Start, float] = {}
-        phases = self._home.phases
-        if plan is not None:
-            for key, value in plan.schedule.items():
-                where = self._origin(place, "heating", "schedule", key)
-                if not is_clock(key) and key not in phases:
-                    self._mistakes.add(
-                        where, suggest(f'Unknown phase "{key}".', key, phases)
-                    )
-                    continue
-                if value == _SKIP:
-                    continue
-                raw = phases[key].at if key in phases else key
-                start = start_of(raw)
-                if start in starts:
-                    self._mistakes.add(where, f"Another heating entry starts at {raw}.")
-                starts[start] = value
+        starts = self._heating_starts(place, plan) if plan is not None else {}
         fixed, calendar = schedules(starts, self._home)
         if plan is None or not fixed:
             self._mistakes.add(
@@ -353,6 +344,25 @@ class _Resolver:
             window_detection=plan.window_detection,
             room_sensor=room.climate_sensor if plan.use_room_temperature else None,
         )
+
+    def _heating_starts(self, place: Place, plan: Heating) -> dict[Start, float]:
+        starts: dict[Start, float] = {}
+        phases = self._home.phases
+        for key, value in plan.schedule.items():
+            where = self._origin(place, "heating", "schedule", key)
+            if not is_clock(key) and key not in phases:
+                self._mistakes.add(
+                    where, suggest(f'Unknown phase "{key}".', key, phases)
+                )
+                continue
+            if value == _SKIP:
+                continue
+            raw = phases[key].at if key in phases else key
+            start = start_of(raw)
+            if start in starts:
+                self._mistakes.add(where, f"Another heating entry starts at {raw}.")
+            starts[start] = value
+        return starts
 
     def _room(self, name: str, room: HomeRoom) -> Room | None:
         place = ("rooms", name)
