@@ -182,6 +182,16 @@ def test_invalid_setpoints_are_rejected(value: str) -> None:
     [
         ("morning: 23", "missing: 23", "Unknown phase"),
         ('"09:00": 19', '"06:30": 19', "Another heating entry"),
+        ("{night: 16}", "{morning: skip, night: skip}", "at least one fixed start"),
+        (
+            "defaults:\n"
+            "  heating: {schedule: {morning: 21, night: 18}, away: 17}\n"
+            "rooms:\n"
+            "  bad:\n"
+            '    heating: {schedule: {morning: 23, "09:00": 19}}\n',
+            "rooms:\n  bad:\n",
+            "at least one fixed start",
+        ),
         ("[phone]", "[phone, Phone]", "only once"),
         (
             "  schlafzimmer:",

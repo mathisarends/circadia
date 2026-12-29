@@ -202,29 +202,26 @@ def _snapshot_delta(previous: LightUpdate, light: Light) -> LightEvent:
     data: dict[str, object] = {"id": light.id}
     if previous.is_on is not None and previous.is_on != light.is_on:
         data["on"] = light.on
-    if light.is_on:
-        if (
-            previous.brightness is not None
-            and light.brightness is not None
-            and abs(previous.brightness - light.brightness) > _BRIGHTNESS_ROUNDING
-        ):
-            data["dimming"] = {"brightness": light.brightness}
-        if (
-            previous.mirek is not None
-            and light.mirek is not None
-            and light.color_temperature
-        ):
-            switched_to_color = (
-                light.color_temperature.mirek_valid is False and light.xy
-            )
-            if switched_to_color:
-                data["color"] = light.color
-            elif abs(previous.mirek - light.mirek) > _MIREK_ROUNDING:
-                data["color_temperature"] = light.color_temperature
-        if previous.xy and light.xy:
-            shift = max(
-                abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y)
-            )
-            if shift > _COLOR_ROUNDING:
-                data["color"] = light.color
+    if not light.is_on:
+        return LightEvent.model_validate(data)
+    if (
+        previous.brightness is not None
+        and light.brightness is not None
+        and abs(previous.brightness - light.brightness) > _BRIGHTNESS_ROUNDING
+    ):
+        data["dimming"] = {"brightness": light.brightness}
+    if (
+        previous.mirek is not None
+        and light.mirek is not None
+        and light.color_temperature
+    ):
+        switched_to_color = light.color_temperature.mirek_valid is False and light.xy
+        if switched_to_color:
+            data["color"] = light.color
+        elif abs(previous.mirek - light.mirek) > _MIREK_ROUNDING:
+            data["color_temperature"] = light.color_temperature
+    if previous.xy and light.xy:
+        shift = max(abs(previous.xy.x - light.xy.x), abs(previous.xy.y - light.xy.y))
+        if shift > _COLOR_ROUNDING:
+            data["color"] = light.color
     return LightEvent.model_validate(data)

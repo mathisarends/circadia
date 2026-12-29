@@ -23,6 +23,9 @@ from circadia.domain import (
     TurnOff,
 )
 
+_WARM = {"color_temperature": {"mirek": 400}}
+_RED = {"color": {"xy": {"x": 0.6, "y": 0.3}}}
+
 
 def virtual_clock() -> VirtualClock:
     return VirtualClock(datetime(2026, 1, 1, 12, tzinfo=UTC), ZoneInfo("Europe/Berlin"))
@@ -211,6 +214,48 @@ async def test_hue_distinguishes_smart_off_from_lamp_power_loss_and_stream_gaps(
             (room, LightAvailabilityEvent(lamp, online=False)),
             (room, LightAvailabilityEvent(lamp, online=True)),
         ]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        (_WARM, {"color_temperature": {"mirek": 250}}, {"color_temperature"}),
+        (_WARM, {"color_temperature": {"mirek": 401}}, set()),
+        (
+            _WARM,
+            {"color_temperature": {"mirek": 400, "mirek_valid": False}} | _RED,
+            {"color"},
+        ),
+        (_RED, {"color": {"xy": {"x": 0.2, "y": 0.3}}}, {"color"}),
+        (_WARM, {"on": {"on": False}, "dimming": {"brightness": 10}}, {"power"}),
+    ],
+)
+async def test_changes_missed_by_the_stream_are_found_after_a_reconnect(
+    before: dict[str, object], after: dict[str, object], expected: set[str]
+) -> None:
+    config = load(Path("config/ambient.yml"))
+    lamp = lamp_id(config, "wohnzimmer", "stehlampe")
+    bridge = FakeBridge()
+    row: dict[str, object] = {
+        "id": lamp,
+        "owner": {"rid": lamp, "rtype": "device"},
+        "metadata": {"name": "fixture"},
+        "on": {"on": True},
+        "dimming": {"brightness": 45},
+        **before,
+    }
+    bridge.inventory["light"].append(row)
+    reports: list[ManualLightChangeEvent | LightAvailabilityEvent] = []
+
+    async with bridge.follow(
+        config, virtual_clock(), lambda _room, event: reports.append(event)
+    ):
+        row.update(after)
+        bridge.disconnect()
+        await bridge.settle()
+
+    changes = [e.properties for e in reports if isinstance(e, ManualLightChangeEvent)]
+    assert changes == ([frozenset(expected)] if expected else [])
 
 
 async def test_changes_during_the_inventory_after_a_reconnect_are_kept() -> None:
