@@ -88,7 +88,7 @@ CI runs these checks and builds the engine image. The broker integration test us
 
 The settings extend the shared [Smelt Policy](https://github.com/mathisarends/smelt/blob/v0.40.0/docs/policy.md). After upgrades, renew [.smelt/base.yml](.smelt/base.yml) with `uv run smelt policy sync`, not by hand. The project owns the Ruff settings in [.smelt/ruff.toml](.smelt/ruff.toml).
 
-[smelt.yml](smelt.yml) defines which modules may import each library. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They keep the system clock out of the domain and application layers so that a replay decides like the live engine.
+[smelt.yml](smelt.yml) defines which modules may import each library. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They name the modules that may read the system clock, so that a replay decides like the live engine.
 
 Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 

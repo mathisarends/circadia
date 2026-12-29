@@ -1,36 +1,29 @@
-from smelt.rules import calls, forbid
+from smelt.rules import calls, require
 
-forbid(
-    "project/wall-clock-in-domain",
-    calls.to("datetime.datetime.now").in_layer("domain"),
+require(
+    "project/wall-clock",
+    calls.to("datetime.datetime.now").only_in_modules(
+        "backend.features.*.infrastructure.**",
+        "circadia.adapters.clock",
+        "circadia.adapters.diagnostics",
+        "circadia.adapters.zigbee",
+        "circadia.calibration",
+        "circadia.cli.**",
+        "circadia.runtime",
+    ),
     hint=(
-        "Pass the time in as an argument so that a replay decides like the live engine."
+        "Take the time as an argument or call local() on the injected Clock so that a "
+        "replay decides like the live engine."
     ),
 )
 
-forbid(
-    "project/monotonic-clock-in-domain",
-    calls.to("time.monotonic").in_layer("domain"),
-    hint=(
-        "Pass the elapsed seconds in as an argument so that a replay decides like the "
-        "live engine."
+require(
+    "project/monotonic-clock",
+    calls.to("time.monotonic").only_in_modules(
+        "backend.features.*.infrastructure.clock", "circadia.adapters.clock"
     ),
-)
-
-forbid(
-    "project/wall-clock-in-application",
-    calls.to("datetime.datetime.now").in_layer("application"),
     hint=(
-        "Call local() on the injected Clock so that a replay decides like the live "
-        "engine."
-    ),
-)
-
-forbid(
-    "project/monotonic-clock-in-application",
-    calls.to("time.monotonic").in_layer("application"),
-    hint=(
-        "Call elapsed() on the injected Clock so that a replay decides like the live "
-        "engine."
+        "Take the elapsed seconds as an argument or call elapsed() on the injected "
+        "Clock so that a replay decides like the live engine."
     ),
 )
