@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping, Set
 from contextlib import asynccontextmanager
 from math import inf
 from uuid import UUID
 
 import httpx2
+import structlog
 from hueify import (
     Color,
     EventOverflowError,
@@ -48,7 +48,7 @@ from circadia.domain import (
     Undim,
 )
 
-_LOG = logging.getLogger(__name__)
+_LOG = structlog.get_logger(__name__)
 _INITIAL_RETRY_SECONDS = 1
 _MAX_RETRY_SECONDS = 30
 type _Report = Callable[[str, ManualLightChangeEvent | LightAvailabilityEvent], None]
@@ -465,7 +465,7 @@ async def _observe(watch_until_rebind: Callable[[], Awaitable[bool]]) -> None:
             if not rebound:
                 return
         except EventOverflowError:
-            _LOG.warning("Fell behind the Hue events. Reading the current state again.")
+            _LOG.warning("hue.events_overflowed", fallback="read_current_state")
         except StreamAuthenticationError:
             await asyncio.sleep(retry_seconds)
             retry_seconds = min(_MAX_RETRY_SECONDS, retry_seconds * 2)

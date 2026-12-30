@@ -9,6 +9,7 @@ import pytest
 from homes import example
 from hue_bridge import FakeBridge, until
 from hueify import Hue
+from structlog.testing import capture_logs
 
 from circadia.adapters.hue import HueLights, connect_hue
 from circadia.adapters.offline import VirtualClock
@@ -277,9 +278,7 @@ async def test_changes_during_the_inventory_after_a_reconnect_are_kept() -> None
         assert [event.light for event in reports] == [lamp]
 
 
-async def test_lights_are_followed_again_after_missing_too_many_events(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def test_lights_are_followed_again_after_missing_too_many_events() -> None:
     config = load(Path("config/ambient.yml"))
     lamp = lamp_id(config, "wohnzimmer", "stehlampe")
     bridge = FakeBridge()
@@ -303,8 +302,9 @@ async def test_lights_are_followed_again_after_missing_too_many_events(
         for _ in range(300):
             bridge.report("motion", lamp)
         await bridge.settle()
-        bridge.inventory_ready.set()
-        await until(lambda: "Fell behind" in caplog.text)
+        with capture_logs() as logs:
+            bridge.inventory_ready.set()
+            await until(lambda: bool(logs))
         await bridge.settle()
         assert reports.empty()
         bridge.report("light", lamp, dimming={"brightness": 70})
@@ -312,6 +312,31 @@ async def test_lights_are_followed_again_after_missing_too_many_events(
             on=True, light=lamp, properties=frozenset({"brightness"})
         )
         assert await asyncio.wait_for(reports.get(), 5) == dim
+    [overflow] = logs
+    assert overflow["event"] == "hue.events_overflowed"
+    assert overflow["log_level"] == "warning"
+
+
+async def test_an_unreadable_bridge_is_logged_by_error_type_only() -> None:
+    async def fail(_request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(503)
+
+    bridge = FakeBridge(fail)
+    del bridge.inventory["light"]
+    with capture_logs() as logs:
+        async with bridge.follow(
+            load(Path("config/ambient.yml")),
+            virtual_clock(),
+            lambda _room, _event: None,
+        ):
+            pass
+    assert logs == [
+        {
+            "event": "hue.connectivity_unavailable",
+            "error_type": "HTTPStatusError",
+            "log_level": "warning",
+        }
+    ]
 
 
 async def test_a_rejected_key_is_tried_again() -> None:

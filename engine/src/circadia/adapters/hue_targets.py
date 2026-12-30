@@ -1,9 +1,9 @@
 import asyncio
-import logging
 from collections.abc import Mapping
 from uuid import UUID
 
 import httpx2
+import structlog
 from hueify import Hue, HueEvent, HueifyError
 from hueify.clip.models import (
     DeviceEvent,
@@ -17,7 +17,7 @@ from hueify.clip.models import (
 
 from circadia.config import Config
 
-_LOG = logging.getLogger(__name__)
+_LOG = structlog.get_logger(__name__)
 
 
 class HueTargets:
@@ -81,7 +81,11 @@ class HueTargets:
             rooms = await self._hue.clip.rooms.list()
             rooms.raise_for_errors()
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
-            _LOG.warning("Using individual Hue lamps (%s)", type(exc).__name__)
+            _LOG.warning(
+                "hue.rooms_unavailable",
+                fallback="individual_lamps",
+                error_type=type(exc).__name__,
+            )
             return
         for room in rooms.data:
             if room.id in wanted and _members(room, lights) == wanted[room.id]:
@@ -99,7 +103,11 @@ class HueTargets:
             scenes = await self._hue.clip.scenes.list()
             scenes.raise_for_errors()
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
-            _LOG.warning("Reading Hue scenes on demand (%s)", type(exc).__name__)
+            _LOG.warning(
+                "hue.scenes_unavailable",
+                fallback="read_on_demand",
+                error_type=type(exc).__name__,
+            )
             return
         self._scenes = {scene.id: scene for scene in scenes.data if scene.id in wanted}
 

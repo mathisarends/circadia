@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2.11,<3",
     "pydantic-settings>=2,<3",
     "pyyaml>=6,<7",
+    "structlog>=25.5,<27",
     "tzdata>=2025.2",
     "z2mify>=0.10,<0.11",
 ]

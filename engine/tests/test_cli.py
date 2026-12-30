@@ -4,6 +4,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import structlog
 from homes import write_example
 
 from circadia import runtime
@@ -75,6 +76,23 @@ def explain_command(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setenv("MQTT_PASSWORD", "test")
     monkeypatch.setattr(runtime, "read_room", read)
     return ["circadia", "--config", "config/zones.yml", "explain", "wohnzimmer"]
+
+
+def test_the_log_goes_to_stderr_and_leaves_json_reports_intact(
+    explain_command: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def read(_room: str, _settings: MqttSettings) -> dict[str, object]:
+        structlog.get_logger("probe").warning("probe.logged", attempt=2)
+        return {"reason": "vacant"}
+
+    monkeypatch.setattr(runtime, "read_room", read)
+    monkeypatch.setattr(sys, "argv", [*explain_command, "--json"])
+    main()
+    printed = capsys.readouterr()
+    assert json.loads(printed.out)["room"] == "wohnzimmer"
+    assert "[warning  ] probe.logged attempt=2" in printed.err
 
 
 def test_explain_shows_zone_winners_and_manual_release_by_lamp_name(
