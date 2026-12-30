@@ -7,36 +7,49 @@ architecture:
     heating-api:
       match: circadia.heating
       public: ['.']
+  layer_root: circadia
   layers:
-    domain:
-      modules: [circadia.domain, circadia.heating]
-      may_depend_on: []
-    application:
-      modules: [circadia.application, circadia.thermostats]
-      may_depend_on: [domain]
-    configuration:
-      modules: [circadia.config]
-      may_depend_on: [domain]
-      third_party: {allow: [astral, pydantic, pydantic_core, pydantic_settings, yaml]}
-    adapters:
-      modules: [circadia.adapters]
-      may_depend_on: [application, configuration, domain]
-      third_party: {allow: [aiomqtt, fritzconnection, httpx2, hueify, pydantic, sonosify, z2mify]}
-    offline:
-      modules: [circadia.adapters.offline, circadia.traces]
-      may_depend_on: [application, domain]
-      third_party: {allow: [pydantic]}
-    wiring:
-      modules: [circadia.wiring]
-      may_depend_on: [application, configuration]
-      third_party: {allow: [dishka]}
-    execution:
-      modules: [circadia.day, circadia.history, circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
-      may_depend_on: [adapters, application, configuration, domain, offline, wiring]
-      third_party: {allow: [pydantic, z2mify]}
-    cli:
-      modules: [circadia.cli]
-      may_depend_on: [configuration, execution]
+    domain: []
+    application: [domain]
+    configuration: [domain]
+    adapters: [application, configuration, domain]
+    offline: [application, domain]
+    wiring: [application, configuration]
+    execution: [adapters, application, configuration, domain, offline, wiring]
+    cli: [configuration, execution]
+  layer_modules:
+    domain: [circadia.heating]
+    application: [circadia.thermostats]
+    configuration: [circadia.config]
+    offline: [circadia.adapters.offline, circadia.traces]
+    execution: [
+      circadia.day, circadia.history, circadia.preview, circadia.replay, circadia.runtime,
+      circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files,
+      circadia.overview, circadia.reconcile,
+    ]
+  third_party:
+    configuration: [pydantic, pydantic_core]
+    adapters: [httpx2, hueify, pydantic]
+    offline: [pydantic]
+    wiring: [dishka]
+    execution: [pydantic]
+    # The MQTT adapter owns the broker connection; diagnostics reads the room state once.
+    circadia.adapters.mqtt: [aiomqtt]
+    circadia.adapters.diagnostics: [aiomqtt, z2mify]
+    # Sunset and sunrise only move the configured schedule.
+    circadia.config.sun: [astral]
+    # Only the presence adapter needs the router's device list.
+    circadia.adapters.fritz: [fritzconnection]
+    # Settings are read from the environment in dedicated modules.
+    circadia.config.settings: [pydantic_settings]
+    # The Sonos adapter discovers groups and controls their playback.
+    circadia.adapters.sonos: [sonosify]
+    # One module reads and edits the YAML file, keeping comments and line numbers.
+    circadia.config.documents: [yaml]
+    # Live operation and replay decode Zigbee2MQTT messages with the same decoder.
+    circadia.adapters.zigbee: [z2mify]
+    circadia.adapters.radiators: [z2mify]
+    circadia.replay: [z2mify]
 
 style:
   imports:

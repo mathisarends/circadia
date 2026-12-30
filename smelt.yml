@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.40.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.41.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 
@@ -8,7 +8,11 @@ project:
   exclude:
     local/**: Git ignores this folder, where Zigbee2MQTT requires the name configuration.yaml.
 
-extensions: [.smelt/rules/*.py]
+extensions:
+  - .smelt/rules/*.py
+  - package:smelt-cli/fastapi
+  - package:smelt-cli/fastapi-canon
+  - package:smelt-cli/dishka
 
 docs:
   markdown: [README.md, CONTRIBUTING.md, backend/README.md, "docs/**/*.md"]
@@ -30,35 +34,6 @@ docs:
 architecture:
   members:
     backend: {may_depend_on: [engine]}
-  importers:
-    aiomqtt:
-      only: [circadia.adapters.mqtt, circadia.adapters.diagnostics]
-      reason: The MQTT adapter owns the broker connection; diagnostics reads the room state once.
-    astral:
-      only: [circadia.config.sun]
-      reason: Sunset and sunrise only move the configured schedule.
-    dishka:
-      only: [circadia.wiring, backend.features.home.infrastructure.di, backend.features.timeline.infrastructure.di]
-      reason: One module assembles the engine and one each backend feature; nothing else knows the container.
-    fritzconnection:
-      only: [circadia.adapters.fritz]
-      reason: Only the presence adapter needs the router's device list.
-    hue:
-      dependencies: [hueify, httpx2]
-      only: [circadia.adapters.**]
-      reason: The Hue adapters turn bridge resources into lights and events.
-    pydantic_settings:
-      only: [circadia.config.settings, backend.env]
-      reason: Settings are read from the environment in dedicated modules.
-    sonosify:
-      only: [circadia.adapters.sonos]
-      reason: The Sonos adapter discovers groups and controls their playback.
-    yaml:
-      only: [circadia.config.documents]
-      reason: One module reads and edits the YAML file, keeping comments and line numbers.
-    z2mify:
-      only: [circadia.adapters.zigbee, circadia.adapters.radiators, circadia.adapters.diagnostics, circadia.replay]
-      reason: Live operation and replay decode Zigbee2MQTT messages with the same decoder.
 
 tests:
   layout: mirror
@@ -66,6 +41,11 @@ tests:
   mirror_exclude: [engine/tests/**]
 
 rules:
+  fastapi/missing-route-contract: on
+  fastapi/redundant-router-name: on
+  fastapi-canon/contract-in-router: on
+  fastapi-canon/prefer-empty-response: on
+  dishka/redundant-provider: on
   project/monotonic-clock: on
   project/wall-clock: on
   docs/excess-paragraph-words: {max: 80}

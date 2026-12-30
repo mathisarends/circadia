@@ -1,6 +1,5 @@
 architecture:
-  features:
-    root: backend.features
+  features: backend.features
   shared: [backend.env]
   composition_root: [backend.main, backend.app]
   wiring:
@@ -14,21 +13,18 @@ architecture:
       min_importers_to_export: 2
       test_access: mirrored
   layers:
-    domain:
-      feature_path: domain
-      may_depend_on: []
-    application:
-      feature_path: application
-      may_depend_on: [domain]
-    infrastructure:
-      feature_path: infrastructure
-      may_depend_on: [application, domain]
-      third_party: {allow: [dishka, fastapi_canon, pydantic]}
-    presentation:
-      feature_path: presentation
-      modules: [backend.presentation]
-      may_depend_on: [application, domain]
-      third_party: {allow: [fastapi, fastapi_canon, pydantic, starlette]}
+    domain: []
+    application: [domain]
+    infrastructure: [application, domain]
+    presentation: [application, domain]
+  third_party:
+    infrastructure: [fastapi_canon, pydantic]
+    presentation: [fastapi, fastapi_canon, pydantic, starlette]
+    # One module assembles the engine and one each backend feature; nothing else knows the container.
+    backend.features.home.infrastructure.di: [dishka]
+    backend.features.timeline.infrastructure.di: [dishka]
+    # Settings are read from the environment in dedicated modules.
+    backend.env: [pydantic_settings]
   cross_feature:
     default: deny
 
