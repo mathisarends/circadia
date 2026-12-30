@@ -10,6 +10,7 @@ from fastapi_canon.testing import WebSocketTestClient, running
 from fastapi_canon.websockets.testing import MessageStream
 
 from backend.app import create_app
+from backend.features.home.application import LiveHome
 from backend.features.home.domain import RoomClimate
 from backend.features.home.infrastructure import background
 
@@ -108,7 +109,17 @@ async def test_an_edit_to_the_files_reaches_an_open_screen(tmp_path: Path) -> No
     assert hold_seconds["flur"] == 120
 
 
-async def test_successful_background_runs_leave_no_log_line(
+def test_health_checks_leave_no_log_line(capsys: pytest.CaptureFixture[str]) -> None:
+    with TestClient(create_app()) as client:
+        client.get("/health")
+        client.get("/api/v1/home")
+
+    logs = capsys.readouterr().err
+    assert "home.get" in logs
+    assert "health.get" not in logs
+
+
+async def test_quick_checks_of_the_files_leave_no_log_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     app = create_app()
@@ -127,8 +138,24 @@ async def test_successful_background_runs_leave_no_log_line(
     assert "job.completed" not in logs
 
 
+async def test_a_slow_check_of_the_files_is_logged(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def reload(_live: LiveHome) -> None:
+        await asyncio.sleep(1.1)
+
+    monkeypatch.setattr(LiveHome, "reload", reload)
+    logs = ""
+    async with running(create_app()), asyncio.timeout(5):
+        while "job.completed" not in logs:
+            await asyncio.sleep(0.05)
+            logs += capsys.readouterr().err
+
+    assert "keep_up" in logs
+
+
 async def test_live_climate_reaches_an_open_screen(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     is_watching = asyncio.Event()
 
@@ -152,3 +179,4 @@ async def test_live_climate_reaches_an_open_screen(
     assert home["climate"] == {
         "flur": {"temperature": 21.5, "humidity": 65, "advice": "ventilate"}
     }
+    assert "job.completed" in capsys.readouterr().err
