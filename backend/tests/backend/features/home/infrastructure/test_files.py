@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from structlog.testing import capture_logs
 
 from backend.features.home.domain import (
     Home,
@@ -367,14 +368,18 @@ async def test_day_preview_follows_the_last_valid_home(
 
 
 async def test_a_broken_edit_is_ignored_and_never_overwritten(
-    files: HomeFiles, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    files: HomeFiles, tmp_path: Path
 ) -> None:
     hallway = _room(await files.load(), "flur")
     broken = _config(tmp_path).replace("turn_off_after: 90s", "turn_off_after: soon")
     (tmp_path / "circadia.yml").write_text(broken, encoding="utf-8")
 
-    assert await files.reload() is None
-    assert "Kept the last valid home: circadia.yml:" in caplog.text
+    with capture_logs() as logs:
+        assert await files.reload() is None
+    [rejected] = logs
+    assert rejected["event"] == "home.reload_rejected"
+    assert rejected["log_level"] == "warning"
+    assert rejected["reason"].startswith("circadia.yml:")
     with pytest.raises(HomeRejectedError, match="turn_off_after"):
         await files.change(HomeChange(rooms={_HALLWAY: replace(hallway, name="Diele")}))
     assert _config(tmp_path) == broken
@@ -444,14 +449,16 @@ async def test_a_waiting_room_gets_light_for_a_new_phase(files: HomeFiles) -> No
 
 
 async def test_a_broken_floor_plan_is_reported_with_its_line(
-    files: HomeFiles, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    files: HomeFiles, tmp_path: Path
 ) -> None:
     await files.load()
     text = _floorplan(tmp_path).replace("type: buero", "type: garage")
     (tmp_path / "floorplan.yml").write_text(text, encoding="utf-8")
 
-    assert await files.reload() is None
-    assert "floorplan.yml:5  rooms.arbeitszimmer.type" in caplog.text
+    with capture_logs() as logs:
+        assert await files.reload() is None
+    [rejected] = logs
+    assert "floorplan.yml:5  rooms.arbeitszimmer.type" in rejected["reason"]
 
 
 async def test_a_hue_variant_round_trips_with_colored_and_dark_lamps(

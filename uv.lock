@@ -172,6 +172,7 @@ dependencies = [
     { name = "fastapi-canon", extra = ["server"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "structlog" },
 ]
 
 [package.metadata]
@@ -182,6 +183,7 @@ requires-dist = [
     { name = "fastapi-canon", extras = ["server"], specifier = ">=0.53,<0.54" },
     { name = "pydantic", specifier = ">=2.11.2,<3" },
     { name = "pydantic-settings", specifier = ">=2,<3" },
+    { name = "structlog", specifier = ">=25.5,<27" },
 ]
 
 [[package]]
@@ -277,6 +279,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
+    { name = "structlog" },
     { name = "tzdata" },
     { name = "z2mify" },
 ]
@@ -301,6 +304,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "sonosify", marker = "extra == 'sonos'", specifier = ">=0.8,<0.9" },
+    { name = "structlog", specifier = ">=25.5,<27" },
     { name = "tzdata", specifier = ">=2025.2" },
     { name = "z2mify", specifier = ">=0.10,<0.11" },
 ]

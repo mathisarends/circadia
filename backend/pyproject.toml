@@ -12,6 +12,7 @@ dependencies = [
     "fastapi-canon[server]>=0.53,<0.54",
     "pydantic>=2.11.2,<3",
     "pydantic-settings>=2,<3",
+    "structlog>=25.5,<27",
 ]
 
 [build-system]

@@ -1,11 +1,12 @@
 import asyncio
-import logging
 import shutil
 from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
+
+import structlog
 
 from backend.features.home.application import DayPreview, HomeStore
 from backend.features.home.domain import Home, HomeChange, HomeRejectedError
@@ -19,7 +20,7 @@ from .placing import planned
 from .reading import HomeReader
 from .writing import HomeWriter
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 _CONFIG = "circadia.yml"
 _FLOORPLAN = "floorplan.yml"
@@ -88,7 +89,7 @@ class HomeFiles(HomeStore, DayPreview):
         try:
             return self._read().home
         except HomeRejectedError as error:
-            logger.warning("Kept the last valid home: %s", error.reason)
+            logger.warning("home.reload_rejected", reason=error.reason)
             return None
 
     def _change(self, change: HomeChange) -> Home:

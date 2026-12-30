@@ -1,9 +1,9 @@
 import asyncio
-import logging
 from collections.abc import Callable, Mapping
 from uuid import UUID
 
 import httpx2
+import structlog
 from hueify import Hue, HueifyError
 from hueify.clip.models import (
     ColorState,
@@ -25,7 +25,7 @@ from circadia.domain import (
     ManualLightChangeEvent,
 )
 
-_LOG = logging.getLogger(__name__)
+_LOG = structlog.get_logger(__name__)
 _BRIGHTNESS_ROUNDING = 0.6
 _MIREK_ROUNDING = 1
 _COLOR_ROUNDING = 0.002
@@ -128,9 +128,7 @@ class Reachability:
         try:
             return await self._refresh(report, expected)
         except (HueifyError, httpx2.HTTPError, ValueError, OSError) as exc:
-            _LOG.warning(
-                "Hue connectivity snapshot unavailable (%s)", type(exc).__name__
-            )
+            _LOG.warning("hue.connectivity_unavailable", error_type=type(exc).__name__)
             return []
 
     async def _refresh(

@@ -29,10 +29,12 @@ architecture:
     ]
   third_party:
     configuration: [pydantic, pydantic_core]
-    adapters: [httpx2, hueify, pydantic]
+    adapters: [httpx2, hueify, pydantic, structlog]
     offline: [pydantic]
     wiring: [dishka]
     execution: [pydantic]
+    # Without a backend the CLI sends the log to stderr, because stdout carries data.
+    circadia.cli.diagnostics: [structlog]
     # The MQTT adapter owns the broker connection; diagnostics reads the room state once.
     circadia.adapters.mqtt: [aiomqtt]
     circadia.adapters.diagnostics: [aiomqtt, z2mify]

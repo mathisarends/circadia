@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from circadia.calibration import calibrate
 from circadia.cli.day import show_day
+from circadia.cli.diagnostics import log_to_stderr
 from circadia.cli.event_loop import run
 from circadia.cli.hardware import devices, init, sync
 from circadia.cli.parser import Command, build_parser
@@ -20,6 +21,7 @@ from circadia.runtime import Explanation, discover, explain, serve, sonos_rooms
 
 
 def main() -> None:
+    log_to_stderr()
     parser = build_parser()
     args = parser.parse_args()
     as_json = getattr(args, "json", False)
