@@ -1,5 +1,6 @@
 from fastapi import status
 from fastapi_canon import Error
+from fastapi_canon.error import InvalidArgument, Unavailable
 
 from backend.features.timeline.domain import (
     AccessDeniedError,
@@ -24,21 +25,18 @@ DENIED = Error(
     detail="This token does not grant the required timeline permission.",
     headers={"Cache-Control": "no-store"},
 )
-UNAVAILABLE = Error(
-    error=UnavailableError,
-    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+UNAVAILABLE = Unavailable(
+    UnavailableError,
     code="timeline_unavailable",
     detail="The requested home service is unavailable.",
 )
-REPORT_REJECTED = Error(
-    error=InvalidReportError,
-    status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+REPORT_REJECTED = InvalidArgument(
+    InvalidReportError,
     code="observation_rejected",
     detail="Check the configured source, person, room and timestamp.",
 )
-INVALID = Error(
-    error=InvalidIntentError,
-    status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+INVALID = InvalidArgument(
+    InvalidIntentError,
     code="intent_rejected",
     detail="Check the configured room, action and arguments.",
 )

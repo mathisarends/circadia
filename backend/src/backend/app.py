@@ -1,14 +1,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi_canon import Composition, ErrorOptions
-from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
 from starlette.middleware import Middleware
 
 from .env import EnvSettings
 from .features.home.feature import feature as home_feature
-from .features.home.infrastructure.background import home_background
+from .features.home.infrastructure.background import home_background, keep_up
 from .features.timeline.feature import feature as timeline_feature
 from .presentation import health
+
+_SLOW_JOB_MS = 1000
 
 
 def create_app() -> FastAPI:
@@ -40,8 +42,8 @@ def _composition(env: EnvSettings) -> Composition:
         logging=Logging(
             format="console",
             level=env.log_level,
-            overrides={"fastapi_canon.operations": "WARNING"},
-            requests=RequestLogging(exclude_success=["/health"]),
+            requests=RequestLogging(exclude_success=[health.get]),
+            jobs=JobLogging(exclude_success=[keep_up], slow_ms=_SLOW_JOB_MS),
         ),
         prefix="/api/v1",
         middleware=[cors],

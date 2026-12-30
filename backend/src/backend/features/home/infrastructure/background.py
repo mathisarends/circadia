@@ -15,7 +15,7 @@ home_background = Background()
 
 
 @home_background.every(seconds=1)
-async def _keep_up(live: Inject[LiveHome], house: Inject[SimulatedHouse]) -> None:
+async def keep_up(live: Inject[LiveHome], house: Inject[SimulatedHouse]) -> None:
     await live.reload()
     house.advance()
 
