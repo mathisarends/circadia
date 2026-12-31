@@ -1,35 +1,30 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.41.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 
 project:
   workspace: uv
   test_roots: [tests]
-  exclude:
-    local/**: Git ignores this folder, where Zigbee2MQTT requires the name configuration.yaml.
 
 extensions:
   - .smelt/rules/*.py
-  - package:smelt-cli/fastapi
-  - package:smelt-cli/fastapi-canon
   - package:smelt-cli/dishka
 
 docs:
+  allow: {extend: [frontend/README.md, docs/*.md]}
   markdown: [README.md, CONTRIBUTING.md, backend/README.md, "docs/**/*.md"]
-  budgets:
-    README.md: 1500
-    backend/README.md: 900
-    CONTRIBUTING.md: 1000
-    docs/configuration.md: 5500
-    docs/docker.md: 600
-    docs/mqtt.md: 1500
-    docs/home-context.md: 1000
-    docs/raspberry-pi.md: 1200
-    docs/replay.md: 1000
-    docs/sonos.md: 500
-    docs/people.md: 1400
-    docs/timeline.md: 1800
-    docs/timeline-api.md: 1600
+  prose_budgets:
+    CONTRIBUTING.md: 900
+    docs/configuration.md: 4700
+    docs/docker.md: 450
+    docs/mqtt.md: 1400
+    docs/home-context.md: 950
+    docs/raspberry-pi.md: 1050
+    docs/replay.md: 800
+    docs/sonos.md: 400
+    docs/people.md: 950
+    docs/timeline.md: 800
+    docs/timeline-api.md: 700
 
 architecture:
   members:
@@ -38,25 +33,15 @@ architecture:
 tests:
   layout: mirror
   mirror: '{root}/{path}/test_{module}.py'
-  mirror_exclude: [engine/tests/**]
 
 rules:
-  fastapi/missing-route-contract: on
-  fastapi/redundant-router-name: on
-  fastapi-canon/contract-in-router: on
-  fastapi-canon/prefer-empty-response: on
   dishka/redundant-provider: on
   project/monotonic-clock: on
   project/wall-clock: on
-  docs/excess-paragraph-words: {max: 80}
   docs/missing-document-budget: on
   layout/forbidden-nested-class: on
-  layout/misplaced-local-helper: on
 
 ignore:
-  - rule: modeling/missing-dataclass-option
-    paths: [engine/src/circadia/reconcile.py]
-    reason: _ProposedRoom collects the lamps, sensors and scenes of a room while the proposals are made.
-  - rule: tests/nondeterministic-data
-    paths: [engine/tests/test_broker.py, engine/tests/test_calibration.py]
-    reason: Calibration accepts only readings that are fresh by the wall clock, as the running service stamps them.
+  - rule: tests/misplaced-test
+    paths: [engine/tests/**]
+    reason: The engine keeps its tests in one flat folder, and many cover a topic across modules, such as visits or warnings.

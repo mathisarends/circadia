@@ -24,6 +24,7 @@ def files_in(folder: Path) -> list[Path]:
 
 
 def observation(lux: float = 50, age: int = 5) -> dict[str, Any]:
+    # smelt: ignore[tests/nondeterministic-data] -- Calibration accepts only readings that are fresh by the wall clock.
     return {
         "bridge": True,
         "online": [SENSOR],
