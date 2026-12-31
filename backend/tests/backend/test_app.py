@@ -119,6 +119,24 @@ def test_health_checks_leave_no_log_line(capsys: pytest.CaptureFixture[str]) -> 
     assert "health.get" not in logs
 
 
+def test_an_unavailable_service_is_logged_even_if_only_errors_are(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token = "read-timeline-without-sending-commands"
+    monkeypatch.setenv("BACKEND_LOG_LEVEL", "ERROR")
+    monkeypatch.setenv("BACKEND_TIMELINE_READ_TOKEN", token)
+    with TestClient(create_app()) as client:
+        client.get("/api/v1/home")
+        response = client.get(
+            "/api/v1/timeline/state", headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert response.status_code == 503
+    logs = capsys.readouterr().err
+    assert "timeline.state" in logs
+    assert "home.get" not in logs
+
+
 async def test_quick_checks_of_the_files_leave_no_log_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

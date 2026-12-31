@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi_canon import Application, ErrorOptions
-from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
+from fastapi_canon.integrations.logging import JobLogging, Logging, RequestLogging
 from starlette.middleware import Middleware
 
 from .env import EnvSettings
@@ -39,12 +39,16 @@ def _application(env: EnvSettings) -> Application:
         errors=ErrorOptions(
             type_base="https://github.com/mathisarends/circadia/problems"
         ),
-        logging=Logging(
-            format="console",
-            level=env.log_level,
-            requests=RequestLogging(exclude_success=[health.get]),
-            jobs=JobLogging(exclude_success=[keep_up], slow_ms=_SLOW_JOB_MS),
-        ),
+        integrations=[
+            Logging(
+                format="console",
+                level=env.log_level,
+                requests=RequestLogging(
+                    exclude_success=[health.get], server_error="ERROR"
+                ),
+                jobs=JobLogging(exclude_success=[keep_up], slow_ms=_SLOW_JOB_MS),
+            )
+        ],
         prefix="/api/v1",
         middleware=[cors],
     )
