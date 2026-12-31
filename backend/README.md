@@ -31,8 +31,9 @@ Logs go to stderr. The check of the home files appears only when it fails or is 
 `BACKEND_LIVE_CLIMATE=true` reads climate reports from the running engine every 30 seconds. It
 needs the same home and MQTT credentials as the engine.
 
-Keep the backend on `127.0.0.1`: only the [timeline routes](../docs/timeline-api.md#read-a-recording)
-require tokens. Keep the editable preview separate from the live engine configuration.
+Bind to `127.0.0.1`. The [timeline](../docs/timeline-api.md#read-a-recording)
+and [MCP](../docs/mcp.md) endpoints require separate tokens.
+Keep the editable preview separate from the live configuration.
 
 ## The files of a home
 

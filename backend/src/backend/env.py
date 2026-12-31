@@ -15,6 +15,8 @@ class EnvSettings(BaseSettings):
     live_climate: bool = False
     timeline: Path | None = None
     engine_config: Path | None = None
+    mcp_read_token: SecretStr | None = Field(default=None, min_length=24)
+    mcp_control_token: SecretStr | None = Field(default=None, min_length=24)
     timeline_read_token: SecretStr | None = Field(default=None, min_length=24)
     timeline_control_token: SecretStr | None = Field(default=None, min_length=24)
     timeline_people_token: SecretStr | None = Field(default=None, min_length=24)
@@ -28,6 +30,8 @@ class EnvSettings(BaseSettings):
     @model_validator(mode="after")
     def separate_tokens(self) -> Self:
         credentials = (
+            self.mcp_read_token,
+            self.mcp_control_token,
             self.timeline_read_token,
             self.timeline_control_token,
             self.timeline_people_token,
@@ -35,7 +39,7 @@ class EnvSettings(BaseSettings):
         )
         tokens = [secret for secret in credentials if secret is not None]
         if len(set(tokens)) != len(tokens):
-            raise ValueError("Use a different token for each timeline permission")
+            raise ValueError("Use a different token for each permission")
         return self
 
     @field_validator("frontend_base_url")

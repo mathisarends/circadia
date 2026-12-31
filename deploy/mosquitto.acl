@@ -27,6 +27,13 @@ topic write circadia/observations/speaker
 user circadia-reader
 topic read circadia/events
 
+# Optional MCP backend. Grant heating requests only for chosen rooms.
+user circadia-mcp
+topic read circadia/status
+topic read circadia/rooms/+/state
+topic read circadia/v1/rooms/+/heating/state
+# topic write circadia/v1/rooms/wohnzimmer/heating/intent
+
 user zigbee2mqtt
 topic readwrite zigbee2mqtt/#
 
