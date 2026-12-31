@@ -32,9 +32,8 @@ Try `--at 23:30` for the night light or `--lux 200` to see the lamps stay off.
 
 ## Install in another Python project
 
-The base package includes Hue lighting and room occupancy from motion and
-presence sensors. Circadia isn't published on PyPI yet. From a Python 3.13
-project next to the `circadia` checkout, choose one command.
+Circadia isn't published on PyPI yet. From a Python 3.13 project next to the
+`circadia` checkout, choose one command.
 
 ```sh
 uv add ../circadia/engine                                # circadia
@@ -44,9 +43,9 @@ uv add ../circadia/engine --extra fritzbox --extra sonos # circadia[fritzbox,son
 ```
 
 Use `fritzbox` to track phones on the home network and `sonos` to discover
-speakers with `uv run circadia sonos`. [Pausing music when everyone leaves](docs/sonos.md)
-needs both. If you're upgrading from `ambient-light-engine`, run
-`uv remove ambient-light-engine` first. The CLI and Python imports stay the same.
+speakers. Pausing music needs both. If you're upgrading from
+`ambient-light-engine`, run `uv remove ambient-light-engine` first. The CLI and
+Python imports stay the same.
 
 ## Set a schedule
 
@@ -86,18 +85,17 @@ uv run --locked circadia --config config/climate.yml replay examples/climate.jso
 ```
 
 See [room climate](docs/configuration.md#room-climate) for weather access,
-the optional radiator settings and the limits of temperature-based detection.
+radiator settings and limits.
 
 ## Pause music when everyone leaves
 
 [Connect Sonos](docs/sonos.md) to pause music once all tracked phones have
-left the FRITZ!Box network. Run `uv run circadia sonos` to see the rooms and
-their groups. Returning home leaves playback paused.
+left the FRITZ!Box network. Returning home leaves playback paused.
 
 ## Connect your lights
 
-Circadia runs on your home network. You'll need a Hue Bridge, Zigbee2MQTT
-and an MQTT broker. The [setup guide](docs/configuration.md#generate-the-file)
+You'll need a Hue Bridge, Zigbee2MQTT and an MQTT broker. The
+[setup guide](docs/configuration.md#generate-the-file)
 walks you through pairing, matching sensors to rooms and testing with
 simulated lights. For a ready-to-run image, see [Docker](docs/docker.md)
 or the [Raspberry Pi guide](docs/raspberry-pi.md).
