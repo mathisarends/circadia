@@ -1,7 +1,7 @@
 from fastapi_canon import Feature
 
-from .infrastructure.background import home_lifespan
 from .infrastructure.provider import HomeProvider
+from .presentation.background import home_lifespan
 from .presentation.routers import router
 
 feature = Feature(

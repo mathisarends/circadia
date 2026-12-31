@@ -12,7 +12,7 @@ from fastapi_canon.websockets.testing import MessageStream
 from backend.app import create_app
 from backend.features.home.application import LiveHome
 from backend.features.home.domain import RoomClimate
-from backend.features.home.infrastructure import background
+from backend.features.home.infrastructure.climate import EngineClimate
 
 _FRONTEND = "https://circadia.example"
 
@@ -177,12 +177,12 @@ async def test_live_climate_reaches_an_open_screen(
 ) -> None:
     is_watching = asyncio.Event()
 
-    async def read_climate(_rooms: tuple[str, ...]) -> dict[str, RoomClimate]:
+    async def latest(_reports: EngineClimate) -> dict[str, RoomClimate]:
         await is_watching.wait()
         return {"flur": RoomClimate(21.5, 65, "ventilate")}
 
     monkeypatch.setenv("BACKEND_LIVE_CLIMATE", "true")
-    monkeypatch.setattr(background, "read_climate", read_climate)
+    monkeypatch.setattr(EngineClimate, "latest", latest)
     app = create_app()
     async with (
         running(app),

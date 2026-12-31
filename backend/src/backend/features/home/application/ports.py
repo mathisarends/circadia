@@ -7,6 +7,7 @@ from backend.features.home.domain import (
     HomeChange,
     LampId,
     Light,
+    RoomClimate,
     RoomId,
     SensorId,
 )
@@ -45,7 +46,17 @@ class RoomPreview(ABC):
         """Give the lamps back to the automation once nobody holds the room."""
 
 
+class ClimateReports(ABC):
+    @abstractmethod
+    async def latest(self) -> Mapping[str, RoomClimate] | None:
+        """Return None if the measured rooms changed while reading."""
+
+
 class OutsideWorld(ABC):
+    @abstractmethod
+    def advance(self) -> None:
+        """Bring lamps and sensors up to the current time."""
+
     @abstractmethod
     def report_motion(self, sensor_id: SensorId) -> None: ...
 

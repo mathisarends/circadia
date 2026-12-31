@@ -6,7 +6,10 @@ from starlette.middleware import Middleware
 
 from .env import EnvSettings
 from .features.home.feature import feature as home_feature
-from .features.home.infrastructure.background import home_background, keep_up
+from .features.home.presentation.background import (
+    background as home_background,
+    keep_up,
+)
 from .features.timeline.feature import feature as timeline_feature
 from .presentation import health
 
