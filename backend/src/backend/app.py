@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi_canon import Composition, ErrorOptions
+from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
 from starlette.middleware import Middleware
 
@@ -18,21 +18,21 @@ def create_app() -> FastAPI:
         title="Circadia API", description="Keeps the home a Circadia frontend shows"
     )
     _mount_health_outside_the_versioned_api(app)
-    return _composition(EnvSettings()).build(app)
+    return _application(EnvSettings()).build(app)
 
 
 def _mount_health_outside_the_versioned_api(app: FastAPI) -> None:
     app.include_router(health.router)
 
 
-def _composition(env: EnvSettings) -> Composition:
+def _application(env: EnvSettings) -> Application:
     cors = Middleware(
         CORSMiddleware,
         allow_origins=[env.frontend_base_url],
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    return Composition(
+    return Application(
         service="circadia-backend",
         features=[home_feature, timeline_feature],
         background=[home_background],

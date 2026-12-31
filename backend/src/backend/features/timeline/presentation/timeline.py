@@ -4,6 +4,7 @@ from fastapi import Query
 from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.timeline.application import Records
+from backend.features.timeline.domain import Permission
 from circadia.adapters.timeline import (
     Household,
     Page,
@@ -13,7 +14,6 @@ from circadia.adapters.timeline import (
     Stay,
 )
 
-from . import security
 from .errors import INVALID, REPORT_REJECTED, UNAVAILABLE
 from .schema import (
     EventQuery,
@@ -23,11 +23,12 @@ from .schema import (
     ReceiptSchema,
     StayQuery,
 )
+from .security import allows
 
-readers = Router(namespace="timeline", requires=security.read_home)
-controllers = Router(namespace="timeline", requires=security.control_rooms)
-personal = Router(namespace="timeline", requires=security.read_people)
-observers = Router(namespace="timeline", requires=security.report_speakers)
+readers = Router(namespace="timeline", requires=allows(Permission.READ))
+controllers = Router(namespace="timeline", requires=allows(Permission.CONTROL))
+personal = Router(namespace="timeline", requires=allows(Permission.PEOPLE))
+observers = Router(namespace="timeline", requires=allows(Permission.OBSERVE))
 
 
 @readers.get("/state", summary="Read the last known room states and their event cursor")

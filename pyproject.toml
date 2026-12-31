@@ -20,7 +20,7 @@ dev = [
     "amqtt>=0.12.2,<0.13",
     "ruff>=0.17.6,<0.18",
     "smelt-cli==0.41.0",
-    "fastapi-canon[codegen]>=0.53,<0.54",
+    "fastapi-canon[codegen]>=0.54,<0.55",
     "httpx2>=2.17,<3",
 ]
 
@@ -52,6 +52,7 @@ max-module-lines = 1100
 [tool.pylint.messages_control]
 disable = ["missing-module-docstring", "missing-function-docstring", "missing-class-docstring", "too-few-public-methods", "wrong-import-order"]
 [tool.pylint.typecheck]
+signature-mutators = ["fastapi_canon.routing.gates.permission"]
 ignored-classes = ["FieldInfo"] # Pylint takes a Pydantic field for its default.
 
 [tool.pylint.design]

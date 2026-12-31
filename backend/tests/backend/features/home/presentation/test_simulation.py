@@ -2,9 +2,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition
+from fastapi_canon import Application
 
 from backend.features.home.feature import feature
 
@@ -12,7 +11,7 @@ from backend.features.home.feature import feature
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path))
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build()
     with TestClient(app) as client:
         yield client
 

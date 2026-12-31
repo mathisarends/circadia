@@ -7,9 +7,8 @@ from uuid import UUID
 
 import aiomqtt
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, inspect_app
+from fastapi_canon import Application, inspect_app
 
 from backend.env import EnvSettings
 from backend.features.timeline.feature import feature
@@ -48,7 +47,7 @@ def client(
     monkeypatch.setenv("BACKEND_ENGINE_CONFIG", str(config))
     monkeypatch.setenv("MQTT_USERNAME", "api")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build()
     with TestClient(app) as session:
         yield session
 
@@ -63,31 +62,35 @@ def test_repeated_credentials_fail_without_revealing_the_token(
     assert _READ not in str(error.value)
 
 
-def test_every_operation_requires_its_own_permission() -> None:
-    app = Composition(features=[feature]).build(FastAPI())
+def test_every_operation_declares_bearer_authentication_and_permission() -> None:
+    app = Application(features=[feature]).build()
     (timeline,) = inspect_app(app).features
-    gates = {op.operation_id: op.gates for op in timeline.operations}
-    assert gates == {
-        "timeline.state": ("identify", "read_home"),
-        "timeline.events": ("identify", "read_home"),
-        "timeline.periods": ("identify", "read_home"),
-        "timeline.request": ("identify", "control_rooms"),
-        "timeline.people": ("identify", "read_people"),
-        "timeline.reports": ("identify", "read_people"),
-        "timeline.stays": ("identify", "read_people"),
-        "timeline.recognize": ("identify", "report_speakers"),
+    assert {op.operation_id for op in timeline.operations} == {
+        "timeline.state",
+        "timeline.events",
+        "timeline.periods",
+        "timeline.request",
+        "timeline.people",
+        "timeline.reports",
+        "timeline.stays",
+        "timeline.recognize",
     }
+    for endpoint in timeline.operations:
+        assert endpoint.gates == ("identify", "allows")
     for methods in app.openapi()["paths"].values():
         for operation in methods.values():
             assert operation["security"] == [{"HTTPBearer": []}]
             assert {"401", "403"} <= operation["responses"].keys()
 
 
-@pytest.mark.parametrize("value", ["", "Basic unknown", "Bearer invalid"])
+@pytest.mark.parametrize(
+    "value",
+    [None, "", "Basic unknown", "Bearer", "Bearer invalid", f"Bearer {_READ} extra"],
+)
 def test_missing_or_invalid_token_requests_authentication(
-    client: TestClient, value: str
+    client: TestClient, value: str | None
 ) -> None:
-    headers = {"Authorization": value} if value else {}
+    headers = {"Authorization": value} if value is not None else {}
     response = client.get("/timeline/state", headers=headers)
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == "Bearer"
@@ -102,6 +105,31 @@ def test_reading_requires_a_reader_token(client: TestClient) -> None:
     assert "WWW-Authenticate" not in response.headers
     assert response.headers["Cache-Control"] == "no-store"
     assert _CONTROL not in response.text
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "allowed"),
+    [
+        ("GET", "state", _READER),
+        ("GET", "events", _READER),
+        ("GET", "periods", _READER),
+        ("GET", "people", _PRIVATE),
+        ("GET", "people/events", _PRIVATE),
+        ("GET", "people/stays", _PRIVATE),
+        ("POST", "rooms/hallway/intent", _CONTROLLER),
+        ("POST", "observations/speaker", _OBSERVER),
+    ],
+)
+def test_each_route_rejects_all_other_permissions(
+    client: TestClient, method: str, path: str, allowed: dict[str, str]
+) -> None:
+    denied = [
+        client.request(method, f"/timeline/{path}", headers=headers)
+        for headers in (_READER, _PRIVATE, _CONTROLLER, _OBSERVER)
+        if headers != allowed
+    ]
+    assert [response.status_code for response in denied] == [403, 403, 403]
+    assert {response.json()["code"] for response in denied} == {"timeline_forbidden"}
 
 
 def test_cannot_send_commands_with_read_access(client: TestClient) -> None:
@@ -197,10 +225,11 @@ def test_missing_database_does_not_create_one(
     missing = tmp_path / "missing.db"
     monkeypatch.setenv("BACKEND_TIMELINE", str(missing))
     monkeypatch.setenv("BACKEND_TIMELINE_READ_TOKEN", _READ)
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build()
     with TestClient(app) as session:
         response = session.get("/timeline/state", headers=_READER)
     assert response.status_code == 503
+    assert response.json()["code"] == "timeline_unavailable"
     assert not missing.exists()
 
 

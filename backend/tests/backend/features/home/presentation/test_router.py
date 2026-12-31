@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import Composition
+from fastapi_canon import Application
 from fastapi_canon.testing import WebSocketTestClient, running
 from fastapi_canon.websockets.testing import (
     CallFailed,
@@ -26,7 +26,7 @@ async def app(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[FastAPI]:
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path))
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build()
     async with running(app):
         yield app
 

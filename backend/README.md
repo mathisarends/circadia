@@ -43,6 +43,7 @@ engine. The room labels show live readings alongside the scheduled temperature.
 Playback only changes the preview. Unavailable readings disappear.
 
 Keep the backend on `127.0.0.1`. Only the timeline routes require tokens.
+Use a [separate bearer token](../docs/timeline-api.md#read-a-recording) for each permission.
 Keep the editable preview separate from the live engine configuration.
 
 ## The files of a home
@@ -93,5 +94,7 @@ Regenerate the contracts in [`schema`](../schema) and the TypeScript client of t
 commit them with the code.
 
 ```sh
+uv run --locked fastapi-canon check composition --fail-on warning --require-complete
+uv run --locked fastapi-canon check errors
 uv run --locked fastapi-canon generate
 ```
