@@ -23,6 +23,10 @@ architecture:
     # One module assembles the engine and one each backend feature; nothing else knows the container.
     backend.features.home.infrastructure.provider: [dishka]
     backend.features.timeline.infrastructure.provider: [dishka]
+    backend.features.assistant.infrastructure.provider: [dishka]
+    backend.features.assistant.infrastructure.broker: [aiomqtt]
+    backend.features.assistant.presentation.gates: [fastmcp]
+    backend.features.assistant.presentation.router: [mcp]
     # Settings are read from the environment in dedicated modules.
     backend.env: [pydantic_settings]
   cross_feature:

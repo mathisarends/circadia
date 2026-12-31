@@ -38,6 +38,7 @@ class _LampRule(TypedDict):
 
 class ClimateReport(TypedDict):
     temperature: float | None
+    temperature_at: str | None
     humidity: float | None
     indoor_g_m3: float | None
     outdoor_g_m3: float | None
@@ -256,6 +257,9 @@ def state_payload(
         inside = climate.inside
         payload["climate"] = {
             "temperature": inside.temperature.value if inside.temperature else None,
+            "temperature_at": wall_time(
+                inside.temperature.at if inside.temperature else None
+            ),
             "humidity": inside.humidity.value if inside.humidity else None,
             "indoor_g_m3": inside.absolute,
             "outdoor_g_m3": climate.outside.absolute,

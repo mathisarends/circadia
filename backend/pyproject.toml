@@ -6,10 +6,11 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 license = "MIT"
 dependencies = [
+    "aiomqtt>=2.4,<3",
     "circadia",
     "dishka>=1.10,<2",
     "fastapi>=0.165,<1",
-    "fastapi-canon[server]>=0.55,<0.56",
+    "fastapi-canon[mcp,server]>=0.55,<0.56",
     "pydantic>=2.11.2,<3",
     "pydantic-settings>=2,<3",
     "structlog>=25.5,<27",

@@ -5,6 +5,7 @@ from fastapi_canon.integrations.logging import JobLogging, Logging, RequestLoggi
 from starlette.middleware import Middleware
 
 from .env import EnvSettings
+from .features.assistant.feature import feature as assistant_feature, mcp
 from .features.home.feature import feature as home_feature
 from .features.home.presentation.background import (
     background as home_background,
@@ -37,7 +38,7 @@ def _application(env: EnvSettings) -> Application:
     )
     return Application(
         service="circadia-backend",
-        features=[home_feature, timeline_feature],
+        features=[home_feature, timeline_feature, assistant_feature],
         background=[home_background],
         errors=ErrorOptions(
             type_base="https://github.com/mathisarends/circadia/problems"
@@ -50,7 +51,8 @@ def _application(env: EnvSettings) -> Application:
                     exclude_success=[health.get], server_error="ERROR"
                 ),
                 jobs=JobLogging(exclude_success=[keep_up], slow_ms=_SLOW_JOB_MS),
-            )
+            ),
+            mcp(env),
         ],
         prefix="/api/v1",
         middleware=[cors],

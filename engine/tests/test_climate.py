@@ -212,13 +212,15 @@ async def test_climate_is_not_motion_and_reports_grams_per_cubic_metre(
         name="air", ieee=SENSOR, capabilities=("temperature", "humidity", "battery")
     )
     assert device.detects == "climate"
+    visit.clock.seconds = 600
     data = state_payload(
         state,
         policy=policy,
         zigbee_is_ready=True,
         observed=visit.clock.local(),
-        elapsed=600,
+        elapsed=visit.clock.elapsed(),
     )["climate"]
+    assert data["temperature_at"] == "2026-01-01T12:00:00+01:00"
     assert data["indoor_g_m3"] == pytest.approx(11.9, abs=0.1)
     assert data["outdoor_g_m3"] == pytest.approx(5.35, abs=0.1)
     assert data["advice"] == "ventilate"

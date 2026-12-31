@@ -1,0 +1,19 @@
+import os
+
+from harnessed import Plugin
+from harnessed.plugins.mcp import MCP, MCPTools
+
+_READ = ("list_rooms", "list_devices", "get_temperature")
+_WRITE = ("set_temperature", "reset_temperature")
+
+
+class Circadia(Plugin):
+    def mcp_servers(self) -> tuple[MCP, ...]:
+        token = os.environ["CIRCADIA_MCP_TOKEN"]
+        server = MCP.http(
+            "circadia",
+            url=os.environ.get("CIRCADIA_MCP_URL", "http://127.0.0.1:8000/api/v1/mcp/"),
+            headers={"Authorization": f"Bearer {token}"},
+            tools=MCPTools(include=_READ + _WRITE, readonly=_READ),
+        )
+        return (server,)

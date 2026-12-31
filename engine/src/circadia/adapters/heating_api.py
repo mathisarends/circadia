@@ -28,6 +28,10 @@ _REQUEST_ADAPTER = TypeAdapter(
 )
 
 
+def parse_heating_request(data: bytes) -> _SetTemperature | _Resume:
+    return _REQUEST_ADAPTER.validate_json(data)
+
+
 class HeatingApi:
     def __init__(self, feed: Feed, clock: Clock, *, control: bool) -> None:
         self.inbox = thermostats.Inbox()
@@ -58,7 +62,7 @@ class HeatingApi:
         )
         if room not in self._aliases:
             raise ValueError(f"No heating configured in {room}")
-        request = _REQUEST_ADAPTER.validate_json(data)
+        request = parse_heating_request(data)
         now = self._clock.elapsed()
         if isinstance(request, _Resume):
             event = heating.OverrideEvent(None, now)

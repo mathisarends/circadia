@@ -85,7 +85,7 @@ uv run --locked circadia --config config/climate.yml replay examples/climate.jso
 ```
 
 See [room climate](docs/configuration.md#room-climate) for weather access,
-radiator settings and limits.
+radiator settings and limits. [Connect Cara over MCP](docs/mcp.md).
 
 ## Pause music when everyone leaves
 
@@ -97,7 +97,7 @@ left the FRITZ!Box network. Returning home leaves playback paused.
 You'll need a Hue Bridge, Zigbee2MQTT and an MQTT broker. The
 [setup guide](docs/configuration.md#generate-the-file)
 walks you through pairing, matching sensors to rooms and testing with
-simulated lights. For a ready-to-run image, see [Docker](docs/docker.md)
+simulated lights. See [Docker](docs/docker.md)
 or the [Raspberry Pi guide](docs/raspberry-pi.md).
 
 > [!NOTE]
