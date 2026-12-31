@@ -1,3 +1,4 @@
+from .errors import ForbiddenOriginError
 from .live import LiveHome
 from .ports import (
     ClimateReports,
@@ -12,6 +13,7 @@ from .preview import PreviewSession
 __all__ = [
     "ClimateReports",
     "DayPreview",
+    "ForbiddenOriginError",
     "HomeClock",
     "HomeStore",
     "LiveHome",

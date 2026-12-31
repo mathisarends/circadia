@@ -82,11 +82,12 @@ world. For example, one switches a lamp as the Hue app would. Try them at `/docs
 | `features/home/domain` | The home, its light over the day and its rules |
 | `features/home/application` | The live home, previews and the ports they need |
 | `features/home/infrastructure` | The YAML files and the simulated house |
-| `features/home/presentation` | Socket, routes, wire models and error mappings |
+| `features/home/presentation` | Socket, routes, background jobs, wire models and error mappings |
 | `presentation` | The base class of all wire models, with camelCase names |
 
-[smelt.yml](smelt.yml) checks the layers. Tests mirror the source folders, and fakes for ports live
-in `tests/support/doubles`.
+[smelt.yml](smelt.yml) checks the layers, [fastapi-canon.toml](../fastapi-canon.toml) where each part
+of a feature lives. Tests mirror the source folders, and fakes for ports live in
+`tests/support/doubles`.
 
 ## Change the API
 
@@ -96,5 +97,6 @@ commit them with the code.
 ```sh
 uv run --locked fastapi-canon check composition --fail-on warning --require-complete
 uv run --locked fastapi-canon check errors
+uv run --locked fastapi-canon check structure --require-complete
 uv run --locked fastapi-canon generate
 ```

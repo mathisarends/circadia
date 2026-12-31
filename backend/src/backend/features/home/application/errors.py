@@ -1,0 +1,2 @@
+class ForbiddenOriginError(Exception):
+    pass

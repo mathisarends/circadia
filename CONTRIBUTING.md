@@ -1,6 +1,6 @@
 # Contributing
 
-Open an issue for bugs and ideas. For larger changes, please discuss the approach there first.
+Open an issue for bugs and ideas. Discuss larger changes there first.
 
 ## Setup
 
@@ -77,11 +77,12 @@ uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
 uv run --locked pytest backend/tests --cov=backend/src/backend --cov-report=term-missing
 uv run --locked fastapi-canon check composition --fail-on warning --require-complete
 uv run --locked fastapi-canon check errors
+uv run --locked fastapi-canon check structure --require-complete
 uv run --locked fastapi-canon generate --check --diff
 uv build --all-packages
 ```
 
-Run Pylint from the package directory so it identifies local imports consistently
+Run Pylint from the package directory so it identifies local imports
 regardless of the checkout folder's name.
 
 CI runs these checks and builds the engine image. The broker integration test uses Mosquitto if installed and aMQTT otherwise.
@@ -106,7 +107,7 @@ Bump the engine version in a pull request.
 uv version --package circadia 0.2.0
 ```
 
-Once it is merged, tag that commit on `main`:
+Once merged, tag that commit on `main`:
 
 ```sh
 git switch main && git pull

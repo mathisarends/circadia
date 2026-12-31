@@ -15,3 +15,14 @@ require-installed = ["backend.features", "backend.presentation"]
 roots = ["backend/src"]
 fail-on = "note"
 require-complete = true
+
+[checks.structure]
+select = ["ALL"]
+roots = ["backend/src"]
+features = ["backend.features"]
+fail-on = "warning"
+
+[[checks.structure.per-file-ignores]]
+rules = ["injection/prefer-static-provider"]
+paths = ["backend/src/backend/features/home/infrastructure/provider.py"]
+reason = "Dishka cannot call provide(EnvSettings): it tries to inject the private options of BaseSettings."

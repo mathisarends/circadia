@@ -1,5 +1,6 @@
 from fastapi_canon.error import Conflict, Forbidden, InvalidArgument, NotFound
 
+from backend.features.home.application import ForbiddenOriginError
 from backend.features.home.domain import (
     DeviceNotFoundError,
     HomeRejectedError,
@@ -27,11 +28,6 @@ DEVICE_NOT_FOUND_ERROR = NotFound(
 PREVIEW_NOT_HELD_ERROR = Conflict(
     PreviewNotHeldError, detail="Open preview.hold for the room first."
 )
-
-
-class ForbiddenOriginError(Exception):
-    pass
-
 
 FORBIDDEN_ORIGIN_ERROR = Forbidden(
     ForbiddenOriginError,
