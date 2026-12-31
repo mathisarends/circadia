@@ -335,6 +335,31 @@ async def test_an_edit_in_the_file_is_noticed_once(
     assert await files.reload() is None
 
 
+async def test_an_edit_is_kept_if_the_file_is_saved_again_while_it_is_read(
+    files: HomeFiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await files.load()
+    config = tmp_path / "circadia.yml"
+    edited = _config(tmp_path).replace("turn_off_after: 90s", "turn_off_after: 3m")
+    config.write_text(edited, encoding="utf-8")
+    read_bytes = Path.read_bytes
+
+    def read_before_the_next_save_empties_it(path: Path) -> bytes:
+        content = read_bytes(path)
+        if path == config:
+            config.write_bytes(b"")
+        return content
+
+    with monkeypatch.context() as saving:
+        saving.setattr(Path, "read_bytes", read_before_the_next_save_empties_it)
+        changed = await files.reload()
+    config.write_text(edited, encoding="utf-8")
+
+    assert changed is not None
+    assert _room(changed, "flur").hold_seconds == 180
+    assert await files.reload() is None
+
+
 async def test_day_preview_follows_the_last_valid_home(
     files: HomeFiles, tmp_path: Path
 ) -> None:

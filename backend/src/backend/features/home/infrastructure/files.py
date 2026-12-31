@@ -79,7 +79,7 @@ class HomeFiles(HomeStore, DayPreview):
     def _load(self) -> Home:
         if not (self._directory / _CONFIG).exists():
             shutil.copytree(_SAMPLE_HOME, self._directory, dirs_exist_ok=True)
-        return self._read().home
+        return self._read(self._texts()).home
 
     def _reload(self) -> Home | None:
         texts = self._texts()
@@ -87,13 +87,13 @@ class HomeFiles(HomeStore, DayPreview):
             return None
         self._last_seen = texts
         try:
-            return self._read().home
+            return self._read(texts).home
         except HomeRejectedError as error:
             logger.warning("home.reload_rejected", reason=error.reason)
             return None
 
     def _change(self, change: HomeChange) -> Home:
-        files = self._read()
+        files = self._read(self._texts())
         try:
             files.home.with_change(change)
             home_file = HomeFile(self._directory / _CONFIG)
@@ -107,10 +107,9 @@ class HomeFiles(HomeStore, DayPreview):
                 save(path, files.document.text.encode("utf-8"), document.text)
         except ValueError as error:
             raise HomeRejectedError(str(error)) from error
-        return self._read().home
+        return self._read(self._texts()).home
 
-    def _read(self) -> _Files:
-        texts = self._texts()
+    def _read(self, texts: _Texts) -> _Files:
         try:
             config = parse(texts.config, _CONFIG)
             document, plan = parse_floorplan(_FLOORPLAN, texts.floorplan)

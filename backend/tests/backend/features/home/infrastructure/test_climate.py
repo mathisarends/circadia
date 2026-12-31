@@ -100,8 +100,9 @@ async def test_readings_for_rooms_that_changed_meanwhile_are_dropped(
     async def report_after_an_edit(
         room: str, settings: MqttSettings
     ) -> dict[str, object]:
-        config.write_text(without_hallway, encoding="utf-8")
-        await files.reload()
+        if room == "flur":
+            config.write_text(without_hallway, encoding="utf-8")
+            await files.reload()
         return await report(room, settings)
 
     answer(report_after_an_edit)
