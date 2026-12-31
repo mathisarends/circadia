@@ -3,10 +3,17 @@ from collections.abc import AsyncIterator
 from fastapi_canon import Inject, Router
 
 from backend.features.home.application import LiveHome
-
-from .errors import HOME_REJECTED_ERROR
-from .mapper import to_event_schema, to_home_change, to_home_schema
-from .schema import HomeChangeSchema, HomeEventSchema, HomeSchema
+from backend.features.home.presentation.errors import HOME_REJECTED_ERROR
+from backend.features.home.presentation.mapper import (
+    to_event_schema,
+    to_home_change,
+    to_home_schema,
+)
+from backend.features.home.presentation.schemas import (
+    HomeChangeSchema,
+    HomeEventSchema,
+    HomeSchema,
+)
 
 router = Router(prefix="/home", namespace="home", tags=["home"])
 

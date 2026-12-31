@@ -3,9 +3,15 @@ from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.home.application import DayPreview, OutsideWorld
 from backend.features.home.domain import LampId, RoomId, SensorId
-
-from .errors import DEVICE_NOT_FOUND_ERROR, HOME_REJECTED_ERROR
-from .schema import DayScenarioSchema, DayStepSchema, LampSwitchSchema
+from backend.features.home.presentation.errors import (
+    DEVICE_NOT_FOUND_ERROR,
+    HOME_REJECTED_ERROR,
+)
+from backend.features.home.presentation.schemas import (
+    DayScenarioSchema,
+    DayStepSchema,
+    LampSwitchSchema,
+)
 
 router = Router(
     prefix="/simulation",

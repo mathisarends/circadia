@@ -1,7 +1,7 @@
 from fastapi_canon import Feature
 
-from .infrastructure.di import TimelineProvider
-from .presentation import timeline
+from .infrastructure.provider import TimelineProvider
+from .presentation.routers import timeline
 
 feature = Feature(
     name="timeline", routers=[timeline.router], providers=[TimelineProvider]

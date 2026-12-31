@@ -6,7 +6,7 @@ from backend.features.home.domain import (
     PreviewNotHeldError,
 )
 
-from .schema import RejectionSchema
+from .schemas import RejectionSchema
 
 
 def _rejection(error: HomeRejectedError) -> RejectionSchema:

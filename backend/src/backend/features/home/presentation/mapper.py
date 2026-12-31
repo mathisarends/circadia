@@ -11,7 +11,7 @@ from backend.features.home.domain import (
     SensorState,
 )
 
-from .schema import (
+from .schemas import (
     HomeChangedEvent,
     HomeChangeSchema,
     HomeEventSchema,
