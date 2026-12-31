@@ -110,6 +110,7 @@ class _Owner(NamedTuple):
     alias: str
 
 
+# smelt: ignore[modeling/missing-dataclass-option] -- Matching fills it in step by step.
 @dataclass(slots=True)
 class _ProposedRoom:
     found: FoundRoom | None

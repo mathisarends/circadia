@@ -467,6 +467,7 @@ def test_hue_inventory_to_plan_and_live_calibration(
             config = load(path)
             assert tuple(map(str, config.lights_for("flur"))) == (light,)
             assert config.rooms["flur"].scenes["warm"] == HueScene(UUID(scene))
+            # smelt: ignore[tests/nondeterministic-data] -- Calibration accepts only readings that are fresh by the wall clock.
             state = {
                 "light_on": False,
                 "ambient_sensor": address,
@@ -518,6 +519,7 @@ def test_speaker_reports_reach_the_private_history_only(
 
 async def _exercise_recognition(config: Config, port: int) -> None:
     topic = "circadia/observations/speaker"
+    # smelt: ignore[tests/nondeterministic-data] -- The service accepts only speaker reports that are fresh by the wall clock.
     report = {
         "id": str(UUID(int=1)),
         "occurred_at": datetime.now(UTC).isoformat(),
