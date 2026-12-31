@@ -15,7 +15,7 @@ from backend.features.timeline.feature import feature
 from circadia.adapters import diagnostics
 from circadia.history import inspect_timeline
 
-_ROOT = Path(__file__).resolve().parents[6]
+_ROOT = Path(__file__).resolve().parents[7]
 _READ = "read-timeline-without-sending-commands"
 _CONTROL = "send-commands-without-reading-history"
 _PEOPLE = "people-traces-have-their-own-permission"

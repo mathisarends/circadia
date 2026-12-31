@@ -4,10 +4,13 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.features.home.application import ClimateReports
 from backend.features.home.domain import RoomClimate
 from circadia.adapters.diagnostics import read_room
 from circadia.config import MqttSettings
 from circadia.domain import INDOOR_MAX_AGE, Advice
+
+from .files import HomeFiles
 
 
 class _Measurement(BaseModel):
@@ -17,7 +20,17 @@ class _Measurement(BaseModel):
     advice: Advice
 
 
-async def read_climate(rooms: tuple[str, ...]) -> dict[str, RoomClimate]:
+class EngineClimate(ClimateReports):
+    def __init__(self, files: HomeFiles) -> None:
+        self._files = files
+
+    async def latest(self) -> dict[str, RoomClimate] | None:
+        rooms = self._files.climate_rooms
+        climate = await _read_climate(rooms)
+        return climate if rooms == self._files.climate_rooms else None
+
+
+async def _read_climate(rooms: tuple[str, ...]) -> dict[str, RoomClimate]:
     if not rooms:
         return {}
     if sys.platform == "win32" and not isinstance(

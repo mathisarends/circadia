@@ -5,12 +5,11 @@ from fastapi_canon import Inject, Router
 
 from backend.features.home.application import PreviewSession
 from backend.features.home.domain import LampId, Light, RoomId
-
-from .errors import (
+from backend.features.home.presentation.errors import (
     DEVICE_NOT_FOUND_ERROR,
     PREVIEW_NOT_HELD_ERROR,
 )
-from .schema import LightSchema, PreviewHeldEvent
+from backend.features.home.presentation.schemas import LightSchema, PreviewHeldEvent
 
 router = Router(namespace="preview", raises=[DEVICE_NOT_FOUND_ERROR])
 

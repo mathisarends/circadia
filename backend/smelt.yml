@@ -4,7 +4,7 @@ architecture:
   composition_root: [backend.main, backend.app]
   wiring:
     - backend.features.*.feature
-    - backend.features.*.infrastructure.di
+    - backend.features.*.infrastructure.provider
   packages:
     - match: backend.features.*
       required: [application, domain, infrastructure, presentation]
@@ -21,8 +21,8 @@ architecture:
     infrastructure: [fastapi_canon, pydantic, structlog]
     presentation: [fastapi, fastapi_canon, pydantic, starlette]
     # One module assembles the engine and one each backend feature; nothing else knows the container.
-    backend.features.home.infrastructure.di: [dishka]
-    backend.features.timeline.infrastructure.di: [dishka]
+    backend.features.home.infrastructure.provider: [dishka]
+    backend.features.timeline.infrastructure.provider: [dishka]
     # Settings are read from the environment in dedicated modules.
     backend.env: [pydantic_settings]
   cross_feature:
