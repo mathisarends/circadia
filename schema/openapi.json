@@ -2788,7 +2788,6 @@
     },
     "securitySchemes": {
       "HTTPBearer": {
-        "description": "Use a dedicated timeline token for the requested permission.",
         "scheme": "bearer",
         "type": "http"
       }

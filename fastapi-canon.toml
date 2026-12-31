@@ -8,6 +8,9 @@ language = "typescript"
 output = "frontend/src/api/generated"
 package-name = "@circadia/api"
 
+[checks.composition]
+require-installed = ["backend.features", "backend.presentation"]
+
 [checks.errors]
 roots = ["backend/src"]
 fail-on = "note"

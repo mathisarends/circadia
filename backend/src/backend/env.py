@@ -21,6 +21,10 @@ class EnvSettings(BaseSettings):
     timeline_observe_token: SecretStr | None = Field(default=None, min_length=24)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
+    @property
+    def climate_interval_seconds(self) -> float | None:
+        return 30 if self.live_climate else None
+
     @model_validator(mode="after")
     def separate_tokens(self) -> Self:
         credentials = (

@@ -1,6 +1,6 @@
 from fastapi import status
 from fastapi_canon import Error
-from fastapi_canon.error import InvalidArgument, Unavailable
+from fastapi_canon.error import Forbidden, InvalidArgument, Unavailable
 
 from backend.features.timeline.domain import (
     AccessDeniedError,
@@ -18,9 +18,8 @@ UNAUTHENTICATED = Error(
     headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
     openapi_headers={"WWW-Authenticate": {"schema": {"type": "string"}}},
 )
-DENIED = Error(
-    error=AccessDeniedError,
-    status=status.HTTP_403_FORBIDDEN,
+DENIED = Forbidden(
+    AccessDeniedError,
     code="timeline_forbidden",
     detail="This token does not grant the required timeline permission.",
     headers={"Cache-Control": "no-store"},

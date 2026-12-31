@@ -14,7 +14,7 @@ export BACKEND_TIMELINE_READ_TOKEN="$(uv run --locked python -c 'import secrets;
 uv run --locked fastapi-canon serve
 ```
 
-For the live home, point `BACKEND_TIMELINE` at the engine's `CIRCADIA_TIMELINE`. Give each permission its own unpredictable bearer token of at least 24 characters. Unset permissions deny all requests. Use the Authorization header. Keep tokens out of URLs, logs and committed files.
+For the live home, point `BACKEND_TIMELINE` at the engine's `CIRCADIA_TIMELINE`. Give each permission its own unpredictable bearer token of at least 24 characters without whitespace. Unset permissions deny all requests. Use the Authorization header. Keep tokens out of URLs, logs and committed files.
 
 Keep the backend bound to loopback. The editor and simulation routes have no login. Leave `BACKEND_HOME_DIRECTORY` pointing to a separate sandbox. Only expose the required timeline routes through an authenticated TLS endpoint for remote access.
 

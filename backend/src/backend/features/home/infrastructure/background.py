@@ -2,7 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 
-from fastapi_canon import Background, Inject
+from fastapi_canon import Background, Inject, ref
 
 from backend.env import EnvSettings
 from backend.features.home.application import LiveHome
@@ -26,11 +26,7 @@ async def home_lifespan(live: Inject[LiveHome]) -> AsyncGenerator[None]:
     yield
 
 
-def _climate_interval(settings: Inject[EnvSettings]) -> float | None:
-    return 30 if settings.live_climate else None
-
-
-@home_background.every(seconds=_climate_interval)
+@home_background.every(seconds=ref(EnvSettings).climate_interval_seconds)
 async def _climate(live: Inject[LiveHome], files: Inject[HomeFiles]) -> None:
     rooms = files.climate_rooms
     climate = await read_climate(rooms)
