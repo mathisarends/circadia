@@ -19,12 +19,11 @@ change. On Windows, redirecting its output to a file can stall the restart.
 The first start copies a [sample home](src/backend/features/home/infrastructure/sample) to
 `local/simulated-home`, which Git ignores. Delete that folder to start over.
 
-| Variable | Default |
-| --- | --- |
-| `BACKEND_HOME_DIRECTORY` | `local/simulated-home`, relative to the current folder |
-| `BACKEND_FRONTEND_BASE_URL` | `http://localhost:5173`, the only origin a browser may connect from |
-| `BACKEND_LOG_LEVEL` | `INFO` |
-| `BACKEND_LIVE_CLIMATE` | `false` |
+Every setting is optional. To change some, copy [.env.example](.env.example) to `backend/.env`:
+
+```sh
+uv run --locked --env-file backend/.env fastapi-canon serve
+```
 
 Logs go to stderr. The check of the home files appears only when it fails or is slow.
 

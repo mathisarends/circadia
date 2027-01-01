@@ -13,6 +13,7 @@ from fastapi_canon.websockets.testing import (
 )
 from httpx2 import ASGITransport, AsyncClient
 
+from backend.env import feature as settings_feature
 from backend.features.home.feature import feature
 
 _CEILING_LAMP = "00000000-0000-4000-8000-000000000001"
@@ -26,7 +27,7 @@ async def app(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[FastAPI]:
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path))
-    app = Application(features=[feature]).build()
+    app = Application(features=[settings_feature, feature]).build()
     async with running(app):
         yield app
 

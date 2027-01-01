@@ -61,6 +61,13 @@ tests compare it with the models.
 uv run circadia schema > config/circadia.schema.json
 ```
 
+Do the same for [backend/.env.example](backend/.env.example) after changing the
+backend's settings:
+
+```sh
+uv run fastapi-canon settings export backend.app:create_application > backend/.env.example
+```
+
 ## Checks
 
 Add tests for behavior changes and run everything before opening a pull request:

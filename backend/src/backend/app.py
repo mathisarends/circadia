@@ -4,7 +4,7 @@ from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations.logging import JobLogging, Logging, RequestLogging
 from starlette.middleware import Middleware
 
-from .env import EnvSettings
+from .env import EnvSettings, feature as settings_feature
 from .features.home.feature import feature as home_feature
 from .features.home.presentation.background import (
     background as home_background,
@@ -21,14 +21,11 @@ def create_app() -> FastAPI:
         title="Circadia API", description="Keeps the home a Circadia frontend shows"
     )
     _mount_health_outside_the_versioned_api(app)
-    return _application(EnvSettings()).build(app)
+    return create_application().build(app)
 
 
-def _mount_health_outside_the_versioned_api(app: FastAPI) -> None:
-    app.include_router(health.router)
-
-
-def _application(env: EnvSettings) -> Application:
+def create_application() -> Application:
+    env = EnvSettings()
     cors = Middleware(
         CORSMiddleware,
         allow_origins=[env.frontend_base_url],
@@ -37,7 +34,7 @@ def _application(env: EnvSettings) -> Application:
     )
     return Application(
         service="circadia-backend",
-        features=[home_feature, timeline_feature],
+        features=[settings_feature, home_feature, timeline_feature],
         background=[home_background],
         errors=ErrorOptions(
             type_base="https://github.com/mathisarends/circadia/problems"
@@ -53,3 +50,7 @@ def _application(env: EnvSettings) -> Application:
         prefix="/api/v1",
         middleware=[cors],
     )
+
+
+def _mount_health_outside_the_versioned_api(app: FastAPI) -> None:
+    app.include_router(health.router)

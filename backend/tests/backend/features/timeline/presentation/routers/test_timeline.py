@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fastapi_canon import Application, inspect_app
 
-from backend.env import EnvSettings
+from backend.env import EnvSettings, feature as settings_feature
 from backend.features.timeline.feature import feature
 from circadia.adapters import diagnostics
 from circadia.history import inspect_timeline
@@ -47,7 +47,7 @@ def client(
     monkeypatch.setenv("BACKEND_ENGINE_CONFIG", str(config))
     monkeypatch.setenv("MQTT_USERNAME", "api")
     monkeypatch.setenv("MQTT_PASSWORD", "test")
-    app = Application(features=[feature]).build()
+    app = Application(features=[settings_feature, feature]).build()
     with TestClient(app) as session:
         yield session
 
@@ -63,9 +63,9 @@ def test_repeated_credentials_fail_without_revealing_the_token(
 
 
 def test_every_operation_declares_bearer_authentication_and_permission() -> None:
-    app = Application(features=[feature]).build()
-    (timeline,) = inspect_app(app).features
-    assert {op.operation_id for op in timeline.operations} == {
+    app = Application(features=[settings_feature, feature]).build()
+    operations = inspect_app(app).operations
+    assert {op.operation_id for op in operations} == {
         "timeline.state",
         "timeline.events",
         "timeline.periods",
@@ -75,7 +75,7 @@ def test_every_operation_declares_bearer_authentication_and_permission() -> None
         "timeline.stays",
         "timeline.recognize",
     }
-    for endpoint in timeline.operations:
+    for endpoint in operations:
         assert endpoint.gates == ("identify", "allows")
     for methods in app.openapi()["paths"].values():
         for operation in methods.values():
@@ -225,7 +225,7 @@ def test_missing_database_does_not_create_one(
     missing = tmp_path / "missing.db"
     monkeypatch.setenv("BACKEND_TIMELINE", str(missing))
     monkeypatch.setenv("BACKEND_TIMELINE_READ_TOKEN", _READ)
-    app = Application(features=[feature]).build()
+    app = Application(features=[settings_feature, feature]).build()
     with TestClient(app) as session:
         response = session.get("/timeline/state", headers=_READER)
     assert response.status_code == 503
