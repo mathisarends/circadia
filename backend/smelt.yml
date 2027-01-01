@@ -30,9 +30,10 @@ architecture:
 
 overrides:
   - match: backend.features.*.presentation
-    style:
-      bases:
-        pydantic.BaseModel: backend.presentation.schema.Schema
+    rules:
+      modeling/prefer-project-base-class:
+        bases:
+          pydantic.BaseModel: backend.presentation.schema.Schema
 
 rules:
   architecture/composition-root-leak: on

@@ -22,11 +22,7 @@ architecture:
     application: [circadia.thermostats]
     configuration: [circadia.config]
     offline: [circadia.adapters.offline, circadia.traces]
-    execution: [
-      circadia.day, circadia.history, circadia.preview, circadia.replay, circadia.runtime,
-      circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files,
-      circadia.overview, circadia.reconcile,
-    ]
+    execution: [circadia.day, circadia.history, circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
   third_party:
     configuration: [pydantic, pydantic_core]
     adapters: [httpx2, hueify, pydantic, structlog]
@@ -53,22 +49,12 @@ architecture:
     circadia.adapters.radiators: [z2mify]
     circadia.replay: [z2mify]
 
-style:
-  imports:
-    value: {style: absolute}
-    reason: The engine names every import in full.
-  module_logger_name:
-    value: _LOG
-    reason: The engine marks its module loggers as private constants.
-  docstring_readers:
-    value: [pydantic.BaseModel]
-    reason: The editor schema of the YAML file shows the docstrings of the config models.
-  navigation:
-    value: {namespace_types: [hueify.Hue, hueify.clip.ClipClient]}
-    reason: The Hue client groups its resources in namespaces.
-
 rules:
-  pydantic/prefer-model: {state: "off", reason: "The TypedDicts describe JSON that the engine itself writes."}
+  typing/prefer-type-statement: on # In the backend it would change the published schema.
+  layout/import-style-convention: {reason: The engine names every import in full., style: absolute}
+  layout/module-logger-name-convention: {reason: The engine marks its module loggers as private constants., name: _LOG}
+  layout/forbidden-docstring: {reason: The editor schema of the YAML file shows the docstrings of the config models., readers: [pydantic.BaseModel]}
+  complexity/excess-attribute-depth: {reason: The Hue client groups its resources in namespaces., namespace_types: [hueify.Hue, hueify.clip.ClipClient]}
 
 overrides:
   - match: [circadia.domain, circadia.heating]

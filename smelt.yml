@@ -1,45 +1,56 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
+extensions: [.smelt/rules/*.py, package:smelt-cli/dishka]
 
 project:
   workspace: uv
   test_roots: [tests]
 
-extensions:
-  - .smelt/rules/*.py
-  - package:smelt-cli/dishka
-
-docs:
-  allow: {extend: [frontend/README.md, docs/*.md]}
-  markdown: [README.md, CONTRIBUTING.md, backend/README.md, "docs/**/*.md"]
-  prose_budgets:
-    CONTRIBUTING.md: 900
-    docs/configuration.md: 4700
-    docs/docker.md: 450
-    docs/mqtt.md: 1400
-    docs/home-context.md: 950
-    docs/raspberry-pi.md: 1050
-    docs/replay.md: 800
-    docs/sonos.md: 400
-    docs/people.md: 950
-    docs/timeline.md: 800
-    docs/timeline-api.md: 700
-
 architecture:
-  members:
-    backend: {may_depend_on: [engine]}
+  members: {backend: {may_depend_on: [engine]}}
+  import_graph: {cycles: [modules]}
 
 tests:
   layout: mirror
   mirror: '{root}/{path}/test_{module}.py'
 
+docs:
+  allow:
+    - README.md
+    - "{member}/README.md"
+    - frontend/README.md
+    - CONTRIBUTING.md
+    - docs/*.md
+    - "**/AGENTS.md"
+    - "**/SKILL.md"
+    - "**/skills/**/*.md"
+  prose_budgets:
+    "**/README.md": 400
+    "**/AGENTS.md": 150
+    CONTRIBUTING.md: 900
+    docs/configuration.md: 4700
+    docs/mqtt.md: 1400
+    docs/raspberry-pi.md: 1050
+    docs/home-context.md: 950
+    docs/people.md: 950
+    docs/replay.md: 800
+    docs/timeline*.md: 700
+    docs/docker.md: 450
+    docs/sonos.md: 400
+
 rules:
-  dishka/redundant-provider: on
   project/monotonic-clock: on
   project/wall-clock: on
-  docs/missing-document-budget: on
-  layout/forbidden-nested-class: on
+  architecture/unclassified-module: on
+  architecture/uncovered-source: on
+  architecture/import-cycle: on
+  visibility/foreign-private-access: on
+  api/misplaced-dunder-all: on
+  complexity/inline-constructor-receiver: on
+  dishka/redundant-provider: on
+  docs/excess-instruction-words: {max: 250}
+  modeling/duplicate-str-enum: on
 
 ignore:
   - rule: tests/misplaced-test
