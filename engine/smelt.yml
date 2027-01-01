@@ -1,12 +1,12 @@
 architecture:
   # The live service and the replay share this code, so it needs no library and no I/O.
-  layers: {core: []}
+  layers: {core: [], outer: [core]}
   layer_modules:
     core: [circadia.domain, circadia.heating, circadia.application, circadia.thermostats]
-  third_party: {core: []}
+    outer: [circadia]
+  third_party: {outer: any}
 
 rules:
-  architecture/unknown-layer: {state: "off", reason: Only the core needs a layer.}
   project/monotonic-clock: on
   project/wall-clock: on
   typing/prefer-type-statement: on # In the backend it would change the published schema.
