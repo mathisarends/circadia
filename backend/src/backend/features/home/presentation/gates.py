@@ -3,10 +3,10 @@ from starlette.requests import HTTPConnection
 
 from backend.env import EnvSettings
 
-from .errors import FORBIDDEN_ORIGIN_ERROR
+from . import errors
 
 
-@gate(denied=FORBIDDEN_ORIGIN_ERROR)
+@gate(denied=errors.FORBIDDEN_ORIGIN)
 async def trusted_origin(
     connection: HTTPConnection, settings: Inject[EnvSettings]
 ) -> bool:

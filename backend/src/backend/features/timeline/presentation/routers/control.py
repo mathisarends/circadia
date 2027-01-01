@@ -2,7 +2,7 @@ from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.timeline.application import Records
 from backend.features.timeline.domain import Permission
-from backend.features.timeline.presentation.errors import INVALID
+from backend.features.timeline.presentation import errors
 from backend.features.timeline.presentation.gates import allows
 from backend.features.timeline.presentation.schemas import IntentSchema, ReceiptSchema
 
@@ -13,7 +13,7 @@ router = Router(namespace="timeline", requires=allows(Permission.CONTROL))
     "/rooms/{room}/intent",
     summary="Publish a non-retained request to the engine",
     response=CanonResponse.json(status=202),
-    raises=[INVALID],
+    raises=[errors.INVALID],
 )
 async def request(
     room: str, body: IntentSchema, records: Inject[Records]

@@ -3,10 +3,7 @@ from fastapi_canon import CanonResponse, Inject, Router
 
 from backend.features.home.application import DayPreview, OutsideWorld
 from backend.features.home.domain import LampId, RoomId, SensorId
-from backend.features.home.presentation.errors import (
-    DEVICE_NOT_FOUND_ERROR,
-    HOME_REJECTED_ERROR,
-)
+from backend.features.home.presentation import errors
 from backend.features.home.presentation.schemas import (
     DayScenarioSchema,
     DayStepSchema,
@@ -17,14 +14,14 @@ router = Router(
     prefix="/simulation",
     namespace="simulation",
     tags=["simulation"],
-    raises=[DEVICE_NOT_FOUND_ERROR],
+    raises=[errors.DEVICE_NOT_FOUND],
 )
 
 
 @router.post(
     "/day",
     summary="Preview lighting and heating for one day without controlling devices",
-    raises=[HOME_REJECTED_ERROR],
+    raises=[errors.HOME_REJECTED],
 )
 async def simulate_day(
     body: DayScenarioSchema, preview: Inject[DayPreview], response: Response

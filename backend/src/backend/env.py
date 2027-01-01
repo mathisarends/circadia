@@ -1,14 +1,13 @@
 from pathlib import Path
 from typing import Literal, Self
 
+from fastapi_canon.integrations.settings import Settings
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 
 
-class EnvSettings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_prefix="BACKEND_", frozen=True, hide_input_in_errors=True
-    )
+class EnvSettings(Settings):
+    model_config = SettingsConfigDict(env_prefix="BACKEND_", frozen=True)
 
     frontend_base_url: str = "http://localhost:5173"
     home_directory: Path = Path("local/simulated-home")

@@ -46,9 +46,7 @@ def _application(env: EnvSettings) -> Application:
             Logging(
                 format="console",
                 level=env.log_level,
-                requests=RequestLogging(
-                    exclude_success=[health.get], server_error="ERROR"
-                ),
+                requests=RequestLogging(exclude_success=[health.get]),
                 jobs=JobLogging(exclude_success=[keep_up], slow_ms=_SLOW_JOB_MS),
             )
         ],

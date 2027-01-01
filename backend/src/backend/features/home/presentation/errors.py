@@ -14,22 +14,22 @@ def _rejection(error: HomeRejectedError) -> RejectionSchema:
     return RejectionSchema(reason=error.reason)
 
 
-HOME_REJECTED_ERROR = InvalidArgument(
+HOME_REJECTED = InvalidArgument(
     HomeRejectedError,
     detail="The home does not allow this change.",
     extensions=_rejection,
 )
 
-DEVICE_NOT_FOUND_ERROR = NotFound(
+DEVICE_NOT_FOUND = NotFound(
     DeviceNotFoundError,
     detail="There is no such room, lamp or sensor in the home.",
 )
 
-PREVIEW_NOT_HELD_ERROR = Conflict(
+PREVIEW_NOT_HELD = Conflict(
     PreviewNotHeldError, detail="Open preview.hold for the room first."
 )
 
-FORBIDDEN_ORIGIN_ERROR = Forbidden(
+FORBIDDEN_ORIGIN = Forbidden(
     ForbiddenOriginError,
     detail="Only the Circadia frontend may connect from a browser.",
 )
