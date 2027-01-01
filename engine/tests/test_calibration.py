@@ -104,9 +104,9 @@ async def test_live_samples_deduplicate_and_resist_one_outlier(
     result = await calibrate(
         AMBIENT, ROOM, readings=None, samples=3, timeout_seconds=2, apply=False
     )
-    assert result["median_lux"] == 40
-    assert result["below_lux"] == 41
-    assert result["hysteresis_lux"] == 4
+    assert result.median_lux == 40
+    assert result.below_lux == 41
+    assert result.hysteresis_lux == 4
 
 
 @pytest.mark.parametrize(

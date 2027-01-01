@@ -6,11 +6,11 @@
 - Before finishing, run these checks for the whole repository:
 
   ```sh
-  uv run --locked smelt policy check --active
+  uv run --locked smelt style sync --check --active
   uv run --locked ruff check --no-fix --no-fix-only
   uv run --locked ruff format --check
   uv run --locked smelt check
   ```
 
-- Never edit `.smelt/base.yml`. Deviations belong in `smelt.yml`.
+- Never edit `.smelt/style.yml`. Project choices belong in `smelt.yml`.
 - Run the relevant tests and the development checks in [CONTRIBUTING.md](CONTRIBUTING.md).
