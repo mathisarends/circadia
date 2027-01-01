@@ -82,9 +82,7 @@ uv run --locked --directory engine pylint --rcfile ../pyproject.toml src/circadi
 uv run --locked --directory backend pylint --rcfile ../pyproject.toml --disable duplicate-code src/backend
 uv run --locked pytest --cov=engine/src/circadia --cov-report=term-missing
 uv run --locked pytest backend/tests --cov=backend/src/backend --cov-report=term-missing
-uv run --locked fastapi-canon check composition --fail-on warning --require-complete
-uv run --locked fastapi-canon check errors
-uv run --locked fastapi-canon check structure --require-complete
+uv run --locked fastapi-canon check
 uv run --locked fastapi-canon generate --check --diff
 uv build --all-packages
 ```

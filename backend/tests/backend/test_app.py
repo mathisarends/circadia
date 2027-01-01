@@ -5,7 +5,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from fastapi_canon import inspect_app
 from fastapi_canon.testing import WebSocketTestClient, running
 from fastapi_canon.websockets.testing import MessageStream
 
@@ -59,24 +58,6 @@ def test_only_the_frontend_may_call_from_a_browser(
 
     assert response.status_code == 200
     assert response.headers.get("access-control-allow-origin") == allowed_origin
-
-
-def test_only_these_operations_need_neither_a_token_nor_a_trusted_origin() -> None:
-    open_operations = {
-        operation.operation_id
-        for feature in inspect_app(create_app()).features
-        for operation in (*feature.operations, *feature.websocket_operations)
-        if not operation.gates
-    }
-
-    assert open_operations == {
-        "health.get",
-        "home.get",
-        "simulation.leave_room",
-        "simulation.report_motion",
-        "simulation.simulate_day",
-        "simulation.switch_lamp",
-    }
 
 
 async def _changed_home(watched: MessageStream) -> dict[str, Any]:

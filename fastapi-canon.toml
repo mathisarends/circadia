@@ -9,7 +9,18 @@ output = "frontend/src/api/generated"
 package-name = "@circadia/api"
 
 [checks.composition]
+fail-on = "warning"
+require-complete = true
 require-installed = ["backend.features", "backend.presentation"]
+require-gates = true
+public-operations = [
+    "health.get",
+    "home.get",
+    "simulation.leave_room",
+    "simulation.report_motion",
+    "simulation.simulate_day",
+    "simulation.switch_lamp",
+]
 
 [checks.errors]
 roots = ["backend/src"]
@@ -20,4 +31,5 @@ require-complete = true
 select = ["ALL"]
 roots = ["backend/src"]
 features = ["backend.features"]
-fail-on = "warning"
+fail-on = "note"
+require-complete = true
