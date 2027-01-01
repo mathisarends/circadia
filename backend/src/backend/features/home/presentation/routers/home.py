@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi_canon import Inject, Router
 
 from backend.features.home.application import LiveHome
-from backend.features.home.presentation.errors import HOME_REJECTED_ERROR
+from backend.features.home.presentation import errors
 from backend.features.home.presentation.mapper import (
     to_event_schema,
     to_home_change,
@@ -31,7 +31,7 @@ async def watch(live: Inject[LiveHome]) -> AsyncIterator[HomeEventSchema]:
 
 @router.ws.method(
     summary="Save the changed parts and return the home as it is now.",
-    raises=[HOME_REJECTED_ERROR],
+    raises=[errors.HOME_REJECTED],
 )
 async def change(params: HomeChangeSchema, live: Inject[LiveHome]) -> HomeSchema:
     await live.change(to_home_change(params))

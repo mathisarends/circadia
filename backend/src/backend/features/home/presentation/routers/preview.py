@@ -5,13 +5,10 @@ from fastapi_canon import Inject, Router
 
 from backend.features.home.application import PreviewSession
 from backend.features.home.domain import LampId, Light, RoomId
-from backend.features.home.presentation.errors import (
-    DEVICE_NOT_FOUND_ERROR,
-    PREVIEW_NOT_HELD_ERROR,
-)
+from backend.features.home.presentation import errors
 from backend.features.home.presentation.schemas import LightSchema, PreviewHeldEvent
 
-router = Router(namespace="preview", raises=[DEVICE_NOT_FOUND_ERROR])
+router = Router(namespace="preview", raises=[errors.DEVICE_NOT_FOUND])
 
 
 @router.ws.stream(
@@ -28,7 +25,7 @@ async def hold(
 
 @router.ws.method(
     summary="Show light on lamps of a held room.",
-    raises=[PREVIEW_NOT_HELD_ERROR],
+    raises=[errors.PREVIEW_NOT_HELD],
     idempotent=True,
 )
 async def show(
