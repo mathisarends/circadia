@@ -27,10 +27,6 @@ class HomeProvider(Provider):
     preview_session = provide(PreviewSession, scope=Scope.SESSION)
 
     @provide
-    def settings(self) -> EnvSettings:
-        return EnvSettings()
-
-    @provide
     def files(self, settings: EnvSettings) -> HomeFiles:
         return HomeFiles(settings.home_directory)
 

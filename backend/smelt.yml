@@ -23,8 +23,8 @@ architecture:
     # One module assembles the engine and one each backend feature; nothing else knows the container.
     backend.features.home.infrastructure.provider: [dishka]
     backend.features.timeline.infrastructure.provider: [dishka]
-    # Settings are read from the environment in dedicated modules.
-    backend.env: [pydantic_settings]
+    # Settings are read from the environment and provided in one module.
+    backend.env: [dishka, pydantic_settings]
   cross_feature:
     default: deny
 

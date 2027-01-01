@@ -1,8 +1,12 @@
+from pathlib import Path
+
 import pytest
 from fastapi_canon.cli import main
 from pydantic import ValidationError
 
 from backend.env import EnvSettings
+
+_ENV_EXAMPLE = Path(__file__).resolve().parents[2] / ".env.example"
 
 
 def test_reads_the_frontend_origin_without_its_trailing_slash(
@@ -34,3 +38,12 @@ def test_cli_names_an_invalid_timeline_token_without_printing_it(
     assert result == 2
     assert "EnvSettings.timeline_read_token" in output.err
     assert token not in output.out + output.err
+
+
+def test_the_env_example_lists_every_setting(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = main(["settings", "export", "backend.app:create_application"])
+
+    assert result == 0
+    assert capsys.readouterr().out == _ENV_EXAMPLE.read_text(encoding="utf-8")

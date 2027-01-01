@@ -14,18 +14,18 @@ from backend.features.timeline.presentation.schemas import (
     StayQuery,
 )
 
-router = Router(namespace="timeline", requires=allows(Permission.PEOPLE))
-
-
-@router.get(
-    "/people", summary="Read private home and room evidence with a people token"
+router = Router(
+    prefix="/people", namespace="timeline", requires=allows(Permission.PEOPLE)
 )
+
+
+@router.get("", summary="Read private home and room evidence with a people token")
 async def people(records: Inject[Records]) -> Household:
     household = await records.people()
     return Household.model_validate(household)
 
 
-@router.get("/people/events", summary="Catch up on private phone and voice reports")
+@router.get("/events", summary="Catch up on private phone and voice reports")
 async def reports(
     query: Annotated[PersonalQuery, Query()], records: Inject[Records]
 ) -> Page:
@@ -33,9 +33,7 @@ async def reports(
     return Page.model_validate(page)
 
 
-@router.get(
-    "/people/stays", summary="List individual home and room stays, newest first"
-)
+@router.get("/stays", summary="List individual home and room stays, newest first")
 async def stays(
     query: Annotated[StayQuery, Query()], records: Inject[Records]
 ) -> list[Stay]:

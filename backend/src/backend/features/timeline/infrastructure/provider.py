@@ -11,13 +11,11 @@ class TimelineProvider(Provider):
     scope = Scope.APP
 
     @provide
-    def records(self) -> Records:
-        settings = EnvSettings()
+    def records(self, settings: EnvSettings) -> Records:
         return LocalRecords(settings.timeline, settings.engine_config)
 
     @provide
-    def access(self) -> Access:
-        settings = EnvSettings()
+    def access(self, settings: EnvSettings) -> Access:
         configured = {
             Permission.READ: settings.timeline_read_token,
             Permission.CONTROL: settings.timeline_control_token,

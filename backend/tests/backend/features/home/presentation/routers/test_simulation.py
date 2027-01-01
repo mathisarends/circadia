@@ -5,13 +5,14 @@ import pytest
 from fastapi.testclient import TestClient
 from fastapi_canon import Application
 
+from backend.env import feature as settings_feature
 from backend.features.home.feature import feature
 
 
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("BACKEND_HOME_DIRECTORY", str(tmp_path))
-    app = Application(features=[feature]).build()
+    app = Application(features=[settings_feature, feature]).build()
     with TestClient(app) as client:
         yield client
 
