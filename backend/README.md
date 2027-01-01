@@ -62,8 +62,8 @@ world, such as a lamp switched in the Hue app. Try them at `/docs`.
 
 ## Where things live
 
-`src/backend/app.py` assembles the features. [smelt.yml](smelt.yml) checks their layers and
-[fastapi-canon.toml](../fastapi-canon.toml) where each part lives. Tests mirror the source folders.
+`src/backend/app.py` assembles the features. `fastapi-canon check` guards their layers and where
+each part lives, as set in [fastapi-canon.toml](../fastapi-canon.toml). Tests mirror the source folders.
 Fakes for ports live in `tests/support/doubles`.
 
 ## Change the API

@@ -1,65 +1,27 @@
 architecture:
-  wiring: [circadia.wiring, circadia.runtime, circadia.replay]
-  packages:
-    domain-api:
-      match: circadia.domain
-      public: ['.']
-    heating-api:
-      match: circadia.heating
-      public: ['.']
-  layer_root: circadia
-  layers:
-    domain: []
-    application: [domain]
-    configuration: [domain]
-    adapters: [application, configuration, domain]
-    offline: [application, domain]
-    wiring: [application, configuration]
-    execution: [adapters, application, configuration, domain, offline, wiring]
-    cli: [configuration, execution]
+  # The live service and the replay share this code, so it needs no library and no I/O.
+  layers: {core: []}
   layer_modules:
-    domain: [circadia.heating]
-    application: [circadia.thermostats]
-    configuration: [circadia.config]
-    offline: [circadia.adapters.offline, circadia.traces]
-    execution: [circadia.day, circadia.history, circadia.preview, circadia.replay, circadia.runtime, circadia.onboarding, circadia.devices, circadia.doctor, circadia.calibration, circadia.files, circadia.overview, circadia.reconcile]
-  third_party:
-    configuration: [pydantic, pydantic_core]
-    adapters: [httpx2, hueify, pydantic, structlog]
-    offline: [pydantic]
-    wiring: [dishka]
-    execution: [pydantic]
-    # Without a backend the CLI sends the log to stderr, because stdout carries data.
-    circadia.cli.diagnostics: [structlog]
-    # The MQTT adapter owns the broker connection; diagnostics reads the room state once.
-    circadia.adapters.mqtt: [aiomqtt]
-    circadia.adapters.diagnostics: [aiomqtt, z2mify]
-    # Sunset and sunrise only move the configured schedule.
-    circadia.config.sun: [astral]
-    # Only the presence adapter needs the router's device list.
-    circadia.adapters.fritz: [fritzconnection]
-    # Settings are read from the environment in dedicated modules.
-    circadia.config.settings: [pydantic_settings]
-    # The Sonos adapter discovers groups and controls their playback.
-    circadia.adapters.sonos: [sonosify]
-    # One module reads and edits the YAML file, keeping comments and line numbers.
-    circadia.config.documents: [yaml]
-    # Live operation and replay decode Zigbee2MQTT messages with the same decoder.
-    circadia.adapters.zigbee: [z2mify]
-    circadia.adapters.radiators: [z2mify]
-    circadia.replay: [z2mify]
+    core: [circadia.domain, circadia.heating, circadia.application, circadia.thermostats]
+  third_party: {core: []}
 
 rules:
+  architecture/unknown-layer: {state: "off", reason: Only the core needs a layer.}
+  project/monotonic-clock: on
+  project/wall-clock: on
   typing/prefer-type-statement: on # In the backend it would change the published schema.
-  layout/import-style-convention: {reason: The engine names every import in full., style: absolute}
-  layout/module-logger-name-convention: {reason: The engine marks its module loggers as private constants., name: _LOG}
-  layout/forbidden-docstring: {reason: The editor schema of the YAML file shows the docstrings of the config models., readers: [pydantic.BaseModel]}
-  complexity/excess-attribute-depth: {reason: The Hue client groups its resources in namespaces., namespace_types: [hueify.Hue, hueify.clip.ClipClient]}
+  layout/import-style-convention: {style: absolute, reason: The engine names every import in full.}
+  layout/module-logger-name-convention: {name: _LOG, reason: Module loggers are private constants here.}
+  layout/forbidden-docstring:
+    readers: [pydantic.BaseModel]
+    reason: The editor schema of the YAML file shows the docstrings of the config models.
+  complexity/excess-attribute-depth:
+    namespace_types: [hueify.Hue, hueify.clip.ClipClient]
+    reason: The Hue client groups its resources in namespaces.
 
 overrides:
   - match: [circadia.domain, circadia.heating]
     rules:
-      complexity/excess-positional-parameters: {max: 5, reason: "The decision functions all take policy, state, event and the two times in this order."}
-  - match: [circadia.cli, circadia.domain, circadia.heating, circadia.traces]
-    rules:
-      pydantic/prefer-model: on
+      complexity/excess-positional-parameters:
+        max: 5
+        reason: The decision functions all take policy, state, event and the two times in this order.

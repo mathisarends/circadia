@@ -94,7 +94,7 @@ CI runs these checks and builds the engine image. The broker integration test us
 
 The settings extend the [Smelt House Style](https://github.com/mathisarends/smelt/blob/v0.43.0/docs/policy.md). After upgrades, renew [.smelt/style.yml](.smelt/style.yml) with `uv run smelt style sync`, not by hand. The project owns the Ruff settings in [.smelt/ruff.toml](.smelt/ruff.toml).
 
-[smelt.yml](smelt.yml) defines which modules may import each library. [backend/smelt.yml](backend/smelt.yml) and [engine/smelt.yml](engine/smelt.yml) define the layers and the libraries each of them may use. The engine also lists where it deviates from the policy, for example with absolute imports. [.smelt/rules](.smelt/rules) holds the project's own rules. They name the modules that may read the system clock, so that a replay decides like the live engine.
+[smelt.yml](smelt.yml) holds the project's choices. [engine/smelt.yml](engine/smelt.yml) keeps the lighting and heating decisions free of libraries and lists where the engine deviates from the style, for example with absolute imports. [.smelt/architecture.py](.smelt/architecture.py) names the modules that may read the system clock, so that a replay decides like the live engine. `fastapi-canon check` guards the layers and features of the backend.
 
 Use `uv run --locked smelt explain <rule>` to look up a finding. To install the optional Codex skill, run `uv run --locked smelt skill install`, adding `--force` after a Smelt upgrade.
 

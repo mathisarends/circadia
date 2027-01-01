@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
 version: 6
 extends: [.smelt/style.yml]
-extensions: [.smelt/rules/*.py, package:smelt-cli/dishka]
+extensions: [.smelt/architecture.py, package:smelt-cli/dishka]
 
 project:
   workspace: uv
@@ -40,10 +40,6 @@ docs:
     docs/sonos.md: 400
 
 rules:
-  project/monotonic-clock: on
-  project/wall-clock: on
-  architecture/unclassified-module: on
-  architecture/uncovered-source: on
   architecture/import-cycle: on
   visibility/foreign-private-access: on
   api/misplaced-dunder-all: on
