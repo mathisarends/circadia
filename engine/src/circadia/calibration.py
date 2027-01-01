@@ -1,11 +1,11 @@
 import asyncio
 from collections.abc import Mapping
 from contextlib import aclosing
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import median
-from typing import TypedDict
 
 from circadia.adapters.diagnostics import room_reports
 from circadia.adapters.room_api import RoomReport
@@ -16,7 +16,8 @@ from circadia.files import HomeFile
 _REPUBLISH_JITTER = timedelta(seconds=0.1)
 
 
-class Calibration(TypedDict):
+@dataclass(frozen=True, slots=True)
+class Calibration:
     room: str
     samples: int
     median_lux: float
@@ -62,15 +63,15 @@ async def calibrate(
     if apply:
         file.change(_daylight(file, room, below=threshold, buffer=buffer))
         await asyncio.to_thread(file.save)
-    return {
-        "room": room,
-        "samples": len(readings),
-        "median_lux": level,
-        "previous_below_lux": previous,
-        "below_lux": threshold,
-        "hysteresis_lux": buffer,
-        "applied": apply,
-    }
+    return Calibration(
+        room=room,
+        samples=len(readings),
+        median_lux=level,
+        previous_below_lux=previous,
+        below_lux=threshold,
+        hysteresis_lux=buffer,
+        applied=apply,
+    )
 
 
 async def _measure(

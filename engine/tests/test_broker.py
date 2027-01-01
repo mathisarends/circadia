@@ -483,7 +483,7 @@ def test_hue_inventory_to_plan_and_live_calibration(
             result = await calibrate(
                 path, "flur", readings=None, samples=1, timeout_seconds=5, apply=True
             )
-            assert result["applied"]
+            assert result.applied
 
     with _runner_with_socket_callbacks() as runner:
         runner.run(asyncio.wait_for(exercise_setup(), 15))

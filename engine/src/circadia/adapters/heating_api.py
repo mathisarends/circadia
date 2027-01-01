@@ -1,4 +1,5 @@
 from datetime import UTC, timedelta
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -11,16 +12,21 @@ from circadia.application import Clock
 from circadia.config import Config, Temperature, Wait
 
 
+class _Action(StrEnum):
+    SET_TEMPERATURE = "set_temperature"
+    CLEAR_OVERRIDE = "clear_override"
+
+
 class _SetTemperature(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["set_temperature"]
+    action: Literal[_Action.SET_TEMPERATURE]
     temperature: Temperature
     duration: Annotated[Wait, Field(le=86400)]
 
 
 class _Resume(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["clear_override"]
+    action: Literal[_Action.CLEAR_OVERRIDE]
 
 
 _REQUEST_ADAPTER = TypeAdapter(

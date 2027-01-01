@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterable, Mapping
+from dataclasses import asdict
 from typing import TypedDict
 
 from circadia.calibration import Calibration
@@ -33,18 +34,17 @@ def print_report(report: Mapping[str, object], *, as_json: bool) -> None:
 
 def print_calibration(result: Calibration, *, as_json: bool) -> None:
     if as_json:
-        print(json.dumps(result))
+        print(json.dumps(asdict(result)))
         return
-    below = result["below_lux"]
-    bright = below + result["hysteresis_lux"]
+    below = result.below_lux
+    bright = below + result.hysteresis_lux
     print(
-        f"{result['room']}  /  {result['samples']} sample(s), median "
-        f"{result['median_lux']:g} lx"
+        f"{result.room}  /  {result.samples} sample(s), median {result.median_lux:g} lx"
     )
-    print(f"Previous threshold      {result['previous_below_lux']:g} lx")
+    print(f"Previous threshold      {result.previous_below_lux:g} lx")
     print(f"Light on entry below    {below} lx")
     print(f"Bright again at         {bright} lx")
-    if result["applied"]:
+    if result.applied:
         print("Saved.")
     else:
         print("Preview only. Add --apply to save it on the next measurement.")
